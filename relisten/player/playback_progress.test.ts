@@ -37,7 +37,9 @@ vi.mock('@/relisten/realm/models/player_state', () => ({
   PlayerState: { upsert: mocks.save, defaultObject: mocks.state, clear: vi.fn() },
 }));
 vi.mock('@/relisten/realm/models/source_track', () => ({ SourceTrack: class {} }));
-vi.mock('@/relisten/offline/download_manager', () => ({ DownloadManager: {} }));
+vi.mock('@/relisten/offline/download_manager', () => ({
+  DownloadManager: { SHARED_INSTANCE: { offlineCacheGeneration: () => 0 } },
+}));
 vi.mock('@/relisten/events', () => ({
   sharedStatsigClient: () => ({ logEvent: vi.fn() }),
   trackPlaybackErrorEvent: vi.fn(),

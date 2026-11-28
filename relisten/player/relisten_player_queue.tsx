@@ -6,6 +6,7 @@ import {
   currentTrackIdentifier,
   progress as sharedStateProgress,
 } from '@/relisten/player/shared_state';
+import { DownloadManager } from '@/relisten/offline/download_manager';
 import { SourceTrack } from '@/relisten/realm/models/source_track';
 import { EventSource } from '@/relisten/util/event_source';
 import { realm } from '@/relisten/realm/schema';
@@ -120,7 +121,7 @@ export class PlayerQueueTrack {
     }
   ): RelistenStreamable {
     let url: string;
-    let downloadDestination: string | undefined = undefined;
+    let offlineCacheGeneration: number | undefined;
 
     if (!options?.forceStreaming && this.sourceTrack.offlineInfo?.isPlayableOffline()) {
       url = this.sourceTrack.downloadedFileLocation();
@@ -136,7 +137,9 @@ export class PlayerQueueTrack {
         allowStreamingCache &&
         this.sourceTrack.supportsOfflineDownload()
       ) {
-        downloadDestination = this.sourceTrack.downloadedFileLocation();
+        offlineCacheGeneration = DownloadManager.SHARED_INSTANCE.offlineCacheGeneration(
+          this.sourceTrack.uuid
+        );
       }
     }
 
@@ -148,7 +151,7 @@ export class PlayerQueueTrack {
       artist: this.artist,
       albumTitle: this.albumTitle,
       albumArt: this.albumArt,
-      downloadDestination,
+      offlineCacheGeneration,
     };
   }
 

@@ -292,6 +292,9 @@ extension GaplessMP3PlayerBackend {
         status: GaplessMP3PlayerStatus,
         snapshot: GaplessBackendSnapshot
     ) {
+        let activeCacheKeys = [snapshot.currentStreamable, snapshot.nextStreamable, snapshot.desiredNextStreamable]
+            .compactMap { $0?.cacheKey }
+        offeredOfflineCacheGenerations = offeredOfflineCacheGenerations.filter { activeCacheKeys.contains($0.key) }
         maybeEmitStreamingCacheCompletion(
             downloadStatus: status.currentSourceDownload,
             streamable: streamableMatching(id: status.currentSourceDownload?.source.id, snapshot: snapshot)
@@ -306,38 +309,19 @@ extension GaplessMP3PlayerBackend {
         downloadStatus: SourceDownloadStatus?,
         streamable: RelistenGaplessStreamable?
     ) {
-        guard let downloadStatus, let streamable else { return }
-        guard downloadStatus.state == .cached || downloadStatus.state == .completed else { return }
-        guard let resolvedFileURL = downloadStatus.resolvedFileURL,
-              let downloadDestination = streamable.downloadDestination else { return }
-        guard resolvedFileURL != downloadDestination else { return }
-        guard !FileManager.default.fileExists(atPath: downloadDestination.path) else { return }
+        guard let downloadStatus, let streamable,
+              downloadStatus.state == .cached || downloadStatus.state == .completed,
+              let candidateURL = downloadStatus.resolvedFileURL,
+              let generation = streamable.offlineCacheGeneration,
+              offeredOfflineCacheGenerations[streamable.cacheKey] != generation else { return }
 
-        do {
-            try FileManager.default.createDirectory(
-                at: downloadDestination.deletingLastPathComponent(),
-                withIntermediateDirectories: true
+        offeredOfflineCacheGenerations[streamable.cacheKey] = generation
+        delegateQueue.async {
+            self.delegate?.streamingCacheCompleted(
+                forStreamable: streamable,
+                candidateURL: candidateURL,
+                totalBytes: Int(downloadStatus.downloadedBytes)
             )
-            try FileManager.default.copyItem(at: resolvedFileURL, to: downloadDestination)
-            let attributes = try FileManager.default.attributesOfItem(atPath: downloadDestination.path)
-            let bytesWritten = (attributes[.size] as? NSNumber)?.intValue ?? Int(downloadStatus.downloadedBytes)
-            delegateQueue.async {
-                self.delegate?.streamingCacheCompleted(
-                    forStreamable: streamable,
-                    bytesWritten: bytesWritten
-                )
-            }
-        } catch {
-            backendErrorLog.error(
-                "failed",
-                "streaming cache copy",
-                playbackLogField("src", streamable.identifier),
-                playbackLogPathField("fromPath", resolvedFileURL),
-                playbackLogPathField("toPath", downloadDestination),
-                playbackLogIntegerField("gen", snapshotStore.get().generation),
-                playbackLogErrorField(String(describing: error))
-            )
-            emitError(error, for: streamable)
         }
     }
 }

@@ -1026,9 +1026,11 @@ ${indentString(this.queue.debugState(true))}
 
     for (const track of this.queue.orderedTracks) {
       if (track.identifier === event.identifier) {
-        DownloadManager.SHARED_INSTANCE.markCachedFileAsAvailableOffline(
+        void DownloadManager.SHARED_INSTANCE.publishStreamingCache(
           track.sourceTrack,
-          event.totalBytes
+          event.candidateUri,
+          event.totalBytes,
+          event.generation
         );
 
         // no need to refresh the next track to make it play from disk--it is already pre-buffered.

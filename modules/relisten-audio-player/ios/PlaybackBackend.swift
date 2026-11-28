@@ -10,7 +10,7 @@ public struct RelistenGaplessStreamable: Sendable {
     let albumTitle: String
     let albumArt: String
 
-    let downloadDestination: URL?
+    let offlineCacheGeneration: Int?
 }
 
 public enum PlaybackState: String, Enumerable {
@@ -28,7 +28,7 @@ protocol PlaybackBackendDelegate: AnyObject {
     func downloadProgressChanged(forActiveTrack: Bool, downloadedBytes: UInt64, totalBytes: UInt64)
     func trackChanged(previousStreamable: RelistenGaplessStreamable?, currentStreamable: RelistenGaplessStreamable?)
     func remoteControl(method: String)
-    func streamingCacheCompleted(forStreamable streamable: RelistenGaplessStreamable, bytesWritten: Int)
+    func streamingCacheCompleted(forStreamable streamable: RelistenGaplessStreamable, candidateURL: URL, totalBytes: Int)
     func audioSessionWasSetup()
 }
 

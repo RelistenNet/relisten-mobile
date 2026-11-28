@@ -28,7 +28,7 @@ struct RelistenStreamable: Record {
     var artist: String?
 
     @Field
-    var downloadDestination: URL?
+    var offlineCacheGeneration: Int?
 }
 
 var DEBUG_state = ""
@@ -195,7 +195,7 @@ public class RelistenAudioPlayerModule: Module {
                     artist: artist,
                     albumTitle: albumTitle,
                     albumArt: albumArt,
-                    downloadDestination: streamable.downloadDestination
+                    offlineCacheGeneration: streamable.offlineCacheGeneration
                 ),
                 startingAtMs: startingAtMs
             ) {
@@ -229,7 +229,7 @@ public class RelistenAudioPlayerModule: Module {
                     artist: artist,
                     albumTitle: albumTitle,
                     albumArt: albumArt,
-                    downloadDestination: streamable.downloadDestination
+                    offlineCacheGeneration: streamable.offlineCacheGeneration
                 )
             )
         }
@@ -316,10 +316,12 @@ extension RelistenAudioPlayerModule: PlaybackBackendDelegate {
         self.sendEvent(eventName, body)
     }
 
-    public func streamingCacheCompleted(forStreamable streamable: RelistenGaplessStreamable, bytesWritten: Int) {
-        self.sendAndLogEvent("onTrackStreamingCacheComplete", [
+    public func streamingCacheCompleted(forStreamable streamable: RelistenGaplessStreamable, candidateURL: URL, totalBytes: Int) {
+        sendEvent("onTrackStreamingCacheComplete", [
             "identifier": streamable.identifier,
-            "totalBytes": bytesWritten
+            "candidateUri": candidateURL.absoluteString,
+            "generation": streamable.offlineCacheGeneration,
+            "totalBytes": totalBytes
         ])
     }
 

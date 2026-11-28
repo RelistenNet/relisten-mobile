@@ -143,6 +143,17 @@ export async function validateCompletedDownloadResponse(
     );
   }
 
+  return validateOfflineFile(path, { httpStatus, contentType, contentLength });
+}
+
+export async function validateOfflineFile(
+  path: string,
+  {
+    httpStatus,
+    contentType,
+    contentLength,
+  }: Omit<DownloadValidationResult, 'downloadedBytes' | 'prefixProbe'>
+): Promise<DownloadValidationResult> {
   const stat = await ReactNativeBlobUtil.fs.stat(path);
   const downloadedBytes = Math.floor(stat.size);
 

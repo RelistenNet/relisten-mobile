@@ -12,6 +12,7 @@ import { realm } from '@/relisten/realm/schema';
 import { log } from '@/relisten/util/logging';
 import { Realm } from '@realm/react';
 import { Directory, File, Paths } from 'expo-file-system';
+import { v4 as uuid } from 'uuid';
 import ReactNativeBlobUtil, { FetchBlobResponse, StatefulPromise } from 'react-native-blob-util';
 import { StatsigClientExpo } from '@statsig/expo-bindings';
 import {
@@ -27,6 +28,7 @@ import {
   DownloadValidationResult,
   stringifyDownloadError,
   validateCompletedDownloadResponse,
+  validateOfflineFile,
 } from '@/relisten/offline/download_validation';
 
 const logger = log.extend('offline');
@@ -44,6 +46,7 @@ export class DownloadManager {
   private runningDownloadTasks: DownloadTask[] = [];
   private pendingDownloadTasks: Set<string> = new Set<string>();
   private removingDownloadTasks: Set<string> = new Set<string>();
+  private cacheGenerations = new Map<string, number>();
   private statsig: StatsigClientExpo = sharedStatsigClient();
 
   subscribeRemainingDownloads = (listener: () => void) => {
@@ -65,29 +68,14 @@ export class DownloadManager {
       return;
     }
 
-    if (
-      sourceTrack.offlineInfo?.type === SourceTrackOfflineInfoType.StreamingCache &&
-      sourceTrack.offlineInfo.isPlayableOffline()
-    ) {
-      realm.write(() => {
-        sourceTrack.offlineInfo!.type = SourceTrackOfflineInfoType.UserInitiated;
-      });
-      return;
-    }
-
-    if (sourceTrack.offlineInfo) {
-      if (sourceTrack.offlineInfo.type === SourceTrackOfflineInfoType.StreamingCache) {
-        // Upgrade streaming cache to user download
+    const existing = sourceTrack.offlineInfo;
+    if (existing?.isPlayableOffline() && new File(sourceTrack.downloadedFileLocation()).exists) {
+      if (existing.type === SourceTrackOfflineInfoType.StreamingCache) {
         realm.write(() => {
-          sourceTrack.offlineInfo!.type = SourceTrackOfflineInfoType.UserInitiated;
+          existing.type = SourceTrackOfflineInfoType.UserInitiated;
         });
-
-        return;
-      } else if (sourceTrack.offlineInfo.status !== SourceTrackOfflineInfoStatus.Failed) {
-        logger.warn(
-          `Source track already has offline info; skipping... ${sourceTrack.offlineInfo.status}`
-        );
       }
+      return;
     }
 
     let offlineInfo: SourceTrackOfflineInfo | undefined = sourceTrack.offlineInfo;
@@ -114,41 +102,103 @@ export class DownloadManager {
     await this.maybeCreateDownloadTask(sourceTrack, offlineInfo!);
   }
 
-  markCachedFileAsAvailableOffline(sourceTrack: SourceTrack, totalBytes: number) {
-    if (!realm) {
-      logger.error('markCachedFileAsOffline: No global Realm instance available.');
+  offlineCacheGeneration(sourceUuid: string) {
+    return this.cacheGenerations.get(sourceUuid) ?? 0;
+  }
+
+  async publishStreamingCache(
+    sourceTrack: SourceTrack,
+    candidateUri: string,
+    totalBytes: number,
+    generation: number
+  ) {
+    const activeRealm = realm;
+    if (!activeRealm || !sourceTrack.isValid()) {
+      return;
+    }
+    const sourceUuid = sourceTrack.uuid;
+    if (this.offlineCacheGeneration(sourceUuid) !== generation) {
       return;
     }
 
-    let offlineInfo: SourceTrackOfflineInfo | undefined = sourceTrack.offlineInfo;
-
-    realm.write(() => {
-      const d = new Date();
-
-      if (!offlineInfo) {
-        offlineInfo = new SourceTrackOfflineInfo(realm!, {
-          sourceTrackUuid: sourceTrack.uuid,
-          type: SourceTrackOfflineInfoType.StreamingCache,
-          queuedAt: d,
-          status: SourceTrackOfflineInfoStatus.Succeeded,
-          totalBytes,
-          downloadedBytes: totalBytes,
-          percent: 1,
-          completedAt: d,
-        });
-
-        sourceTrack.offlineInfo = offlineInfo;
-      } else if (offlineInfo.status !== SourceTrackOfflineInfoStatus.Succeeded) {
-        // if it had been previously queued but streaming cache completed it mark it as completed
-        offlineInfo.status = SourceTrackOfflineInfoStatus.Succeeded;
-        offlineInfo.totalBytes = totalBytes;
-        offlineInfo.downloadedBytes = totalBytes;
-        offlineInfo.percent = 1;
-        offlineInfo.completedAt = d;
+    const directory = new Directory(OFFLINE_DIRECTORY);
+    const stagingUri = Paths.join(directory, `.cache-publish-${uuid()}`);
+    try {
+      directory.create({ intermediates: true, idempotent: true });
+      await new File(candidateUri).copy(new File(stagingUri));
+      const result = await validateOfflineFile(stagingUri.replace('file://', ''), {
+        contentLength: totalBytes,
+      });
+      if (realm === activeRealm && this.offlineCacheGeneration(sourceUuid) === generation) {
+        this.publishOffline(
+          activeRealm,
+          sourceTrack,
+          stagingUri,
+          result,
+          SourceTrackOfflineInfoType.StreamingCache
+        );
       }
-    });
+    } catch (error) {
+      logger.warn('Could not publish streaming cache', error);
+    } finally {
+      const staged = new File(stagingUri);
+      if (staged.exists) {
+        staged.delete();
+      }
+    }
+  }
+
+  /** File installation and the Realm write are synchronous so Remove cannot interleave. */
+  private publishOffline(
+    activeRealm: Realm,
+    sourceTrack: SourceTrack,
+    stagedUri: string,
+    result: DownloadValidationResult,
+    type: SourceTrackOfflineInfoType
+  ) {
+    if (realm !== activeRealm || !sourceTrack.isValid()) {
+      return false;
+    }
+
+    const dest = new File(sourceTrack.downloadedFileLocation());
+    if (sourceTrack.offlineInfo?.isPlayableOffline() && dest.exists) {
+      return false;
+    }
+
+    new Directory(OFFLINE_DIRECTORY).create({ intermediates: true, idempotent: true });
+    if (dest.exists) {
+      dest.delete();
+    }
+    new File(stagedUri).moveSync(dest);
+
+    try {
+      activeRealm.write(() => {
+        const completedAt = new Date();
+        const completion = {
+          status: SourceTrackOfflineInfoStatus.Succeeded,
+          totalBytes: result.contentLength ?? result.downloadedBytes,
+          downloadedBytes: result.downloadedBytes,
+          percent: 1,
+          completedAt,
+        };
+        if (sourceTrack.offlineInfo) {
+          Object.assign(sourceTrack.offlineInfo, completion, { errorInfo: undefined });
+        } else {
+          sourceTrack.offlineInfo = new SourceTrackOfflineInfo(activeRealm, {
+            sourceTrackUuid: sourceTrack.uuid,
+            type,
+            queuedAt: completedAt,
+            ...completion,
+          });
+        }
+      });
+    } catch (error) {
+      dest.delete();
+      throw error;
+    }
 
     this.emitRemainingDownloadsChanged();
+    return true;
   }
 
   private maybeCreateDownloadTask(sourceTrack: SourceTrack, offlineInfo: SourceTrackOfflineInfo) {
@@ -246,22 +296,6 @@ export class DownloadManager {
 
     this.emitRemainingDownloadsChanged();
     this.pendingDownloadTasks.add(sourceTrack.uuid);
-    const destination = sourceTrack.downloadedFileLocation();
-
-    // make sure the file doesn't already exist. the native code will error out. this should only be needed to recover
-    // from strange error states/interactions with the streaming cache
-    try {
-      const offlineDir = new Directory(OFFLINE_DIRECTORY);
-      offlineDir.create({ intermediates: true, idempotent: true });
-
-      const destinationFile = new File(destination);
-      if (destinationFile.exists) {
-        destinationFile.delete();
-      }
-    } catch {
-      /* empty */
-    }
-
     const task = {
       id: sourceTrack.uuid,
       promise: ReactNativeBlobUtil.config({
@@ -379,11 +413,20 @@ export class DownloadManager {
     }
 
     const uuids = tracks.map((track) => track.uuid);
-    uuids.forEach((uuid) => this.removingDownloadTasks.add(uuid));
+    uuids.forEach((uuid) => {
+      this.removingDownloadTasks.add(uuid);
+      this.cacheGenerations.set(uuid, this.offlineCacheGeneration(uuid) + 1);
+    });
 
     try {
       for (const track of tracks) {
-        this.downloadTaskById(track.uuid)?.promise.cancel();
+        const task = this.downloadTaskById(track.uuid);
+
+        if (task) {
+          this.releaseDownloadTask(task);
+          task.promise.cancel();
+        }
+
         deleteDownloadedFile(track);
       }
 
@@ -436,6 +479,13 @@ export class DownloadManager {
     const restartedTaskIds = await this.maybeStartQueuedDownloads();
 
     logger.info(`Restarted ${restartedTaskIds.size} downloads from orphaned offline info.`);
+  }
+
+  private releaseDownloadTask(task: DownloadTask) {
+    const index = this.runningDownloadTasks.indexOf(task);
+    if (index !== -1) {
+      this.runningDownloadTasks.splice(index, 1);
+    }
   }
 
   private downloadTaskById(id: string) {
@@ -504,32 +554,16 @@ export class DownloadManager {
     offlineInfo: SourceTrackOfflineInfo,
     downloadTask: DownloadTask
   ) {
-    let offlineInfoRef = offlineInfo;
-
-    const refreshOfflineInfo = () => {
-      if (!offlineInfoRef.isValid()) {
-        const newOfflineInfo = realm.objectForPrimaryKey<SourceTrackOfflineInfo>(
-          SourceTrackOfflineInfo,
-          sourceTrack.uuid
-        );
-
-        if (newOfflineInfo) {
-          offlineInfoRef = newOfflineInfo;
-        } else {
-          return;
-        }
-      }
-
-      if (offlineInfoRef.status !== SourceTrackOfflineInfoStatus.Downloading) {
-        return;
-      }
-
-      return offlineInfoRef;
-    };
+    const currentOfflineInfo = () =>
+      this.runningDownloadTasks.includes(downloadTask) &&
+      offlineInfo.isValid() &&
+      offlineInfo.status === SourceTrackOfflineInfoStatus.Downloading
+        ? offlineInfo
+        : undefined;
 
     downloadTask.promise
       .progress({ count: 10, interval: 500 }, (received, total) => {
-        const oi = refreshOfflineInfo();
+        const oi = currentOfflineInfo();
 
         if (!oi) {
           return;
@@ -541,56 +575,39 @@ export class DownloadManager {
         });
       })
       .then(async (res) => {
-        const dest = sourceTrack.downloadedFileLocation().replace('file://', '');
         const path = res.path().replace('file://', '');
-        let validationResult: DownloadValidationResult;
-
+        const stagedUri = `file://${path}`;
         try {
-          validationResult = await validateCompletedDownloadResponse(res, path);
-
-          log.info(`${downloadTask.id}: copying ${path} to ${dest}`);
-
-          if (await ReactNativeBlobUtil.fs.exists(dest)) {
-            await ReactNativeBlobUtil.fs.unlink(dest);
+          const result = await validateCompletedDownloadResponse(res, path);
+          if (
+            currentOfflineInfo() &&
+            this.publishOffline(
+              realm,
+              sourceTrack,
+              stagedUri,
+              result,
+              SourceTrackOfflineInfoType.UserInitiated
+            )
+          ) {
+            this.statsig.logEvent(trackDownloadCompletedEvent(sourceTrack));
+            this.logTrackDownloadIntegrityAsync(
+              sourceTrack,
+              sourceTrack.downloadedFileLocation().replace('file://', ''),
+              result
+            );
           }
-          await ReactNativeBlobUtil.fs.mv(path, dest);
         } finally {
-          // if we encounter an error, clean up the temporary file
           try {
             await res.flush();
-          } catch (e) {
-            log.warn(`Failed to flush temporary download ${path}`, e);
+          } catch (error) {
+            log.warn('Could not flush temporary download', error);
           }
         }
-
-        const oi = refreshOfflineInfo();
-
-        if (!oi) {
-          return;
-        }
-
-        realm.write(() => {
-          logger.debug(`${downloadTask.id}: done`);
-          oi.status = SourceTrackOfflineInfoStatus.Succeeded;
-          oi.completedAt = new Date();
-          oi.totalBytes = validationResult.contentLength ?? validationResult.downloadedBytes;
-          oi.downloadedBytes = validationResult.downloadedBytes;
-          oi.percent = 1.0;
-          oi.errorInfo = undefined;
-        });
-
-        this.emitRemainingDownloadsChanged();
-
-        this.statsig.logEvent(trackDownloadCompletedEvent(sourceTrack));
-        this.logTrackDownloadIntegrityAsync(sourceTrack, dest, validationResult);
-
-        this.runningDownloadTasks.splice(this.runningDownloadTasks.indexOf(downloadTask), 1);
-        this.maybeStartQueuedDownloads().then(() => {});
       })
       .catch((error) => {
         log.warn(`error downloading ${downloadTask.id}`, error);
 
-        const oi = refreshOfflineInfo();
+        const oi = currentOfflineInfo();
 
         if (!oi) {
           return;
@@ -614,9 +631,10 @@ export class DownloadManager {
         });
 
         this.statsig.logEvent(trackDownloadFailureEvent(sourceTrack, oi));
-
-        this.runningDownloadTasks.splice(this.runningDownloadTasks.indexOf(downloadTask), 1);
-        this.maybeStartQueuedDownloads().then(() => {});
+      })
+      .finally(() => {
+        this.releaseDownloadTask(downloadTask);
+        void this.maybeStartQueuedDownloads();
       });
   }
 }

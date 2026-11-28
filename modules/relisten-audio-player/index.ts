@@ -36,7 +36,7 @@ export interface RelistenStreamable {
   artist: string;
   albumTitle: string;
   albumArt: string;
-  downloadDestination?: string;
+  offlineCacheGeneration?: number;
 }
 
 export enum RelistenPlaybackState {
@@ -126,6 +126,8 @@ export interface RelistenRemoteControlEvent {
 
 export interface RelistenTrackStreamingCacheCompleteEvent {
   identifier: string;
+  candidateUri: string;
+  generation: number;
   totalBytes: number;
 }
 

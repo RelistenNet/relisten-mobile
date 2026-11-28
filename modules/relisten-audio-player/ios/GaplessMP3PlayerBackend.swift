@@ -42,6 +42,7 @@ final class GaplessMP3PlayerBackend: PlaybackBackend, @unchecked Sendable {
     let snapshotStore = BackendLockedValue(GaplessBackendSnapshot())
     let teardownRequested = BackendLockedValue(false)
     var playbackSnapshotSequence: UInt64 = 0
+    var offeredOfflineCacheGenerations: [String: Int] = [:]
     let backendInstanceID = UUID().uuidString
     let player: GaplessMP3Player
     let audioSessionController = AudioSessionController()
