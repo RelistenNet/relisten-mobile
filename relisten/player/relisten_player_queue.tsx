@@ -134,7 +134,7 @@ export class PlayerQueueTrack {
       url = streamingUrl;
 
       if (!options?.forceStreaming) {
-        const audio = this.sourceTrack.streamingAudio(url);
+        const audio = this.sourceTrack.streamingAudio();
         codec = audio.codec;
         offlineCacheGeneration = audio.canDownload ? cacheGeneration : undefined;
       }

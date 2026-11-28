@@ -301,7 +301,7 @@ export class DownloadManager {
       return;
     }
 
-    const { codec = 'mp3' } = sourceTrack.streamingAudio(downloadUrl);
+    const { codec = 'mp3' } = sourceTrack.streamingAudio();
     logger.debug(`creating DownloadTask; sourceTrack.uuid=${sourceTrack.uuid}: codec=${codec}`);
 
     this.emitRemainingDownloadsChanged();

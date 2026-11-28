@@ -87,8 +87,8 @@ describe('AAC streamables', () => {
   it('carries the codec for an M4A stream and for offline playback', () => {
     const entry = track('aac-entry', 60);
     const source = entry.sourceTrack;
-    const url = 'https://example.com/audio.M4A?token=signed';
-    source.mp3Url = url;
+    const url = 'https://proxy.example.com/audio.M4A?token=signed';
+    source.mp3Url = 'https://example.com/audio.M4A?token=signed';
     source.streamingUrl = () => url;
 
     expect(entry.toStreamable(0)).toMatchObject({

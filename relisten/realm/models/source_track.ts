@@ -145,18 +145,15 @@ export class SourceTrack
    * A URL path ending in .m4a selects AAC. If a source serves AAC without that
    * suffix, native ftyp sniffing would be the fallback.
    */
-  streamingAudio(resolvedUrl?: string): {
+  streamingAudio(): {
     codec: RelistenAudioCodec | undefined;
     canDownload: boolean;
   } {
     const sourceUrl = this.mp3Url || this.flacUrl;
-    // Eligibility follows the source URL. The decoder receives the URL after proxy rewriting.
-    const sourceIsM4A = isM4AUrl(sourceUrl);
-    const streamIsM4A =
-      resolvedUrl === undefined || resolvedUrl === sourceUrl ? sourceIsM4A : isM4AUrl(resolvedUrl);
+    const isAAC = isM4AUrl(sourceUrl);
     return {
-      codec: streamIsM4A ? 'aac' : undefined,
-      canDownload: sourceIsM4A ? Platform.OS === 'ios' : !!this.mp3Url,
+      codec: isAAC ? 'aac' : undefined,
+      canDownload: isAAC ? Platform.OS === 'ios' : !!this.mp3Url,
     };
   }
 
