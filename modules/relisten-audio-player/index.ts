@@ -28,6 +28,8 @@ const emitter = new EventEmitter<{
   onAudioOutputRouteChanged: (event: AudioOutputRoute) => void;
 }>(RelistenAudioPlayerModule);
 
+export type RelistenAudioCodec = 'mp3' | 'aac';
+
 export interface RelistenStreamable {
   url: string;
   identifier: string;
@@ -37,6 +39,7 @@ export interface RelistenStreamable {
   albumTitle: string;
   albumArt: string;
   offlineCacheGeneration?: number;
+  codec?: RelistenAudioCodec;
 }
 
 export enum RelistenPlaybackState {
@@ -127,6 +130,7 @@ export interface RelistenRemoteControlEvent {
 export interface RelistenTrackStreamingCacheCompleteEvent {
   identifier: string;
   candidateUri: string;
+  codec?: RelistenAudioCodec;
   generation: number;
   totalBytes: number;
 }
@@ -145,6 +149,10 @@ export interface AudioOutputRoute {
 }
 
 export type AudioOutputKind = 'builtIn' | 'airplay' | 'bluetooth' | 'wired' | 'car' | 'other';
+
+export async function validateAACFile(uri: string): Promise<void> {
+  await RelistenAudioPlayerModule.validateAACFile(uri);
+}
 
 class RelistenGaplessPlayer {
   /** Read the route without starting playback or activating the audio session. */

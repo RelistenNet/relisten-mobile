@@ -84,10 +84,14 @@ function newTrack() {
     uuid: 'track',
     mp3Url: 'https://audio.example/track.mp3',
     streamingUrl: () => 'https://audio.example/track.mp3',
-    downloadedFileLocation: () => destination,
+    downloadedFileLocation(this: SourceTrack, codec?: 'mp3' | 'aac') {
+      return (codec ?? this.offlineInfo?.codec) === 'aac'
+        ? 'file:///offline/track.m4a'
+        : destination;
+    },
     supportsOfflineDownload: () => true,
     isValid: () => true,
-  } as SourceTrack;
+  } as unknown as SourceTrack;
 }
 
 beforeEach(() => {
@@ -158,3 +162,15 @@ it.each(['before validation finishes', 'after publication'])(
     expect([...fs.keys()]).toEqual([streamCandidate]);
   }
 );
+
+it('publishes AAC through the same owner and saves the codec with the file', async () => {
+  const manager = new DownloadManager();
+  const track = newTrack();
+
+  await manager.publishStreamingCache(track, streamCandidate, 5000, 0, 'aac');
+
+  expect(track.offlineInfo?.isPlayableOffline()).toBe(true);
+  expect(track.downloadedFileLocation()).toBe('file:///offline/track.m4a');
+  expect(fs.get(track.downloadedFileLocation())).toBe('streamed bytes');
+  expect(fs.has(destination)).toBe(false);
+});

@@ -47,7 +47,7 @@ export function mapMediaPlayerState(playerState: MediaPlayerState | null | undef
 
 function buildStreamable(track: PlayerQueueTrack) {
   // Force streaming URLs for Cast (offline file URLs are local-only).
-  return track.toStreamable(false, { forceStreaming: true });
+  return track.toStreamable(undefined, { forceStreaming: true });
 }
 
 function buildQueueItems(tracks: PlayerQueueTrack[]): MediaQueueItem[] {

@@ -164,6 +164,13 @@ export class RelistenPlayer {
     return this.playbackDriver.moveOnFromSelected?.(identifier) ?? false;
   }
 
+  toLocalStreamable(track: PlayerQueueTrack) {
+    const generation = this.enableStreamingCache
+      ? DownloadManager.SHARED_INSTANCE.offlineCacheGeneration(track.sourceTrack.uuid)
+      : undefined;
+    return track.toStreamable(generation);
+  }
+
   setNextStream(streamable?: ReturnType<PlayerQueueTrack['toStreamable']>) {
     this.playbackDriver.setNextStream(streamable);
   }
@@ -454,10 +461,7 @@ export class RelistenPlayer {
         };
         // Even a stopped selection needs a new confirmation to prepare its successor.
         currentTrackIdentifier.setState(undefined);
-        return this.playbackDriver.play(
-          track.toStreamable(this.enableStreamingCache),
-          queueContext
-        );
+        return this.playbackDriver.play(this.toLocalStreamable(track), queueContext);
       })
       .then(() => {
         if (
@@ -1030,7 +1034,8 @@ ${indentString(this.queue.debugState(true))}
           track.sourceTrack,
           event.candidateUri,
           event.totalBytes,
-          event.generation
+          event.generation,
+          event.codec
         );
 
         // no need to refresh the next track to make it play from disk--it is already pre-buffered.

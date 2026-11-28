@@ -11,6 +11,7 @@ const { loggerWarn, ensureCatalogArtist } = vi.hoisted(() => ({
   ensureCatalogArtist: vi.fn(),
 }));
 
+vi.mock('react-native', () => ({ Platform: { OS: 'ios' } }));
 vi.mock('expo-crypto', () => ({
   getRandomValues: (bytes: Uint8Array<ArrayBuffer>) => globalThis.crypto.getRandomValues(bytes),
 }));

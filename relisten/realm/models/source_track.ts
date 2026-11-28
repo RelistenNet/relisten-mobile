@@ -1,4 +1,5 @@
 import Realm from 'realm';
+import { Platform } from 'react-native';
 
 import { SourceTrackOfflineInfo } from '@/relisten/realm/models/source_track_offline_info';
 import { RelistenObjectRequiredProperties } from '../relisten_object';
@@ -11,6 +12,7 @@ import { Paths } from 'expo-file-system';
 import { sharedStatsigClient } from '@/relisten/events';
 import { LegacyFavoriteMirror } from '@/relisten/realm/legacy_favorite_mirror';
 import type { TrackNormalization } from '@/relisten/realm/models/catalog';
+import { isM4AUrl } from '@/relisten/player/audio_source';
 
 export const OFFLINE_DIRECTORY = Paths.join(Paths.document, 'offline');
 
@@ -114,9 +116,7 @@ export class SourceTrack
   normalization?: TrackNormalization;
 
   streamingUrl(): string | undefined {
-    // MP3 remains the default because offline validation and storage are MP3
-    // specific. A rare FLAC-only catalog row is still streamable instead of
-    // becoming impossible to materialize in Realm.
+    // Prefer the existing playable source URL and keep the FLAC-only fallback.
     let url = this.mp3Url || this.flacUrl;
     if (!url) {
       return undefined;
@@ -138,6 +138,10 @@ export class SourceTrack
   }
 
   supportsOfflineDownload() {
+    const url = this.mp3Url || this.flacUrl;
+    if (url && isM4AUrl(url)) {
+      return Platform.OS === 'ios';
+    }
     return !!this.mp3Url;
   }
 

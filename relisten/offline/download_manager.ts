@@ -11,6 +11,7 @@ import {
 import { realm } from '@/relisten/realm/schema';
 import { log } from '@/relisten/util/logging';
 import { Realm } from '@realm/react';
+import type { RelistenAudioCodec } from '@/modules/relisten-audio-player';
 import { Directory, File, Paths } from 'expo-file-system';
 import { v4 as uuid } from 'uuid';
 import ReactNativeBlobUtil, { FetchBlobResponse, StatefulPromise } from 'react-native-blob-util';
@@ -110,7 +111,8 @@ export class DownloadManager {
     sourceTrack: SourceTrack,
     candidateUri: string,
     totalBytes: number,
-    generation: number
+    generation: number,
+    codec: RelistenAudioCodec = 'mp3'
   ) {
     const activeRealm = realm;
     if (!activeRealm || !sourceTrack.isValid()) {
@@ -126,16 +128,19 @@ export class DownloadManager {
     try {
       directory.create({ intermediates: true, idempotent: true });
       await new File(candidateUri).copy(new File(stagingUri));
-      const result = await validateOfflineFile(stagingUri.replace('file://', ''), {
-        contentLength: totalBytes,
-      });
+      const result = await validateOfflineFile(
+        stagingUri.replace('file://', ''),
+        { contentLength: totalBytes },
+        codec
+      );
       if (realm === activeRealm && this.offlineCacheGeneration(sourceUuid) === generation) {
         this.publishOffline(
           activeRealm,
           sourceTrack,
           stagingUri,
           result,
-          SourceTrackOfflineInfoType.StreamingCache
+          SourceTrackOfflineInfoType.StreamingCache,
+          codec
         );
       }
     } catch (error) {
@@ -154,17 +159,21 @@ export class DownloadManager {
     sourceTrack: SourceTrack,
     stagedUri: string,
     result: DownloadValidationResult,
-    type: SourceTrackOfflineInfoType
+    type: SourceTrackOfflineInfoType,
+    codec: RelistenAudioCodec = 'mp3'
   ) {
     if (realm !== activeRealm || !sourceTrack.isValid()) {
       return false;
     }
 
-    const dest = new File(sourceTrack.downloadedFileLocation());
-    if (sourceTrack.offlineInfo?.isPlayableOffline() && dest.exists) {
+    if (
+      sourceTrack.offlineInfo?.isPlayableOffline() &&
+      new File(sourceTrack.downloadedFileLocation()).exists
+    ) {
       return false;
     }
 
+    const dest = new File(sourceTrack.downloadedFileLocation(codec));
     new Directory(OFFLINE_DIRECTORY).create({ intermediates: true, idempotent: true });
     if (dest.exists) {
       dest.delete();
@@ -176,6 +185,7 @@ export class DownloadManager {
         const completedAt = new Date();
         const completion = {
           status: SourceTrackOfflineInfoStatus.Succeeded,
+          codec,
           totalBytes: result.contentLength ?? result.downloadedBytes,
           downloadedBytes: result.downloadedBytes,
           percent: 1,

@@ -177,6 +177,10 @@ public class RelistenAudioPlayerModule: Module {
             }
         }
 
+        AsyncFunction("validateAACFile") { (url: URL) in
+            try AACFileValidation.validate(url)
+        }
+
         AsyncFunction("play") { (streamable: RelistenStreamable, startingAtMs: Int64?, promise: Promise) in
             guard let url = streamable.url,
                   let identifier = streamable.identifier,
@@ -326,6 +330,7 @@ extension RelistenAudioPlayerModule: PlaybackBackendDelegate {
             "identifier": streamable.identifier,
             "candidateUri": candidateURL.absoluteString,
             "generation": streamable.offlineCacheGeneration,
+            "codec": streamable.codec?.rawValue,
             "totalBytes": totalBytes
         ])
     }

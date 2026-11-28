@@ -5,6 +5,7 @@ import type { PlaybackContextProgress } from './shared_state';
 const mocks = vi.hoisted(() => ({
   save: vi.fn<(realm: unknown, state: PlayerStateProps) => void>(),
 }));
+vi.mock('react-native', () => ({ Platform: { OS: 'ios' } }));
 vi.mock('@/modules/relisten-audio-player', () => ({ nativePlayer: { setNextStream: vi.fn() } }));
 vi.mock('@/relisten/player/native_playback_state_hooks', () => ({ addPlayerListeners: vi.fn() }));
 vi.mock('@/relisten/realm/schema', () => ({ realm: {} }));
@@ -37,6 +38,7 @@ describe('queue checkpoint write boundaries', () => {
     const player = {
       checkpointProgress: () => confirmedProgress,
       setNextStream: vi.fn(),
+      toLocalStreamable: vi.fn(),
       cancelPendingPlayRequests: vi.fn(),
     };
     queue = new RelistenPlayerQueue(player as unknown as RelistenPlayer);
@@ -105,6 +107,7 @@ describe('adopting a remote queue', () => {
     const player = {
       checkpointProgress: () => undefined,
       setNextStream: vi.fn(),
+      toLocalStreamable: vi.fn(),
       cancelPendingPlayRequests: vi.fn(),
     };
     const queue = new RelistenPlayerQueue(player as unknown as RelistenPlayer);

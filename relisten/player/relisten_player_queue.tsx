@@ -1,4 +1,4 @@
-import { RelistenStreamable } from '@/modules/relisten-audio-player';
+import { RelistenAudioCodec, RelistenStreamable } from '@/modules/relisten-audio-player';
 import { nativePlayer } from '@/modules/relisten-audio-player';
 import { addPlayerListeners } from '@/relisten/player/native_playback_state_hooks';
 import { RelistenPlayer } from '@/relisten/player/relisten_player';
@@ -6,7 +6,6 @@ import {
   currentTrackIdentifier,
   progress as sharedStateProgress,
 } from '@/relisten/player/shared_state';
-import { DownloadManager } from '@/relisten/offline/download_manager';
 import { SourceTrack } from '@/relisten/realm/models/source_track';
 import { EventSource } from '@/relisten/util/event_source';
 import { realm } from '@/relisten/realm/schema';
@@ -22,6 +21,7 @@ import { Realm } from '@realm/react';
 import { v4 as uuid } from 'uuid';
 import { indentString } from '@/relisten/util/string_indent';
 import { endOfGroupIndex, groupRuns, shuffleKeepingGroups } from '@/relisten/player/queue_groups';
+import { isM4AUrl } from '@/relisten/player/audio_source';
 
 export { PlayerRepeatState, PlayerShuffleState } from '@/relisten/player/player_modes';
 
@@ -115,16 +115,18 @@ export class PlayerQueueTrack {
   }
 
   toStreamable(
-    allowStreamingCache: boolean,
+    cacheGeneration: number | undefined,
     options?: {
       forceStreaming?: boolean;
     }
   ): RelistenStreamable {
     let url: string;
     let offlineCacheGeneration: number | undefined;
+    let codec: RelistenAudioCodec | undefined;
 
     if (!options?.forceStreaming && this.sourceTrack.offlineInfo?.isPlayableOffline()) {
       url = this.sourceTrack.downloadedFileLocation();
+      codec = this.sourceTrack.offlineInfo.codec;
     } else {
       const streamingUrl = this.sourceTrack.streamingUrl();
       if (!streamingUrl) {
@@ -132,14 +134,13 @@ export class PlayerQueueTrack {
       }
       url = streamingUrl;
 
-      if (
-        !options?.forceStreaming &&
-        allowStreamingCache &&
-        this.sourceTrack.supportsOfflineDownload()
-      ) {
-        offlineCacheGeneration = DownloadManager.SHARED_INSTANCE.offlineCacheGeneration(
-          this.sourceTrack.uuid
-        );
+      if (!options?.forceStreaming) {
+        if (isM4AUrl(url)) {
+          codec = 'aac';
+        }
+        if (this.sourceTrack.supportsOfflineDownload()) {
+          offlineCacheGeneration = cacheGeneration;
+        }
       }
     }
 
@@ -152,6 +153,7 @@ export class PlayerQueueTrack {
       albumTitle: this.albumTitle,
       albumArt: this.albumArt,
       offlineCacheGeneration,
+      codec,
     };
   }
 
@@ -669,7 +671,7 @@ ${indentString(tracks)}
     if (newNextTrack?.identifier !== prevNextTrack?.identifier) {
       if (newNextTrack) {
         try {
-          this.player.setNextStream(newNextTrack.toStreamable(this.player.enableStreamingCache));
+          this.player.setNextStream(this.player.toLocalStreamable(newNextTrack));
         } catch (error) {
           logger.warn('Next queue track has no playable URL; clearing native preload.', error);
           this.player.setNextStream(undefined);

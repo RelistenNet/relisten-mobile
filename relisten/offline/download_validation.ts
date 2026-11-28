@@ -1,4 +1,5 @@
 import { log } from '@/relisten/util/logging';
+import { validateAACFile, type RelistenAudioCodec } from '@/modules/relisten-audio-player';
 import ReactNativeBlobUtil, {
   FetchBlobResponse,
   ReactNativeBlobUtilResponseInfo,
@@ -152,7 +153,8 @@ export async function validateOfflineFile(
     httpStatus,
     contentType,
     contentLength,
-  }: Omit<DownloadValidationResult, 'downloadedBytes' | 'prefixProbe'>
+  }: Omit<DownloadValidationResult, 'downloadedBytes' | 'prefixProbe'>,
+  codec: RelistenAudioCodec = 'mp3'
 ): Promise<DownloadValidationResult> {
   const stat = await ReactNativeBlobUtil.fs.stat(path);
   const downloadedBytes = Math.floor(stat.size);
@@ -172,6 +174,11 @@ export async function validateOfflineFile(
       `Downloaded audio byte count ${downloadedBytes} did not match Content-Length ${contentLength}`,
       { httpStatus, contentType, contentLength, downloadedBytes }
     );
+  }
+
+  if (codec === 'aac') {
+    await validateAACFile(`file://${path}`);
+    return { downloadedBytes, contentLength, contentType, httpStatus, prefixProbe: 'aac-lc' };
   }
 
   if (downloadedBytes < MIN_REASONABLE_MP3_DOWNLOAD_BYTES) {

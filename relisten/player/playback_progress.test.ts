@@ -80,6 +80,36 @@ function track(uuid: string, duration: number) {
   return new PlayerQueueTrack(sourceTrack, uuid, 'Artist', 'Show', 'Album', 'art');
 }
 
+describe('AAC streamables', () => {
+  it('carries the codec for an M4A stream and for offline playback', () => {
+    const entry = track('aac-entry', 60);
+    const source = entry.sourceTrack;
+    const url = 'https://example.com/audio.M4A?token=signed';
+    source.supportsOfflineDownload = () => true;
+    source.streamingUrl = () => url;
+
+    expect(entry.toStreamable(0)).toMatchObject({
+      codec: 'aac',
+      url,
+      offlineCacheGeneration: 0,
+    });
+
+    // Offline playback takes the persisted format even if the current URL suggests MP3.
+    source.streamingUrl = () => 'https://example.com/audio.mp3?filename=audio.m4a';
+    expect(entry.toStreamable(0).codec).toBeUndefined();
+    source.downloadedFileLocation = () => 'file:///offline/aac-entry.m4a';
+    source.offlineInfo = {
+      codec: 'aac',
+      isPlayableOffline: () => true,
+    } as SourceTrack['offlineInfo'];
+    expect(entry.toStreamable(0)).toMatchObject({
+      codec: 'aac',
+      url: 'file:///offline/aac-entry.m4a',
+    });
+    expect(entry.toStreamable(0).offlineCacheGeneration).toBeUndefined();
+  });
+});
+
 function savedState(overrides: Partial<PlayerStateProps> = {}): PlayerStateProps {
   return {
     queueEntries: [

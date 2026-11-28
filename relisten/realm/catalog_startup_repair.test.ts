@@ -1,6 +1,7 @@
 import Realm from 'realm';
 import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
+vi.mock('react-native', () => ({ Platform: { OS: 'ios' } }));
 vi.mock('@/relisten/util/logging', () => ({
   log: {
     extend: () => ({ info: vi.fn(), warn: vi.fn() }),

@@ -124,6 +124,15 @@ final class AACPlaybackTests: XCTestCase {
         try? FileManager.default.removeItem(at: directory)
     }
 
+    func testOfflineAACValidationRejectsATruncatedFinalPacket() throws {
+        let complete = source("aac-split-a").url
+        XCTAssertNoThrow(try AACFileValidation.validate(complete))
+        let truncated = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: truncated) }
+        try Data(contentsOf: complete).dropLast().write(to: truncated)
+        XCTAssertThrowsError(try AACFileValidation.validate(truncated))
+    }
+
     private func source(_ name: String) -> GaplessPlaybackSource {
         let url = Bundle.module.url(forResource: name, withExtension: "m4a", subdirectory: "Fixtures")!
         return GaplessPlaybackSource(id: name, url: url, cacheKey: name, codec: .aac)
