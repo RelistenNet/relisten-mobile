@@ -1,5 +1,4 @@
 import Realm from 'realm';
-import { Platform } from 'react-native';
 
 import { SourceTrackOfflineInfo } from '@/relisten/realm/models/source_track_offline_info';
 import { RelistenObjectRequiredProperties } from '../relisten_object';
@@ -153,7 +152,7 @@ export class SourceTrack
     const isAAC = isM4AUrl(sourceUrl);
     return {
       codec: isAAC ? 'aac' : undefined,
-      canDownload: isAAC ? Platform.OS === 'ios' : !!this.mp3Url,
+      canDownload: isAAC || !!this.mp3Url,
     };
   }
 

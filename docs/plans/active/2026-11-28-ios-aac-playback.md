@@ -11,13 +11,14 @@ Play AAC-LC in standard M4A files through the same iOS engine as MP3. Stream sup
 | 3 | Store the offline audio codec | Existing download records still resolve to MP3 files after upgrade. |
 | 4 | Add native AAC decode and seek | Write the split-join test first. Preserve transition timing unless the test shows drift. |
 | 5 | Connect AAC playback and streaming cache | An M4A URL reaches the iOS decoder as AAC. Offline playback reads the saved codec. |
-| 6 | Add explicit AAC downloads | Validate the complete asset before marking it playable offline. |
+| 6 | Add explicit AAC downloads | Validate the downloaded file before marking it playable offline. |
 
 ## Out of scope
 
 - Catalog and API changes, audio ingestion, and server deployment.
 - Provider-specific authentication, URL renewal, and playlist substitution.
-- AAC selection on Android, web, Cast, and Sonos.
+- Android streaming and streaming-cache changes.
+- AAC selection on web, Cast, and Sonos.
 - DRM, fragmented MP4, and codecs other than AAC-LC.
 
 ## Open decisions
@@ -36,7 +37,9 @@ Write a synthetic split-join render test before changing the coordinator's timin
 
 ## Playback and offline storage
 
-Use the existing media URL. On iOS, a `.m4a` path selects AAC-LC decoding and validation, including URLs with query strings. The native player also accepts an explicit codec. Keep source UUIDs and queue occurrence IDs stable.
+Use the existing media URL. A `.m4a` path selects AAC download validation on iOS and Android and AAC-LC decoding on iOS, including URLs with query strings. The iOS player also accepts an explicit codec. Keep source UUIDs and queue occurrence IDs stable.
+
+On Android, MediaExtractor checks for an AAC track with a positive duration before an explicit download is published. Media3 gapless AAC playback depends on valid trim metadata in an MP4 edit list or `iTunSMPB`. Gapless joins remain unverified on an Android device. [Media3 edit lists](https://github.com/androidx/media/blob/1.11.1/libraries/extractor/src/main/java/androidx/media3/extractor/mp4/BoxParser.java) · [Media3 gapless metadata](https://github.com/androidx/media/blob/1.11.1/libraries/extractor/src/main/java/androidx/media3/extractor/GaplessInfoHolder.java)
 
 Store the codec on `SourceTrackOfflineInfo` and bump Realm from 29 to 30. Existing records without a codec keep using their MP3 files.
 

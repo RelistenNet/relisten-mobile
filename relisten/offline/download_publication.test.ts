@@ -3,6 +3,7 @@ import { beforeEach, expect, it, vi } from 'vitest';
 import { SourceTrack } from '@/relisten/realm/models/source_track';
 
 const fs = vi.hoisted(() => new Map<string, string>());
+const platform = vi.hoisted(() => ({ OS: 'ios' }));
 const fetchDownload = vi.hoisted(() => vi.fn());
 const validate = vi.hoisted(() => vi.fn());
 const write = vi.hoisted(() => vi.fn(<T>(change: () => T) => change()));
@@ -34,7 +35,7 @@ vi.mock('expo-file-system', () => ({
       `${typeof base === 'string' ? base : base.uri}/${name}`,
   },
 }));
-vi.mock('react-native', () => ({ Platform: { OS: 'ios' } }));
+vi.mock('react-native', () => ({ Platform: platform }));
 vi.mock('react-native-blob-util', () => ({
   default: { config: () => ({ fetch: fetchDownload }) },
 }));
@@ -177,7 +178,8 @@ it('publishes AAC through the same owner and saves the codec with the file', asy
   expect(fs.has(destination)).toBe(false);
 });
 
-it('downloads an M4A URL and saves the codec for offline playback', async () => {
+it.each(['ios', 'android'])('downloads M4A and saves the offline codec on %s', async (os) => {
+  platform.OS = os;
   const manager = new DownloadManager();
   const url = 'https://audio.example/track.m4a?token=signed';
   const track = newTrack(url);
@@ -194,9 +196,9 @@ it('downloads an M4A URL and saves the codec for offline playback', async () => 
   fetchDownload.mockReturnValue(Object.assign(transfer, { progress: () => transfer }));
 
   await manager.downloadTrack(track);
+  expect(fetchDownload).toHaveBeenCalledWith('GET', url);
   await flushed.promise;
 
-  expect(fetchDownload).toHaveBeenCalledWith('GET', url);
   expect(validate).toHaveBeenCalledWith(response, tmp, 'aac');
   expect(track.offlineInfo?.isPlayableOffline()).toBe(true);
   expect(track.offlineInfo?.codec).toBe('aac');

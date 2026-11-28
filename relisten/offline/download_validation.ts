@@ -190,7 +190,7 @@ export async function validateOfflineFile(
 
   if (codec === 'aac') {
     await validateAACFile(`file://${path}`);
-    return { downloadedBytes, contentLength, contentType, httpStatus, prefixProbe: 'aac-lc' };
+    return { downloadedBytes, contentLength, contentType, httpStatus, prefixProbe: codec };
   }
 
   if (downloadedBytes < MIN_REASONABLE_MP3_DOWNLOAD_BYTES) {
