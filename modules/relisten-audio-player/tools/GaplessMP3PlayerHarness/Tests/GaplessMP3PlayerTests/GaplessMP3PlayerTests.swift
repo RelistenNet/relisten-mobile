@@ -4,6 +4,36 @@ import XCTest
 @testable import GaplessMP3PlayerBackendSupport
 
 final class GaplessMP3PlayerTests: XCTestCase {
+    func testSuccessorWarmupBuffersDistinctPCMAndKeepsTerminalChunk() async throws {
+        let source = fixtureSource(id: "successor", fixtureName: "gd77-s2t05-first-5s.mp3")
+        let metadata = try MP3GaplessMetadataParser().parse(source: source, data: Data(contentsOf: source.url))
+        let producer = try await TrackPCMProducer.make(
+            track: .init(source: source, metadata: metadata),
+            sourceManager: MP3SourceManager(),
+            startTime: 0,
+            outputFormat: .bassLike,
+            allowsParallelRangeRequests: false,
+            rangeRequestSizeBytes: 0,
+            rangePrefetchLowWatermarkBytes: 0,
+            finalizationModeProvider: { .finalTrack }
+        )
+
+        try await producer.prefetch(minimumDuration: 0.1)
+        XCTAssertGreaterThanOrEqual(producer.bufferedDuration, 0.1)
+        try await producer.prefetch(minimumDuration: 10)
+        XCTAssertGreaterThan(producer.bufferedDuration, 1)
+
+        var terminalChunks = 0
+        while let chunk = try await producer.nextChunk() {
+            if chunk.isTerminalChunk {
+                terminalChunks += 1
+                let unexpected = try await producer.nextChunk()
+                XCTAssertNil(unexpected)
+            }
+        }
+        XCTAssertEqual(terminalChunks, 1)
+    }
+
     func testPreparedReplacementSurvivesActivationRejectionAndPlaysOnRetry() async throws {
         enum ActivationFailure: Error { case rejected }
         let outputGraph = TestOutputGraph()

@@ -23,7 +23,7 @@ actor GaplessPlaybackCoordinator {
         var playbackFailure: GaplessPlaybackFailure?
     }
 
-    fileprivate struct PreparedTrack: Sendable {
+    struct PreparedTrack: Sendable {
         var source: GaplessPlaybackSource
         var metadata: MP3TrackMetadata
     }
@@ -681,7 +681,7 @@ actor GaplessPlaybackCoordinator {
 ///
 /// This stays nested in the coordinator file because its invariants are tightly coupled
 /// to the coordinator's "one track at a time, one transition boundary" model.
-private final class TrackPCMProducer: @unchecked Sendable {
+final class TrackPCMProducer: @unchecked Sendable {
     enum FinalizationMode {
         case transition
         case finalTrack
@@ -745,6 +745,10 @@ private final class TrackPCMProducer: @unchecked Sendable {
             return prefetchedChunks.removeFirst()
         }
 
+        return try await decodeNextChunk()
+    }
+
+    private func decodeNextChunk() async throws -> ScheduledProducerChunk? {
         guard let currentChunk = try await dequeueNextRawChunk() else {
             return nil
         }
@@ -806,12 +810,16 @@ private final class TrackPCMProducer: @unchecked Sendable {
         Double(chunk.frameCount) / chunk.sampleRate
     }
 
+    var bufferedDuration: TimeInterval {
+        prefetchedChunks.reduce(0) { $0 + duration(for: $1.chunk) }
+    }
+
     func prefetch(minimumDuration: TimeInterval) async throws {
         guard minimumDuration > 0 else { return }
 
-        var bufferedDuration = prefetchedChunks.reduce(0) { $0 + duration(for: $1.chunk) }
+        var bufferedDuration = self.bufferedDuration
         while bufferedDuration < minimumDuration {
-            guard let chunk = try await nextChunk() else { return }
+            guard let chunk = try await decodeNextChunk() else { return }
             prefetchedChunks.append(chunk)
             bufferedDuration += duration(for: chunk.chunk)
         }
