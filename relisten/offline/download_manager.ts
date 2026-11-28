@@ -10,6 +10,7 @@ import {
 } from '@/relisten/realm/models/source_track_offline_info';
 import { realm } from '@/relisten/realm/schema';
 import { log } from '@/relisten/util/logging';
+import { isM4AUrl } from '@/relisten/player/audio_source';
 import { Realm } from '@realm/react';
 import type { RelistenAudioCodec } from '@/modules/relisten-audio-player';
 import { Directory, File, Paths } from 'expo-file-system';
@@ -36,6 +37,7 @@ const logger = log.extend('offline');
 
 interface DownloadTask {
   id: string;
+  codec: RelistenAudioCodec;
   promise: StatefulPromise<FetchBlobResponse>;
 }
 
@@ -65,7 +67,7 @@ export class DownloadManager {
     }
 
     if (!sourceTrack.supportsOfflineDownload()) {
-      logger.warn(`downloadTrack: ${sourceTrack.uuid} has no MP3 download.`);
+      logger.warn(`downloadTrack: ${sourceTrack.uuid} has no supported download.`);
       return;
     }
 
@@ -160,7 +162,7 @@ export class DownloadManager {
     stagedUri: string,
     result: DownloadValidationResult,
     type: SourceTrackOfflineInfoType,
-    codec: RelistenAudioCodec = 'mp3'
+    codec: RelistenAudioCodec
   ) {
     if (realm !== activeRealm || !sourceTrack.isValid()) {
       return false;
@@ -285,10 +287,10 @@ export class DownloadManager {
   }
 
   private async createDownloadTask(sourceTrack: SourceTrack, offlineInfo: SourceTrackOfflineInfo) {
-    const downloadUrl = sourceTrack.mp3Url && sourceTrack.streamingUrl();
+    const downloadUrl = sourceTrack.supportsOfflineDownload() && sourceTrack.streamingUrl();
     if (!downloadUrl) {
-      const errorInfo = 'This source track has no MP3 download.';
-      logger.warn(`createDownloadTask: ${sourceTrack.uuid} has no MP3 download.`);
+      const errorInfo = 'This source track has no supported download.';
+      logger.warn(`createDownloadTask: ${sourceTrack.uuid} has no supported download.`);
       if (realm && offlineInfo.isValid()) {
         realm.write(() => {
           offlineInfo.status = SourceTrackOfflineInfoStatus.Failed;
@@ -300,14 +302,14 @@ export class DownloadManager {
       return;
     }
 
-    logger.debug(
-      `creating DownloadTask; sourceTrack.uuid=${sourceTrack.uuid}: mp3Url=${downloadUrl}`
-    );
+    const codec = isM4AUrl(downloadUrl) ? 'aac' : 'mp3';
+    logger.debug(`creating DownloadTask; sourceTrack.uuid=${sourceTrack.uuid}: codec=${codec}`);
 
     this.emitRemainingDownloadsChanged();
     this.pendingDownloadTasks.add(sourceTrack.uuid);
-    const task = {
+    const task: DownloadTask = {
       id: sourceTrack.uuid,
+      codec,
       promise: ReactNativeBlobUtil.config({
         fileCache: true,
         Progress: { interval: 500, count: 10 },
@@ -325,7 +327,7 @@ export class DownloadManager {
 
     realm!.write(() => {
       logger.debug(
-        `${offlineInfo.sourceTrackUuid}: begin -> ${sourceTrack.downloadedFileLocation()}`
+        `${offlineInfo.sourceTrackUuid}: begin -> ${sourceTrack.downloadedFileLocation(codec)}`
       );
 
       offlineInfo.status = SourceTrackOfflineInfoStatus.Downloading;
@@ -534,13 +536,14 @@ export class DownloadManager {
   private logTrackDownloadIntegrityAsync(
     sourceTrack: SourceTrack,
     path: string,
-    validationResult: DownloadValidationResult
+    validationResult: DownloadValidationResult,
+    codec: RelistenAudioCodec
   ) {
     const eventBase = trackDownloadIntegrityEvent(sourceTrack, {
       ...validationResult,
       md5Status: 'pending',
     });
-    const expectedMd5 = sourceTrack.mp3Md5;
+    const expectedMd5 = codec === 'mp3' ? sourceTrack.mp3Md5 : undefined;
     const sourceTrackUuid = sourceTrack.uuid;
 
     checkExpectedDownloadMd5(expectedMd5, path, sourceTrackUuid)
@@ -588,7 +591,7 @@ export class DownloadManager {
         const path = res.path().replace('file://', '');
         const stagedUri = `file://${path}`;
         try {
-          const result = await validateCompletedDownloadResponse(res, path);
+          const result = await validateCompletedDownloadResponse(res, path, downloadTask.codec);
           if (
             currentOfflineInfo() &&
             this.publishOffline(
@@ -596,14 +599,16 @@ export class DownloadManager {
               sourceTrack,
               stagedUri,
               result,
-              SourceTrackOfflineInfoType.UserInitiated
+              SourceTrackOfflineInfoType.UserInitiated,
+              downloadTask.codec
             )
           ) {
             this.statsig.logEvent(trackDownloadCompletedEvent(sourceTrack));
             this.logTrackDownloadIntegrityAsync(
               sourceTrack,
               sourceTrack.downloadedFileLocation().replace('file://', ''),
-              result
+              result,
+              downloadTask.codec
             );
           }
         } finally {

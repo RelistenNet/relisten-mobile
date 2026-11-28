@@ -79,19 +79,21 @@ function responseContentLength(responseInfo: ReactNativeBlobUtilResponseInfo) {
     : undefined;
 }
 
-function responseContentRangeIsComplete(responseInfo: ReactNativeBlobUtilResponseInfo) {
+function completeResponseLength(responseInfo: ReactNativeBlobUtilResponseInfo) {
   const rawContentRange = responseHeader(responseInfo, 'content-range');
   const match = rawContentRange?.match(/^bytes\s+(\d+)-(\d+)\/(\d+)$/i);
 
   if (!match) {
-    return false;
+    return undefined;
   }
 
   const start = Number(match[1]);
   const endInclusive = Number(match[2]);
   const total = Number(match[3]);
 
-  return start === 0 && endInclusive + 1 === total;
+  return start === 0 && endInclusive + 1 === total && Number.isSafeInteger(total)
+    ? total
+    : undefined;
 }
 
 async function sniffMp3Prefix(path: string, downloadedBytes: number) {
@@ -121,7 +123,8 @@ async function sniffMp3Prefix(path: string, downloadedBytes: number) {
 
 export async function validateCompletedDownloadResponse(
   response: FetchBlobResponse,
-  path: string
+  path: string,
+  codec: RelistenAudioCodec
 ): Promise<DownloadValidationResult> {
   const responseInfo = response.info();
   const httpStatus = responseInfo.status;
@@ -136,7 +139,12 @@ export async function validateCompletedDownloadResponse(
     );
   }
 
-  if (httpStatus === 206 && !responseContentRangeIsComplete(responseInfo)) {
+  const fullRangeLength = httpStatus === 206 ? completeResponseLength(responseInfo) : undefined;
+  if (
+    httpStatus === 206 &&
+    (fullRangeLength === undefined ||
+      (contentLength !== undefined && contentLength !== fullRangeLength))
+  ) {
     throw new OfflineDownloadValidationError(
       'partialContent',
       'Downloaded audio response only contained a partial byte range',
@@ -144,7 +152,11 @@ export async function validateCompletedDownloadResponse(
     );
   }
 
-  return validateOfflineFile(path, { httpStatus, contentType, contentLength });
+  return validateOfflineFile(
+    path,
+    { httpStatus, contentType, contentLength: fullRangeLength ?? contentLength },
+    codec
+  );
 }
 
 export async function validateOfflineFile(

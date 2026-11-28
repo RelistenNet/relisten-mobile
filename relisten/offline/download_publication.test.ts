@@ -79,11 +79,10 @@ import { DownloadManager } from './download_manager';
 const destination = 'file:///offline/track.mp3';
 const streamCandidate = 'file:///cache/song.mp3';
 
-function newTrack() {
+function newTrack(url = 'https://audio.example/track.mp3') {
   return {
     uuid: 'track',
-    mp3Url: 'https://audio.example/track.mp3',
-    streamingUrl: () => 'https://audio.example/track.mp3',
+    streamingUrl: () => url,
     downloadedFileLocation(this: SourceTrack, codec?: 'mp3' | 'aac') {
       return (codec ?? this.offlineInfo?.codec) === 'aac'
         ? 'file:///offline/track.m4a'
@@ -173,4 +172,30 @@ it('publishes AAC through the same owner and saves the codec with the file', asy
   expect(track.downloadedFileLocation()).toBe('file:///offline/track.m4a');
   expect(fs.get(track.downloadedFileLocation())).toBe('streamed bytes');
   expect(fs.has(destination)).toBe(false);
+});
+
+it('downloads an M4A URL and saves the codec for offline playback', async () => {
+  const manager = new DownloadManager();
+  const url = 'https://audio.example/track.m4a?token=signed';
+  const track = newTrack(url);
+  const tmp = '/tmp/download.m4a';
+  fs.set(`file://${tmp}`, 'downloaded AAC');
+  const flushed = Promise.withResolvers<void>();
+  const response = {
+    path: () => tmp,
+    flush: async () => {
+      flushed.resolve();
+    },
+  };
+  const transfer = Promise.resolve(response);
+  fetchDownload.mockReturnValue(Object.assign(transfer, { progress: () => transfer }));
+
+  await manager.downloadTrack(track);
+  await flushed.promise;
+
+  expect(fetchDownload).toHaveBeenCalledWith('GET', url);
+  expect(validate).toHaveBeenCalledWith(response, tmp, 'aac');
+  expect(track.offlineInfo?.isPlayableOffline()).toBe(true);
+  expect(track.offlineInfo?.codec).toBe('aac');
+  expect(fs.get(track.downloadedFileLocation())).toBe('downloaded AAC');
 });
