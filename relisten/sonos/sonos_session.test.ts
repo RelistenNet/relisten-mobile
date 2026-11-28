@@ -81,7 +81,7 @@ function track(uuid: string, title: string) {
     source: { uuid: 'source', displayDate: '1977-05-08' },
     streamingUrl: () => `https://example.com/${uuid}.mp3`,
     downloadedFileLocation: () => `/tmp/${uuid}.mp3`,
-    supportsOfflineDownload: () => false,
+    streamingAudio: () => ({ codec: undefined, canDownload: false }),
   } as unknown as SourceTrack;
   return new PlayerQueueTrack(sourceTrack, title, 'Artist', 'Show', 'Album', 'art');
 }

@@ -11,8 +11,7 @@ data class RelistenGaplessStreamable(
         val title: String,
         val artist: String,
         val albumTitle: String,
-        val albumArt: String,
-        val downloadDestination: URL?
+        val albumArt: String
 ) {
     fun isFileUrl(): Boolean {
         return url.protocol == "file"

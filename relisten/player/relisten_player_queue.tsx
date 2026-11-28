@@ -21,7 +21,6 @@ import { Realm } from '@realm/react';
 import { v4 as uuid } from 'uuid';
 import { indentString } from '@/relisten/util/string_indent';
 import { endOfGroupIndex, groupRuns, shuffleKeepingGroups } from '@/relisten/player/queue_groups';
-import { isM4AUrl } from '@/relisten/player/audio_source';
 
 export { PlayerRepeatState, PlayerShuffleState } from '@/relisten/player/player_modes';
 
@@ -135,12 +134,9 @@ export class PlayerQueueTrack {
       url = streamingUrl;
 
       if (!options?.forceStreaming) {
-        if (isM4AUrl(url)) {
-          codec = 'aac';
-        }
-        if (this.sourceTrack.supportsOfflineDownload()) {
-          offlineCacheGeneration = cacheGeneration;
-        }
+        const audio = this.sourceTrack.streamingAudio(url);
+        codec = audio.codec;
+        offlineCacheGeneration = audio.canDownload ? cacheGeneration : undefined;
       }
     }
 

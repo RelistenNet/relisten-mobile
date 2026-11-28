@@ -1,6 +1,6 @@
 import { beforeEach, expect, it, vi } from 'vitest';
 
-import type { SourceTrack } from '@/relisten/realm/models/source_track';
+import { SourceTrack } from '@/relisten/realm/models/source_track';
 
 const fs = vi.hoisted(() => new Map<string, string>());
 const fetchDownload = vi.hoisted(() => vi.fn());
@@ -28,17 +28,18 @@ vi.mock('expo-file-system', () => ({
       fs.set(destination.uri, fs.get(this.uri)!);
     }
   },
-  Paths: { join: (directory: { uri: string }, name: string) => `${directory.uri}/${name}` },
+  Paths: {
+    document: 'file://',
+    join: (base: string | { uri: string }, name: string) =>
+      `${typeof base === 'string' ? base : base.uri}/${name}`,
+  },
 }));
+vi.mock('react-native', () => ({ Platform: { OS: 'ios' } }));
 vi.mock('react-native-blob-util', () => ({
   default: { config: () => ({ fetch: fetchDownload }) },
 }));
 vi.mock('@/relisten/realm/schema', () => ({
   realm: { write, delete: vi.fn(), objects: () => ({ filtered: () => ({ sorted: () => [] }) }) },
-}));
-vi.mock('@/relisten/realm/models/source_track', () => ({
-  OFFLINE_DIRECTORY: 'file:///offline',
-  OFFLINE_DIRECTORIES_LEGACY: [],
 }));
 vi.mock('@/relisten/realm/models/source_track_offline_info', () => ({
   SourceTrackOfflineInfo: class {
@@ -82,13 +83,15 @@ const streamCandidate = 'file:///cache/song.mp3';
 function newTrack(url = 'https://audio.example/track.mp3') {
   return {
     uuid: 'track',
+    mp3Url: url,
     streamingUrl: () => url,
     downloadedFileLocation(this: SourceTrack, codec?: 'mp3' | 'aac') {
       return (codec ?? this.offlineInfo?.codec) === 'aac'
         ? 'file:///offline/track.m4a'
         : destination;
     },
-    supportsOfflineDownload: () => true,
+    streamingAudio: SourceTrack.prototype.streamingAudio,
+    supportsOfflineDownload: SourceTrack.prototype.supportsOfflineDownload,
     isValid: () => true,
   } as unknown as SourceTrack;
 }

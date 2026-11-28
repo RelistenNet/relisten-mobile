@@ -10,7 +10,6 @@ import {
 } from '@/relisten/realm/models/source_track_offline_info';
 import { realm } from '@/relisten/realm/schema';
 import { log } from '@/relisten/util/logging';
-import { isM4AUrl } from '@/relisten/player/audio_source';
 import { Realm } from '@realm/react';
 import type { RelistenAudioCodec } from '@/modules/relisten-audio-player';
 import { Directory, File, Paths } from 'expo-file-system';
@@ -302,7 +301,7 @@ export class DownloadManager {
       return;
     }
 
-    const codec = isM4AUrl(downloadUrl) ? 'aac' : 'mp3';
+    const { codec = 'mp3' } = sourceTrack.streamingAudio(downloadUrl);
     logger.debug(`creating DownloadTask; sourceTrack.uuid=${sourceTrack.uuid}: codec=${codec}`);
 
     this.emitRemainingDownloadsChanged();

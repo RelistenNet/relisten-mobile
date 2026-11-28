@@ -12,7 +12,11 @@ import { Paths } from 'expo-file-system';
 import { sharedStatsigClient } from '@/relisten/events';
 import { LegacyFavoriteMirror } from '@/relisten/realm/legacy_favorite_mirror';
 import type { TrackNormalization } from '@/relisten/realm/models/catalog';
-import { isM4AUrl } from '@/relisten/player/audio_source';
+import type { RelistenAudioCodec } from '@/modules/relisten-audio-player';
+
+function isM4AUrl(url: string | undefined) {
+  return url?.split(/[?#]/, 1)[0].toLowerCase().endsWith('.m4a') ?? false;
+}
 
 export const OFFLINE_DIRECTORY = Paths.join(Paths.document, 'offline');
 
@@ -137,12 +141,27 @@ export class SourceTrack
     return url;
   }
 
+  /**
+   * A URL path ending in .m4a selects AAC. If a source serves AAC without that
+   * suffix, native ftyp sniffing would be the fallback.
+   */
+  streamingAudio(resolvedUrl?: string): {
+    codec: RelistenAudioCodec | undefined;
+    canDownload: boolean;
+  } {
+    const sourceUrl = this.mp3Url || this.flacUrl;
+    // Eligibility follows the source URL. The decoder receives the URL after proxy rewriting.
+    const sourceIsM4A = isM4AUrl(sourceUrl);
+    const streamIsM4A =
+      resolvedUrl === undefined || resolvedUrl === sourceUrl ? sourceIsM4A : isM4AUrl(resolvedUrl);
+    return {
+      codec: streamIsM4A ? 'aac' : undefined,
+      canDownload: sourceIsM4A ? Platform.OS === 'ios' : !!this.mp3Url,
+    };
+  }
+
   supportsOfflineDownload() {
-    const url = this.mp3Url || this.flacUrl;
-    if (url && isM4AUrl(url)) {
-      return Platform.OS === 'ios';
-    }
-    return !!this.mp3Url;
+    return this.streamingAudio().canDownload;
   }
 
   private _humanizedDuration?: string;

@@ -36,7 +36,10 @@ vi.mock('@/relisten/realm/schema', () => ({ realm: {} }));
 vi.mock('@/relisten/realm/models/player_state', () => ({
   PlayerState: { upsert: mocks.save, defaultObject: mocks.state, clear: vi.fn() },
 }));
-vi.mock('@/relisten/realm/models/source_track', () => ({ SourceTrack: class {} }));
+vi.mock('react-native', () => ({ Platform: { OS: 'ios' } }));
+vi.mock('expo-file-system', () => ({
+  Paths: { document: 'file://', join: (...parts: string[]) => parts.join('/') },
+}));
 vi.mock('@/relisten/offline/download_manager', () => ({
   DownloadManager: { SHARED_INSTANCE: { offlineCacheGeneration: () => 0 } },
 }));
@@ -61,7 +64,7 @@ import {
   progress,
   state,
 } from './shared_state';
-import type { SourceTrack } from '@/relisten/realm/models/source_track';
+import { SourceTrack } from '@/relisten/realm/models/source_track';
 import type Realm from 'realm';
 import { PlayerRepeatState } from './player_modes';
 
@@ -75,7 +78,7 @@ function track(uuid: string, duration: number) {
     source: { uuid: 'source', displayDate: '1977-05-08' },
     streamingUrl: () => `https://example.com/${uuid}.mp3`,
     downloadedFileLocation: () => `/tmp/${uuid}.mp3`,
-    supportsOfflineDownload: () => false,
+    streamingAudio: SourceTrack.prototype.streamingAudio,
   } as unknown as SourceTrack;
   return new PlayerQueueTrack(sourceTrack, uuid, 'Artist', 'Show', 'Album', 'art');
 }
@@ -85,7 +88,7 @@ describe('AAC streamables', () => {
     const entry = track('aac-entry', 60);
     const source = entry.sourceTrack;
     const url = 'https://example.com/audio.M4A?token=signed';
-    source.supportsOfflineDownload = () => true;
+    source.mp3Url = url;
     source.streamingUrl = () => url;
 
     expect(entry.toStreamable(0)).toMatchObject({
@@ -95,7 +98,8 @@ describe('AAC streamables', () => {
     });
 
     // Offline playback takes the persisted format even if the current URL suggests MP3.
-    source.streamingUrl = () => 'https://example.com/audio.mp3?filename=audio.m4a';
+    source.mp3Url = 'https://example.com/audio.mp3?filename=audio.m4a';
+    source.streamingUrl = () => source.mp3Url;
     expect(entry.toStreamable(0).codec).toBeUndefined();
     source.downloadedFileLocation = () => 'file:///offline/aac-entry.m4a';
     source.offlineInfo = {
