@@ -34,6 +34,7 @@ export class SourceTrackOfflineInfo extends Realm.Object<SourceTrackOfflineInfo>
       percent: { type: 'double', default: 0 },
 
       errorInfo: 'string?',
+      codec: 'string?',
 
       sourceTracks: {
         type: 'linkingObjects',
@@ -60,6 +61,7 @@ export class SourceTrackOfflineInfo extends Realm.Object<SourceTrackOfflineInfo>
   percent!: number;
 
   errorInfo?: string;
+  codec?: 'mp3' | 'aac';
 
   sourceTracks!: Realm.List<SourceTrack>;
 

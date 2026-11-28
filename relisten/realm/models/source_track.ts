@@ -150,8 +150,8 @@ export class SourceTrack
     return this._humanizedDuration;
   }
 
-  downloadedFileLocation() {
-    return Paths.join(OFFLINE_DIRECTORY, `${this.uuid}.mp3`);
+  downloadedFileLocation(codec = this.offlineInfo?.codec ?? 'mp3') {
+    return Paths.join(OFFLINE_DIRECTORY, `${this.uuid}.${codec === 'aac' ? 'm4a' : 'mp3'}`);
   }
 
   playable(shouldMakeNetworkRequests: boolean) {
