@@ -3,7 +3,7 @@ import Foundation
 
 /// The decoder reports starvation explicitly so the source layer can distinguish
 /// "wait for more network bytes" from a true terminal end-of-stream.
-enum MP3DecodeReadResult {
+enum AudioDecodeReadResult {
     case chunk(PCMChunk)
     case needMoreData
     case endOfStream
@@ -12,7 +12,7 @@ enum MP3DecodeReadResult {
 /// Thin wrapper around `AudioFileStream` + `AudioConverter`.
 ///
 /// Responsibilities are deliberately narrow:
-/// - packetize incoming MP3 bytes
+/// - packetize incoming compressed audio bytes
 /// - decode packet queues into a fixed Float32 PCM shape
 /// - surface starvation vs EOF
 /// - restart cleanly after seek
@@ -20,7 +20,7 @@ enum MP3DecodeReadResult {
 /// The player recreates this type on seek instead of trying to surgically rewind
 /// `AudioConverter` state, which keeps correctness simpler than preserving decoder
 /// internals across discontinuities.
-final class MP3FrameDecoder {
+final class AudioFrameDecoder {
     private struct CompressedPacket {
         var data: Data
         var description: AudioStreamPacketDescription
@@ -28,7 +28,8 @@ final class MP3FrameDecoder {
 
     private static let starvationStatus = OSStatus(-22221)
 
-    let metadata: MP3TrackMetadata
+    private let codec: GaplessAudioCodec
+    private let framesPerPacket: Int?
 
     private var streamID: AudioFileStreamID?
     private var converter: AudioConverterRef?
@@ -41,11 +42,13 @@ final class MP3FrameDecoder {
     private var activePacketAllocations: [UnsafeMutableRawPointer] = []
     private var activeDescriptionAllocations: [UnsafeMutablePointer<AudioStreamPacketDescription>] = []
 
-    init(metadata: MP3TrackMetadata) throws {
-        self.metadata = metadata
+    init(codec: GaplessAudioCodec, framesPerPacket: Int? = nil) throws {
+        self.codec = codec
+        self.framesPerPacket = framesPerPacket
 
         let clientData = Unmanaged.passUnretained(self).toOpaque()
-        let status = AudioFileStreamOpen(clientData, audioFileStreamPropertyProc, audioFileStreamPacketsProc, kAudioFileMP3Type, &streamID)
+        let typeHint = codec == .aac ? kAudioFileMPEG4Type : kAudioFileMP3Type
+        let status = AudioFileStreamOpen(clientData, audioFileStreamPropertyProc, audioFileStreamPacketsProc, typeHint, &streamID)
         guard status == noErr else {
             throw GaplessMP3PlayerError.unsupportedFormat("Could not open AudioFileStream: \(status)")
         }
@@ -55,20 +58,13 @@ final class MP3FrameDecoder {
         if let converter {
             AudioConverterDispose(converter)
         }
+        releaseActiveInputAllocations()
         if let streamID {
             AudioFileStreamClose(streamID)
         }
     }
 
-    var sampleRate: Double {
-        outputFormat?.mSampleRate ?? Double(metadata.sampleRate)
-    }
-
-    var channelCount: Int {
-        Int(outputFormat?.mChannelsPerFrame ?? UInt32(metadata.channelCount))
-    }
-
-    /// Feeds newly available MP3 bytes into the packetizer.
+    /// Feeds newly available compressed bytes into the packetizer.
     ///
     /// `isDiscontinuous` should be true only for the first feed after a seek/reset so
     /// `AudioFileStream` can drop any sync assumptions from the previous byte stream.
@@ -86,7 +82,11 @@ final class MP3FrameDecoder {
         }
 
         guard status == noErr else {
-            throw GaplessMP3PlayerError.invalidMP3("AudioFileStreamParseBytes failed with status \(status)")
+            let message = "AudioFileStreamParseBytes failed with status \(status)"
+            if codec == .mp3 {
+                throw GaplessMP3PlayerError.invalidMP3(message)
+            }
+            throw GaplessMP3PlayerError.unsupportedFormat(message)
         }
     }
 
@@ -99,7 +99,7 @@ final class MP3FrameDecoder {
     /// This method is intentionally pull-based because the coordinator needs to pace
     /// decode against output-buffer depth and current playback time. Returning
     /// `needMoreData` instead of blocking keeps that control in the coordinator.
-    func readChunk(maxFrames: Int? = nil) throws -> MP3DecodeReadResult {
+    func readChunk(maxFrames: Int? = nil) throws -> AudioDecodeReadResult {
         try throwIfCallbackFailed()
         guard let converter, let outputFormat else {
             return inputEnded ? .endOfStream : .needMoreData
@@ -109,7 +109,8 @@ final class MP3FrameDecoder {
             return inputEnded ? .endOfStream : .needMoreData
         }
 
-        let requestedFrames = UInt32(max(maxFrames ?? metadata.samplesPerFrame, metadata.samplesPerFrame))
+        let packetFrames = framesPerPacket ?? Int(sourceFormat.mFramesPerPacket)
+        let requestedFrames = UInt32(max(maxFrames ?? packetFrames, packetFrames))
         let bytesPerFrame = Int(outputFormat.mBytesPerFrame)
         let outputByteCount = Int(requestedFrames) * bytesPerFrame
         let outputBufferMemory = UnsafeMutableRawPointer.allocate(
@@ -236,7 +237,89 @@ final class MP3FrameDecoder {
             throw GaplessMP3PlayerError.unsupportedFormat("Could not create audio converter: \(status)")
         }
 
+        if codec == .aac {
+            try configureAACConverter()
+        }
         outputFormat = destination
+    }
+
+    private func configureAACConverter() throws {
+        guard sourceFormat.mFormatID == kAudioFormatMPEG4AAC,
+              sourceFormat.mFramesPerPacket > 0,
+              let streamID, let converter else {
+            throw GaplessMP3PlayerError.unsupportedFormat("Expected an AAC-LC track")
+        }
+        var size: UInt32 = 0
+        var writable = DarwinBoolean(false)
+        guard AudioFileStreamGetPropertyInfo(streamID, kAudioFileStreamProperty_MagicCookieData, &size, &writable) == noErr,
+              size > 0 else {
+            throw GaplessMP3PlayerError.unsupportedFormat("Missing AAC decoder configuration")
+        }
+        var cookie = Data(count: Int(size))
+        let getStatus = cookie.withUnsafeMutableBytes {
+            AudioFileStreamGetProperty(streamID, kAudioFileStreamProperty_MagicCookieData, &size, $0.baseAddress!)
+        }
+        let setStatus = cookie.withUnsafeBytes {
+            AudioConverterSetProperty(converter, kAudioConverterDecompressionMagicCookie, size, $0.baseAddress!)
+        }
+        guard getStatus == noErr, setStatus == noErr else {
+            throw GaplessMP3PlayerError.unsupportedFormat("Invalid AAC decoder configuration")
+        }
+    }
+
+    func aacMetadata(header: Data, fingerprint: CacheFingerprint) throws -> AACTrackMetadata {
+        try throwIfCallbackFailed()
+        guard let streamID, outputFormat != nil else {
+            throw GaplessMP3PlayerError.insufficientData("Incomplete AAC stream header")
+        }
+
+        var timing = AudioFilePacketTableInfo()
+        var timingSize = UInt32(MemoryLayout.size(ofValue: timing))
+        var packets: Int64 = 0
+        var packetCountSize = UInt32(MemoryLayout.size(ofValue: packets))
+        let timingStatus = AudioFileStreamGetProperty(streamID, kAudioFileStreamProperty_PacketTableInfo, &timingSize, &timing)
+        let packetsStatus = AudioFileStreamGetProperty(streamID, kAudioFileStreamProperty_AudioDataPacketCount, &packetCountSize, &packets)
+        let (rawFrames, overflow) = packets.multipliedReportingOverflow(by: Int64(sourceFormat.mFramesPerPacket))
+        let priming = Int64(timing.mPrimingFrames)
+        let remainder = Int64(timing.mRemainderFrames)
+        guard timingStatus == noErr, packetsStatus == noErr, !overflow,
+              priming >= 0, remainder >= 0, rawFrames > priming + remainder,
+              timing.mNumberValidFrames == rawFrames - priming - remainder else {
+            throw GaplessMP3PlayerError.unsupportedFormat("Invalid AAC packet timing")
+        }
+        return AACTrackMetadata(
+            sampleRate: Int(sourceFormat.mSampleRate),
+            channelCount: Int(sourceFormat.mChannelsPerFrame),
+            playableFrames: timing.mNumberValidFrames,
+            primingFrames: Int(priming),
+            remainderFrames: Int(remainder),
+            framesPerPacket: Int(sourceFormat.mFramesPerPacket),
+            header: header,
+            fingerprint: fingerprint
+        )
+    }
+
+    func aacByteOffset(for packet: Int64) throws -> Int64 {
+        try throwIfCallbackFailed()
+        guard let streamID else {
+            throw GaplessMP3PlayerError.sourceNotPrepared
+        }
+        var dataOffset: Int64 = 0
+        var size = UInt32(MemoryLayout.size(ofValue: dataOffset))
+        guard AudioFileStreamGetProperty(streamID, kAudioFileStreamProperty_DataOffset, &size, &dataOffset) == noErr,
+              dataOffset > 0 else {
+            throw GaplessMP3PlayerError.unsupportedFormat("Missing AAC audio data offset")
+        }
+        guard packet > 0 else { return dataOffset }
+
+        var offset: Int64 = 0
+        var flags: AudioFileStreamSeekFlags = []
+        let status = AudioFileStreamSeek(streamID, packet, &offset, &flags)
+        let (absoluteOffset, overflow) = dataOffset.addingReportingOverflow(offset)
+        guard status == noErr, flags.rawValue == 0, !overflow, offset >= 0 else {
+            throw GaplessMP3PlayerError.unsupportedFormat("Could not seek to an exact AAC packet")
+        }
+        return absoluteOffset
     }
 
     /// Supplies one compressed packet at a time to the AudioConverter input callback.

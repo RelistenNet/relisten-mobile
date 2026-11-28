@@ -52,7 +52,8 @@ struct SourceCacheStore: @unchecked Sendable {
 
     func makeDownloadPaths(for source: GaplessPlaybackSource) throws -> SourceDownloadPaths {
         try ensureDirectories()
-        let finalFileURL = cacheDirectory.appendingPathComponent("\(source.cacheKey).mp3")
+        let fileExtension = source.codec == .aac ? "m4a" : "mp3"
+        let finalFileURL = cacheDirectory.appendingPathComponent("\(source.cacheKey).\(fileExtension)")
         let tempFileURL = tempDirectory.appendingPathComponent("\(source.cacheKey)-\(UUID().uuidString).download")
         fileManager.createFile(atPath: tempFileURL.path, contents: nil)
         return SourceDownloadPaths(

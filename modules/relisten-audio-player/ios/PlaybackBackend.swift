@@ -11,6 +11,7 @@ public struct RelistenGaplessStreamable: Sendable {
     let albumArt: String
 
     let offlineCacheGeneration: Int?
+    let codec: GaplessAudioCodec?
 }
 
 public enum PlaybackState: String, Enumerable {

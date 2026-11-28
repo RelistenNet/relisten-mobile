@@ -1,6 +1,11 @@
 import Foundation
 
-/// Caller-provided description of one MP3 input.
+public enum GaplessAudioCodec: String, Codable, Sendable {
+    case mp3
+    case aac
+}
+
+/// Caller-provided description of one audio input.
 ///
 /// `cacheKey` is the stable identity used for durable cache entries, so callers should
 /// keep it stable across equivalent URLs/headers.
@@ -10,19 +15,22 @@ public struct GaplessPlaybackSource: Codable, Equatable, Sendable {
     public var cacheKey: String
     public var headers: [String: String]
     public var expectedContentLength: Int64?
+    public var codec: GaplessAudioCodec?
 
     public init(
         id: String,
         url: URL,
         cacheKey: String,
         headers: [String: String] = [:],
-        expectedContentLength: Int64? = nil
+        expectedContentLength: Int64? = nil,
+        codec: GaplessAudioCodec? = nil
     ) {
         self.id = id
         self.url = url
         self.cacheKey = cacheKey
         self.headers = headers
         self.expectedContentLength = expectedContentLength
+        self.codec = codec
     }
 }
 

@@ -1,6 +1,6 @@
 import AudioToolbox
 
-extension MP3FrameDecoder {
+extension AudioFrameDecoder {
     func callbackHandleProperty(_ propertyID: AudioFileStreamPropertyID) {
         do {
             try handleProperty(propertyID)
@@ -32,13 +32,13 @@ extension MP3FrameDecoder {
 }
 
 let audioFileStreamPropertyProc: AudioFileStream_PropertyListenerProc = { clientData, _, propertyID, _ in
-    let decoder = Unmanaged<MP3FrameDecoder>.fromOpaque(clientData).takeUnretainedValue()
+    let decoder = Unmanaged<AudioFrameDecoder>.fromOpaque(clientData).takeUnretainedValue()
     decoder.callbackHandleProperty(propertyID)
 }
 
 let audioFileStreamPacketsProc: AudioFileStream_PacketsProc = { clientData, numberBytes, numberPackets, inputData, packetDescriptions in
     guard let packetDescriptions else { return }
-    let decoder = Unmanaged<MP3FrameDecoder>.fromOpaque(clientData).takeUnretainedValue()
+    let decoder = Unmanaged<AudioFrameDecoder>.fromOpaque(clientData).takeUnretainedValue()
     decoder.callbackHandlePackets(
         numberBytes: numberBytes,
         numberPackets: numberPackets,
@@ -48,7 +48,7 @@ let audioFileStreamPacketsProc: AudioFileStream_PacketsProc = { clientData, numb
 }
 
 let audioConverterInputProc: AudioConverterComplexInputDataProc = { _, ioNumberDataPackets, ioData, outPacketDescription, userData in
-    let decoder = Unmanaged<MP3FrameDecoder>.fromOpaque(userData!).takeUnretainedValue()
+    let decoder = Unmanaged<AudioFrameDecoder>.fromOpaque(userData!).takeUnretainedValue()
     return decoder.callbackProvideInput(
         ioNumberDataPackets: ioNumberDataPackets,
         ioData: ioData,

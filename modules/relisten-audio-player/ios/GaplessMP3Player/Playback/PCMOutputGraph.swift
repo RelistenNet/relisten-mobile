@@ -13,7 +13,7 @@ private let outputGraphLifecycleLog = RelistenPlaybackLogger(layer: .player, cat
 final class PCMOutputGraph: PCMOutputControlling, @unchecked Sendable {
     private let ownerQueue: DispatchQueue
     /// Internal so tests can stop it the way iOS does on a hardware change.
-    let engine = AVAudioEngine()
+    let engine: AVAudioEngine
     private let playerNode = AVAudioPlayerNode()
     private let equalizer = AVAudioUnitEQ(numberOfBands: AudioAdjustmentConfiguration.frequenciesHz.count)
     private let spectrumTap = AudioSpectrumTap()
@@ -32,7 +32,13 @@ final class PCMOutputGraph: PCMOutputControlling, @unchecked Sendable {
     /// queued audio is gone by then, so the owner restarts decoding.
     var onEngineStoppedBySystem: (@Sendable () -> Void)?
 
-    init(sampleRate: Double, channelCount: Int, ownerQueue: DispatchQueue) throws {
+    init(
+        sampleRate: Double,
+        channelCount: Int,
+        ownerQueue: DispatchQueue,
+        engine: AVAudioEngine = AVAudioEngine()
+    ) throws {
+        self.engine = engine
         self.ownerQueue = ownerQueue
         dispatchPrecondition(condition: .onQueue(ownerQueue))
 

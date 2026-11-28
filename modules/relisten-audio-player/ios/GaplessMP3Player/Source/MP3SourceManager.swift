@@ -59,7 +59,7 @@ actor MP3SourceManager {
     ) async throws -> (Data, CacheFingerprint) {
         if source.url.isFileURL {
             let data = try Data(contentsOf: source.url, options: .mappedIfSafe)
-            let requiredLength = MP3GaplessMetadataParser.requiredPrefixLength(for: Data(data.prefix(10)), defaultLimit: limit)
+            let prefix = try metadataPrefix(from: data, codec: source.codec, mp3Limit: limit)
             eventHandler?(
                 .download(
                     SourceDownloadStatus(
@@ -71,14 +71,14 @@ actor MP3SourceManager {
                     )
                 )
             )
-            return (Data(data.prefix(requiredLength)), cacheStore.fingerprintForLocalFile(url: source.url))
+            return (prefix, cacheStore.fingerprintForLocalFile(url: source.url))
         }
 
         if cacheMode == .enabled,
            let resolved = try cacheStore.resolvedCachedSource(for: source),
            let record = try cacheStore.cachedRecord(for: source) {
             let data = try Data(contentsOf: resolved.localFileURL, options: .mappedIfSafe)
-            let requiredLength = MP3GaplessMetadataParser.requiredPrefixLength(for: Data(data.prefix(10)), defaultLimit: limit)
+            let prefix = try metadataPrefix(from: data, codec: source.codec, mp3Limit: limit)
             eventHandler?(
                 .download(
                     SourceDownloadStatus(
@@ -90,13 +90,38 @@ actor MP3SourceManager {
                     )
                 )
             )
-            return (Data(data.prefix(requiredLength)), record.fingerprint)
+            return (prefix, record.fingerprint)
         }
 
         let session = try await openSession(for: source, requestKind: .metadata, eventHandler: eventHandler)
+        if source.codec == .aac {
+            var prefix = try await session.readPrefix(limit: 8)
+            while true {
+                let required = try AACHeader.prefixLength(in: prefix)
+                if required <= prefix.count {
+                    return (Data(prefix.prefix(required)), await session.fingerprint())
+                }
+                prefix = try await session.readPrefix(limit: required)
+                guard prefix.count >= required else {
+                    throw GaplessMP3PlayerError.insufficientData("Incomplete AAC header")
+                }
+            }
+        }
         let initialPrefix = try await session.readPrefix(limit: 10)
         let requiredLength = MP3GaplessMetadataParser.requiredPrefixLength(for: initialPrefix, defaultLimit: limit)
         return try await (session.readPrefix(limit: requiredLength), session.fingerprint())
+    }
+
+    private func metadataPrefix(from data: Data, codec: GaplessAudioCodec?, mp3Limit: Int) throws -> Data {
+        if codec == .aac {
+            let length = try AACHeader.prefixLength(in: data)
+            guard length <= data.count else {
+                throw GaplessMP3PlayerError.insufficientData("Incomplete AAC header")
+            }
+            return Data(data.prefix(length))
+        }
+        let length = MP3GaplessMetadataParser.requiredPrefixLength(for: Data(data.prefix(10)), defaultLimit: mp3Limit)
+        return Data(data.prefix(length))
     }
 
     /// Resolves a source into a complete local file, using the durable cache when valid

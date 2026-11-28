@@ -25,7 +25,7 @@ actor GaplessPlaybackCoordinator {
 
     struct PreparedTrack: Sendable {
         var source: GaplessPlaybackSource
-        var metadata: MP3TrackMetadata
+        var metadata: PlaybackTrackMetadata
     }
 
     private struct PreparedPlayback: Sendable {
@@ -264,8 +264,14 @@ actor GaplessPlaybackCoordinator {
         eventHandler: (@Sendable (GaplessPreparationEvent) -> Void)?
     ) async throws -> PreparedTrack {
         let (metadataData, fingerprint) = try await sourceManager.metadataData(for: source, eventHandler: eventHandler)
+        if source.codec == .aac {
+            let decoder = try AudioFrameDecoder(codec: .aac)
+            try decoder.feed(metadataData, isDiscontinuous: false)
+            let metadata = try decoder.aacMetadata(header: metadataData, fingerprint: fingerprint)
+            return PreparedTrack(source: source, metadata: .aac(metadata))
+        }
         let metadata = try parser.parse(source: source, data: metadataData, fingerprint: fingerprint)
-        return PreparedTrack(source: source, metadata: metadata)
+        return PreparedTrack(source: source, metadata: .mp3(metadata))
     }
 
     /// Builds producers for the current and next tracks, then drains them in sequence
@@ -588,8 +594,11 @@ actor GaplessPlaybackCoordinator {
         }
     }
 
-    private func trimmedDuration(for metadata: MP3TrackMetadata) -> TimeInterval {
-        guard let durationUs = metadata.durationUs else { return 0 }
+    private func trimmedDuration(for track: PlaybackTrackMetadata) -> TimeInterval {
+        if case .aac(let metadata) = track {
+            return Double(metadata.playableFrames) / Double(metadata.sampleRate)
+        }
+        guard case .mp3(let metadata) = track, let durationUs = metadata.durationUs else { return 0 }
         let totalFrames = max(Int64(durationUs) * Int64(metadata.sampleRate) / 1_000_000, 0)
         let trimmedFrames = max(
             totalFrames - Int64(metadata.encoderDelayFrames) - Int64(metadata.encoderPaddingFrames),
@@ -689,7 +698,7 @@ final class TrackPCMProducer: @unchecked Sendable {
 
     private let track: GaplessPlaybackCoordinator.PreparedTrack
     private let readSession: SourceReadSession
-    private let decoder: MP3FrameDecoder
+    private let decoder: AudioFrameDecoder
     private let trimEngine: GaplessTrimEngine
     private let normalizer: PCMFormatNormalizer
     private let finalizationModeProvider: @Sendable () async -> FinalizationMode
@@ -711,10 +720,30 @@ final class TrackPCMProducer: @unchecked Sendable {
         finalizationModeProvider: @escaping @Sendable () async -> FinalizationMode
     ) async throws {
         self.track = track
-        let seekPlan = TrackSeekPlanner.plan(metadata: track.metadata, startTime: startTime)
-        // Seeking uses metadata-derived byte offsets when possible, but the decoder still
-        // starts from whole MP3 frames. Any residual sample inaccuracy is corrected by
-        // `GaplessTrimEngine`.
+        let seekPlan: TrackSeekPlan
+        let endTrimFrames: Int
+        switch track.metadata {
+        case .mp3(let metadata):
+            decoder = try AudioFrameDecoder(codec: .mp3, framesPerPacket: metadata.samplesPerFrame)
+            seekPlan = TrackSeekPlanner.plan(metadata: metadata, startTime: startTime)
+            endTrimFrames = metadata.encoderPaddingFrames
+        case .aac(let metadata):
+            decoder = try AudioFrameDecoder(codec: .aac)
+            try decoder.feed(metadata.header, isDiscontinuous: false)
+            // Start one packet early so the decoder can rebuild its overlap.
+            let seekTime = startTime.isFinite ? max(startTime, 0) : 0
+            let position = (seekTime * Double(metadata.sampleRate)).rounded()
+            let playableFrame = min(position, Double(metadata.playableFrames))
+            let rawFrame = Int64(playableFrame) + Int64(metadata.primingFrames)
+            let packetLength = Int64(metadata.framesPerPacket)
+            let packet = startTime > 0 ? max(0, rawFrame / packetLength - 1) : 0
+            seekPlan = TrackSeekPlan(
+                byteOffset: try decoder.aacByteOffset(for: packet),
+                trimStartFrames: Int(rawFrame - packet * packetLength)
+            )
+            endTrimFrames = metadata.remainderFrames
+            hasFedData = packet == 0
+        }
         self.readSession = try await sourceManager.makeReadSession(
             for: track.source,
             startingOffset: seekPlan.byteOffset,
@@ -724,12 +753,11 @@ final class TrackPCMProducer: @unchecked Sendable {
             rangeRequestSizeBytes: rangeRequestSizeBytes,
             rangePrefetchLowWatermarkBytes: rangePrefetchLowWatermarkBytes
         )
-        self.decoder = try MP3FrameDecoder(metadata: track.metadata)
         self.trimEngine = GaplessTrimEngine(
             channelCount: track.metadata.channelCount,
             sampleRate: Double(track.metadata.sampleRate),
             startFrames: seekPlan.trimStartFrames,
-            endFrames: track.metadata.encoderPaddingFrames
+            endFrames: endTrimFrames
         )
         self.normalizer = try PCMFormatNormalizer(
             inputSampleRate: Double(track.metadata.sampleRate),

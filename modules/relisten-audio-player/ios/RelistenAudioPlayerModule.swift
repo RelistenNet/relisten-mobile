@@ -29,6 +29,9 @@ struct RelistenStreamable: Record {
 
     @Field
     var offlineCacheGeneration: Int?
+
+    @Field
+    var codec: String?
 }
 
 var DEBUG_state = ""
@@ -195,7 +198,8 @@ public class RelistenAudioPlayerModule: Module {
                     artist: artist,
                     albumTitle: albumTitle,
                     albumArt: albumArt,
-                    offlineCacheGeneration: streamable.offlineCacheGeneration
+                    offlineCacheGeneration: streamable.offlineCacheGeneration,
+                    codec: streamable.codec.flatMap(GaplessAudioCodec.init(rawValue:))
                 ),
                 startingAtMs: startingAtMs
             ) {
@@ -229,7 +233,8 @@ public class RelistenAudioPlayerModule: Module {
                     artist: artist,
                     albumTitle: albumTitle,
                     albumArt: albumArt,
-                    offlineCacheGeneration: streamable.offlineCacheGeneration
+                    offlineCacheGeneration: streamable.offlineCacheGeneration,
+                    codec: streamable.codec.flatMap(GaplessAudioCodec.init(rawValue:))
                 )
             )
         }

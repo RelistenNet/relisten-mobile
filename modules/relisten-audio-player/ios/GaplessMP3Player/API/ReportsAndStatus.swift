@@ -5,10 +5,10 @@ public struct GaplessPreparationReport: Sendable {
     /// Preparation output for a single track after metadata load and trim calculation.
     public struct TrackReport: Sendable {
         public var source: GaplessPlaybackSource
-        public var metadata: MP3TrackMetadata
+        public var metadata: PlaybackTrackMetadata
         public var trimmedDuration: TimeInterval
 
-        public init(source: GaplessPlaybackSource, metadata: MP3TrackMetadata, trimmedDuration: TimeInterval) {
+        public init(source: GaplessPlaybackSource, metadata: PlaybackTrackMetadata, trimmedDuration: TimeInterval) {
             self.source = source
             self.metadata = metadata
             self.trimmedDuration = trimmedDuration

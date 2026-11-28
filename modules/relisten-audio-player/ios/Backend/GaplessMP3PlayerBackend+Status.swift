@@ -108,9 +108,8 @@ extension GaplessMP3PlayerBackend {
         GaplessPlaybackSource(
             id: streamable.identifier,
             url: streamable.url,
-            cacheKey: streamable.cacheKey,
-            headers: [:],
-            expectedContentLength: nil
+            cacheKey: streamable.codec == .aac ? "\(streamable.cacheKey).aac" : streamable.cacheKey,
+            codec: streamable.codec
         )
     }
 

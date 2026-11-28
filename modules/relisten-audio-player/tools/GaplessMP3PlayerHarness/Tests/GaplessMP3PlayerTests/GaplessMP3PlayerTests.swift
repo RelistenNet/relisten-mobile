@@ -8,7 +8,7 @@ final class GaplessMP3PlayerTests: XCTestCase {
         let source = fixtureSource(id: "successor", fixtureName: "gd77-s2t05-first-5s.mp3")
         let metadata = try MP3GaplessMetadataParser().parse(source: source, data: Data(contentsOf: source.url))
         let producer = try await TrackPCMProducer.make(
-            track: .init(source: source, metadata: metadata),
+            track: .init(source: source, metadata: .mp3(metadata)),
             sourceManager: MP3SourceManager(),
             startTime: 0,
             outputFormat: .bassLike,
@@ -265,7 +265,10 @@ final class GaplessMP3PlayerTests: XCTestCase {
         try await player.prepare(current: source, next: nil)
 
         let report = try XCTUnwrap(player.latestPreparationReport)
-        XCTAssertEqual(report.current.metadata.seekHeaderKind, .none)
+        guard case .mp3(let metadata) = report.current.metadata else {
+            return XCTFail("Expected MP3 metadata")
+        }
+        XCTAssertEqual(metadata.seekHeaderKind, .none)
         XCTAssertGreaterThan(report.current.trimmedDuration, targetTime)
 
         try await player.seek(to: targetTime)
@@ -1817,13 +1820,13 @@ final class GaplessMP3PlayerTests: XCTestCase {
     ) -> GaplessPreparationReport {
         let currentTrack = GaplessPreparationReport.TrackReport(
             source: current,
-            metadata: makeMetadata(for: current),
+            metadata: .mp3(makeMetadata(for: current)),
             trimmedDuration: 5
         )
         let nextTrack = next.map {
             GaplessPreparationReport.TrackReport(
                 source: $0,
-                metadata: makeMetadata(for: $0),
+                metadata: .mp3(makeMetadata(for: $0)),
                 trimmedDuration: 5
             )
         }
@@ -1856,7 +1859,7 @@ final class GaplessMP3PlayerTests: XCTestCase {
     }
 }
 
-private final class StubHTTPDataLoader: HTTPDataLoading, @unchecked Sendable {
+final class StubHTTPDataLoader: HTTPDataLoading, @unchecked Sendable {
     private let data: Data
     private let initialProgressiveChunkSize: Int
     private let progressiveFingerprint: CacheFingerprint
