@@ -113,7 +113,7 @@ export default function TabLayout() {
             options={{
               lazy: true,
               tabBarBadge: downloadsCount === 0 ? undefined : downloadsCount,
-              title: 'Library',
+              title: 'My Library',
             }}
           />
           <Tabs.Screen name="(explore)" options={{ lazy: true, title: 'Explore' }} />
@@ -151,7 +151,7 @@ export default function TabLayout() {
           <NativeTabs.Trigger.Icon
             src={<NativeTabs.Trigger.VectorIcon family={MaterialIcons} name="library-music" />}
           />
-          <NativeTabs.Trigger.Label>Library</NativeTabs.Trigger.Label>
+          <NativeTabs.Trigger.Label>My Library</NativeTabs.Trigger.Label>
           {downloadsCount === 0 ? null : (
             <NativeTabs.Trigger.Badge>{String(downloadsCount)}</NativeTabs.Trigger.Badge>
           )}
