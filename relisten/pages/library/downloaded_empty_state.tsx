@@ -8,7 +8,7 @@ import { useHeaderHeight } from 'expo-router/react-navigation';
 import { Platform, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
-export function OfflineArtistsEmptyState() {
+export function DownloadedEmptyState() {
   const router = useRouter();
   const headerHeight = useHeaderHeight();
   const insets = useSafeAreaInsets();
@@ -29,8 +29,8 @@ export function OfflineArtistsEmptyState() {
     >
       <NonIdealState
         icon="cloud-off"
-        title="No offline shows yet"
-        description="Download tracks from any show and they'll appear here for offline playback."
+        title="No downloaded shows yet"
+        description="Download tracks from any show and they'll appear here to play without a connection."
         actionText="Browse artists"
         onAction={() => router.navigate('/relisten/tabs/(artists)')}
       />

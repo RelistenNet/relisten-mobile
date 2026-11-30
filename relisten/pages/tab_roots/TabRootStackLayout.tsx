@@ -12,7 +12,6 @@ export const unstable_settings = {
 const TITLES = {
   '(artists)': 'Artists',
   '(myLibrary)': 'My Library',
-  '(offline)': 'Offline',
   '(search)': 'Search',
 };
 
@@ -61,6 +60,12 @@ export default function TabRootStackLayout() {
         )}
         {groupSegment === '(myLibrary)' && (
           <Stack.Screen name="shows" options={{ title: 'Shows' }} />
+        )}
+        {groupSegment === '(myLibrary)' && (
+          <Stack.Screen name="downloaded/index" options={{ title: 'Downloads' }} />
+        )}
+        {groupSegment === '(myLibrary)' && (
+          <Stack.Screen name="downloaded/[artistUuid]" options={{ title: '' }} />
         )}
 
         <Stack.Screen

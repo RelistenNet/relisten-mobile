@@ -6,27 +6,19 @@ import { ArtistActionButtons } from '@/relisten/pages/artist/artist_action_butto
 import { ArtistShowsByMomentumTray } from '@/relisten/pages/artist/artist_shows_by_momentum_tray';
 import { ArtistShowsOnThisDayTray } from '@/relisten/pages/artist/artist_shows_on_this_day_tray';
 import { Artist } from '@/relisten/realm/models/artist';
-import {
-  ArtistMetadataSummary,
-  useOfflineArtistMetadata,
-} from '@/relisten/realm/models/artist_repo';
+import { ArtistMetadataSummary } from '@/relisten/realm/models/artist_repo';
 import { usePushShowRespectingUserSettings } from '@/relisten/util/push_show';
-import { useGroupSegment, useIsOfflineTab } from '@/relisten/util/routes';
+import { useGroupSegment } from '@/relisten/util/routes';
 import React, { useMemo } from 'react';
 import { View } from 'react-native';
 
 export const YearsHeader: React.FC<{ artist: Artist | null }> = ({ artist }) => {
   const { apiClient } = useRelistenApi();
   const groupSegment = useGroupSegment();
-  const isOfflineTab = useIsOfflineTab();
   const { pushShow } = usePushShowRespectingUserSettings();
 
   if (!artist) {
     return null;
-  }
-
-  if (isOfflineTab) {
-    return <OfflineYearsHeader artist={artist} />;
   }
 
   return (
@@ -82,27 +74,6 @@ const OnlineYearsHeader: React.FC<YearsHeaderContentProps> = ({
       </View>
       <ArtistShowsOnThisDayTray artists={artistAsArray} />
       <ArtistShowsByMomentumTray artists={artistAsArray} />
-    </>
-  );
-};
-
-const OfflineYearsHeader: React.FC<Pick<YearsHeaderContentProps, 'artist'>> = ({ artist }) => {
-  const metadata = useOfflineArtistMetadata(artist);
-
-  return (
-    <>
-      <View className="flex w-full items-center pb-1">
-        <View className="w-full px-4 pb-2">
-          <RelistenText className="w-full py-2 text-center text-4xl font-bold text-white">
-            {artist.name}
-          </RelistenText>
-
-          <RelistenText className="text-l w-full pb-2 text-center italic text-gray-400">
-            <Plur word="show" count={metadata.shows} /> &middot;&nbsp;
-            <Plur word="tape" count={metadata.sources} />
-          </RelistenText>
-        </View>
-      </View>
     </>
   );
 };

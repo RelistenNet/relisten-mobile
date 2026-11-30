@@ -10,7 +10,6 @@ import {
   AutoselectPrimarySource,
   DEFAULT_SETTINGS_SENTINEL,
   OfflineModeSetting,
-  ShowOfflineTabSetting,
   TrackListeningHistorySetting,
   UserSettings,
   UserSettingsProps,
@@ -119,24 +118,6 @@ const SETTINGS: Array<Settings> = [
     },
     currentSetting: (settings: UserSettings) => {
       return settings.offlineModeWithDefault() === OfflineModeSetting.AlwaysOffline;
-    },
-  },
-  {
-    label: 'Show Offline Tab',
-    subtitle: 'Offline tab',
-    type: 'enum',
-    options: [
-      { label: 'Always', value: ShowOfflineTabSetting.Always },
-      { label: 'When Offline', value: ShowOfflineTabSetting.WhenOffline },
-      { label: 'Never', value: ShowOfflineTabSetting.Never },
-    ],
-    newSettings: (newValue: EnumSettingsEntryOption): Partial<UserSettingsProps> => {
-      return {
-        showOfflineTab: newValue.value as ShowOfflineTabSetting,
-      };
-    },
-    currentSetting: (settings: UserSettings) => {
-      return settings.showOfflineTabWithDefault();
     },
   },
   {
@@ -341,7 +322,6 @@ export function RelistenSettings() {
     'trackListeningHistory',
     'downloadViaCellularData',
     'offlineMode',
-    'showOfflineTab',
     'autocacheStreamedMusic',
     'autocacheMinAvailableStorageMB',
     'autocacheDeleteFirst',

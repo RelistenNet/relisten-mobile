@@ -9,7 +9,6 @@ import {
   SortDirection,
   useFilters,
 } from '@/relisten/components/filtering/filters';
-import { OfflineArtistsEmptyState } from './offline_artists_empty_state';
 import { RefreshContextProvider } from '@/relisten/components/refresh_context';
 import { RelistenButton } from '@/relisten/components/relisten_button';
 import {
@@ -25,7 +24,7 @@ import { ArtistShowsOnThisDayTray } from '@/relisten/pages/artist/artist_shows_o
 import { LegacyDataMigrationModal } from '@/relisten/pages/legacy_migration';
 import { selectFeaturedArtists } from '@/relisten/pages/tab_roots/featured_artists';
 import { Artist } from '@/relisten/realm/models/artist';
-import { useArtists, useOfflineArtistMetadataMap } from '@/relisten/realm/models/artist_repo';
+import { useArtists } from '@/relisten/realm/models/artist_repo';
 import { useTopPlayedArtistUuidsOnce } from '@/relisten/realm/models/history/playback_history_entry_repo';
 import {
   useFavoriteCatalogUuids,
@@ -240,44 +239,7 @@ const OnlineArtistsListContent = ({ artists }: { artists: Realm.Results<Artist> 
   );
 };
 
-const OfflineArtistsListContent = ({ artists }: { artists: Realm.Results<Artist> }) => {
-  const sortedArtists = useMemo(() => {
-    return [...artists].sort((a, b) => a.sortName.localeCompare(b.sortName));
-  }, [artists]);
-  const offlineMetadataMap = useOfflineArtistMetadataMap(sortedArtists);
-  const data = useMemo<RelistenSectionData<Artist>>(() => {
-    return [
-      {
-        data: sortedArtists,
-      },
-    ];
-  }, [sortedArtists]);
-
-  if (artists.length === 0) {
-    return <OfflineArtistsEmptyState />;
-  }
-
-  return (
-    <RelistenSectionList
-      data={data}
-      renderItem={({ item }) => {
-        return <ArtistListItem artist={item} metadata={offlineMetadataMap.get(item.uuid)} />;
-      }}
-      pullToRefresh
-    />
-  );
-};
-
-const ArtistsList = ({
-  artists,
-  groupSegment,
-}: ArtistsListProps & { groupSegment: '(artists)' | '(offline)' }) => {
-  const isOfflineTab = groupSegment === '(offline)';
-
-  if (isOfflineTab) {
-    return <OfflineArtistsListContent artists={artists} />;
-  }
-
+const ArtistsList = ({ artists }: ArtistsListProps) => {
   return (
     <FilteringProvider filters={ARTIST_SORT_FILTERS} options={FEATURED_ARTISTS_FILTER_OPTIONS}>
       <OnlineArtistsListContent artists={artists} />
@@ -307,10 +269,7 @@ function ArtistsRootPage() {
           </TouchableOpacity>
         )}
 
-        <ArtistsList
-          artists={artists}
-          groupSegment={groupSegment === '(offline)' ? '(offline)' : '(artists)'}
-        />
+        <ArtistsList artists={artists} />
       </RefreshContextProvider>
       <LegacyDataMigrationModal />
     </ScrollScreen>

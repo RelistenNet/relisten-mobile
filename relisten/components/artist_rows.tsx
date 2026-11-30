@@ -11,22 +11,13 @@ import {
 import { SourceTrackSucceededIndicator } from '@/relisten/components/source/source_track_offline_indicator';
 import { PopularityIndicator } from '@/relisten/components/popularity_indicator';
 import { Artist } from '@/relisten/realm/models/artist';
-import {
-  ArtistMetadataSummary,
-  useOfflineArtistMetadata,
-} from '@/relisten/realm/models/artist_repo';
+import { ArtistMetadataSummary } from '@/relisten/realm/models/artist_repo';
 import { useArtistHasOfflineTracks } from '@/relisten/realm/root_services';
-import { useGroupSegment, useIsOfflineTab } from '@/relisten/util/routes';
+import { useGroupSegment } from '@/relisten/util/routes';
 import { Link } from 'expo-router';
 import React from 'react';
 import { useFilters } from '@/relisten/components/filtering/filters';
 import { ArtistSortKey } from '@/relisten/components/artist_filters';
-
-type ArtistListItemProps = {
-  artist: Artist;
-  metadata?: ArtistMetadataSummary;
-  isTrendingSort?: boolean;
-};
 
 const ArtistPopularitySummary = ({
   artist,
@@ -123,25 +114,7 @@ const ArtistListItemLayout = React.forwardRef<
   );
 });
 
-export const ArtistListItem = React.forwardRef<TouchableOpacityRef, ArtistListItemProps>(
-  ({ artist, metadata: providedOfflineMetadata, isTrendingSort = false }, ref) => {
-    const isOfflineTab = useIsOfflineTab();
-    if (isOfflineTab) {
-      return (
-        <OfflineArtistListItem
-          artist={artist}
-          metadata={providedOfflineMetadata}
-          isTrendingSort={isTrendingSort}
-          ref={ref}
-        />
-      );
-    }
-
-    return <OnlineArtistListItem artist={artist} ref={ref} />;
-  }
-);
-
-const OnlineArtistListItem = React.forwardRef<TouchableOpacityRef, { artist: Artist }>(
+export const ArtistListItem = React.forwardRef<TouchableOpacityRef, { artist: Artist }>(
   ({ artist }, ref) => {
     const { filters } = useFilters<ArtistSortKey, Artist>();
     const isTrendingSort = filters.some(
@@ -163,18 +136,26 @@ const OnlineArtistListItem = React.forwardRef<TouchableOpacityRef, { artist: Art
   }
 );
 
-const OfflineArtistListItem = React.forwardRef<TouchableOpacityRef, ArtistListItemProps>(
-  ({ artist, metadata: providedMetadata, isTrendingSort = false }, ref) => {
-    const queriedMetadata = useOfflineArtistMetadata(artist);
-    const metadata = providedMetadata ?? queriedMetadata;
+/**
+ * An artist in Library › Downloads. The counts cover downloaded shows and
+ * sources only, and the row opens that artist's downloaded shows rather than
+ * the catalog artist page.
+ */
+export const DownloadedArtistListItem = React.forwardRef<
+  TouchableOpacityRef,
+  { artist: Artist; metadata: ArtistMetadataSummary }
+>(({ artist, metadata }, ref) => {
+  return (
+    <Link
+      href={{
+        pathname: '/relisten/tabs/(myLibrary)/downloaded/[artistUuid]',
+        params: { artistUuid: artist.uuid },
+      }}
+      asChild
+    >
+      <ArtistRow ref={ref} artist={artist} metadata={metadata} />
+    </Link>
+  );
+});
 
-    return (
-      <ArtistListItemLayout
-        artist={artist}
-        metadata={metadata}
-        isTrendingSort={isTrendingSort}
-        ref={ref}
-      />
-    );
-  }
-);
+DownloadedArtistListItem.displayName = 'DownloadedArtistListItem';

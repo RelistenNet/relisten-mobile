@@ -1,5 +1,4 @@
 import type Realm from 'realm';
-import { useIsOfflineTab } from '../util/routes';
 import { SourceTrackOfflineInfoStatus } from './models/source_track_offline_info';
 import { SourceTrack } from './models/source_track';
 import type { RelistenObject } from './relisten_object';
@@ -9,19 +8,6 @@ export const checkIfOfflineSourceTrackExists = (items: Realm.List<SourceTrack>) 
     items.filtered('offlineInfo.status == $0 LIMIT(1)', SourceTrackOfflineInfoStatus.Succeeded)
       .length >= 1
   );
-};
-
-export const useRealmTabsFilter = <T extends RelistenObject>(items: Realm.Results<T>) => {
-  const isOfflineTab = useIsOfflineTab();
-
-  if (isOfflineTab) {
-    return items.filtered(
-      'SUBQUERY(sourceTracks, $item, $item.offlineInfo.status == $0).@count > 0',
-      SourceTrackOfflineInfoStatus.Succeeded
-    );
-  }
-
-  return items;
 };
 
 export interface UserFilters {

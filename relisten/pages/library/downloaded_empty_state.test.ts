@@ -36,11 +36,11 @@ vi.mock('@/relisten/components/non_ideal_state', () => ({
   },
 }));
 
-import { OfflineArtistsEmptyState } from './offline_artists_empty_state';
+import { DownloadedEmptyState } from './downloaded_empty_state';
 
-describe('empty Offline tab', () => {
-  it('switches to the Artists tab instead of opening a catalog inside Offline', () => {
-    renderToStaticMarkup(createElement(OfflineArtistsEmptyState));
+describe('empty Downloads list', () => {
+  it('switches to the Artists tab instead of opening the catalog inside Library', () => {
+    renderToStaticMarkup(createElement(DownloadedEmptyState));
     state.onAction!();
     expect(state.navigate).toHaveBeenCalledWith('/relisten/tabs/(artists)');
   });
@@ -58,7 +58,7 @@ describe('empty Offline tab', () => {
       state.playerPlacement = playerPlacement;
       state.playerHeight = playerHeight;
       state.bottomInset = bottomInset;
-      const html = renderToStaticMarkup(createElement(OfflineArtistsEmptyState));
+      const html = renderToStaticMarkup(createElement(DownloadedEmptyState));
       expect(html).toContain(`padding-bottom:${bottom}${bottom ? 'px' : ''}`);
       expect(html).toContain(`padding-top:${platform === 'ios' ? '106px' : '0'}`);
     }

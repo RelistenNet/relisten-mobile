@@ -13,9 +13,7 @@ import { SourceSet } from '@/relisten/realm/models/source_set';
 import { SourceTrack } from '@/relisten/realm/models/source_track';
 import { SectionHeader } from '@/relisten/components/section_header';
 import { SourceTrackComponent } from '@/relisten/components/source/source_track_component';
-import { useUserSettings } from '@/relisten/realm/models/user_settings_repo';
-import { OfflineModeSetting } from '@/relisten/realm/models/user_settings';
-import { useIsOfflineTab } from '@/relisten/util/routes';
+import { useQueuesDownloadedTracksOnly } from '@/relisten/util/netinfo';
 
 function sortSetsByIndex(sets: Realm.List<SourceSet> | SourceSet[]): SourceSet[] {
   return Array.from(sets).sort((a, b) => a.index - b.index);
@@ -102,10 +100,7 @@ export const SourceSetComponent = ({
   firstFocusedUuid,
   firstFocusedRowRef,
 }: SourceSetProps) => {
-  const userSettings = useUserSettings();
-  const isOfflineTab = useIsOfflineTab();
-  const queueOfflineOnly =
-    isOfflineTab || userSettings.offlineModeWithDefault() === OfflineModeSetting.AlwaysOffline;
+  const queueOfflineOnly = useQueuesDownloadedTracksOnly();
 
   return (
     <View>

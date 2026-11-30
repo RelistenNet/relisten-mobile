@@ -11,8 +11,7 @@ import {
   FilterableList,
   FilterableListProps,
 } from '@/relisten/components/filtering/filterable_list';
-import { useGroupSegment, useIsOfflineTab } from '@/relisten/util/routes';
-import { useOfflineYearMetadata } from '@/relisten/realm/models/year_repo';
+import { useGroupSegment } from '@/relisten/util/routes';
 import { useYearHasOfflineTracks } from '@/relisten/realm/root_services';
 import { Link } from 'expo-router';
 import { SectionedListItem } from '@/relisten/components/sectioned_list_item';
@@ -94,23 +93,6 @@ const YearListItemContents = ({
   );
 };
 
-const OfflineYearListItem = ({ isTrendingSort, nextRoute, year }: YearListItemBaseProps) => {
-  const metadata = useOfflineYearMetadata(year);
-  const hasOfflineTracks = useYearHasOfflineTracks(year.uuid);
-
-  return (
-    <YearListItemLink nextRoute={nextRoute} year={year}>
-      <YearListItemContents
-        hasOfflineTracks={hasOfflineTracks}
-        isTrendingSort={isTrendingSort}
-        shows={metadata.shows}
-        sources={metadata.sources}
-        year={year}
-      />
-    </YearListItemLink>
-  );
-};
-
 const YearListItem = ({ isTrendingSort, nextRoute, year }: YearListItemBaseProps) => {
   const hasOfflineTracks = useYearHasOfflineTracks(year.uuid);
   return (
@@ -143,7 +125,6 @@ export const YearsListContainer = (props: YearsListProps) => {
 };
 
 const YearsList = ({ artist, years, ...props }: YearsListProps) => {
-  const isOfflineTab = useIsOfflineTab();
   const groupSegment = useGroupSegment();
   const nextRoute = `/relisten/tabs/${groupSegment}/[artistUuid]/year/[yearUuid]/`;
   const { filters } = useFilters<YearFilterKey, Year>();
@@ -158,19 +139,9 @@ const YearsList = ({ artist, years, ...props }: YearsListProps) => {
     <FilterableList
       ListHeaderComponent={<YearsHeader artist={artist} />}
       data={data}
-      renderItem={({ item: year }) => {
-        if (isOfflineTab) {
-          return (
-            <OfflineYearListItem
-              isTrendingSort={isTrendingSort}
-              nextRoute={nextRoute}
-              year={year}
-            />
-          );
-        }
-
-        return <YearListItem isTrendingSort={isTrendingSort} nextRoute={nextRoute} year={year} />;
-      }}
+      renderItem={({ item: year }) => (
+        <YearListItem isTrendingSort={isTrendingSort} nextRoute={nextRoute} year={year} />
+      )}
       {...props}
     />
   );

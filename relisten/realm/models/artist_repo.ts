@@ -15,8 +15,8 @@ import { Artist, ArtistFeaturedFlags } from './artist';
 import { NetworkBackedBehavior } from '@/relisten/realm/network_backed_behavior';
 import { useFavoriteCatalogUuids } from '@/relisten/realm/root_services';
 import { RealmQueryValueStream, ValueStream } from '@/relisten/realm/value_streams';
-import { useIncludesDeletedCatalog, useIsOfflineTab } from '@/relisten/util/routes';
-import { filterForUser, useRealmTabsFilter } from '../realm_filters';
+import { useIncludesDeletedCatalog } from '@/relisten/util/routes';
+import { filterForUser } from '../realm_filters';
 import { Show } from './show';
 import { Source } from './source';
 
@@ -126,19 +126,12 @@ export function artistsNetworkBackedBehavior(
 
 export function useArtists(options?: NetworkBackedBehaviorOptions) {
   const realm = useRealm();
-  const isOfflineTab = useIsOfflineTab();
   const includeDeleted = useIncludesDeletedCatalog();
   const favoriteArtistUuids = useFavoriteCatalogUuids('artist');
 
   const behavior = useMemo(() => {
-    return artistsNetworkBackedBehavior(
-      realm,
-      isOfflineTab,
-      includeDeleted,
-      favoriteArtistUuids,
-      options
-    );
-  }, [realm, options, isOfflineTab, includeDeleted, favoriteArtistUuids]);
+    return artistsNetworkBackedBehavior(realm, false, includeDeleted, favoriteArtistUuids, options);
+  }, [realm, options, includeDeleted, favoriteArtistUuids]);
 
   return useNetworkBackedBehavior(behavior);
 }
@@ -214,26 +207,20 @@ class ArtistBootstrapNetworkBackedBehavior extends NetworkBackedBehavior<
   }
 }
 
-export function useOfflineArtistMetadata(artist?: Artist | null): ArtistMetadataSummary {
-  const shows = useRealmTabsFilter(
-    useQuery(Show, (query) => query.filtered('artistUuid = $0', artist?.uuid), [artist?.uuid])
-  );
-  const sources = useRealmTabsFilter(
-    useQuery(Source, (query) => query.filtered('artistUuid = $0', artist?.uuid), [artist?.uuid])
-  );
-
-  if (!artist) {
-    return { shows: undefined, sources: undefined };
-  }
-
-  return { shows: shows.length, sources: sources.length };
+/**
+ * The artists with at least one downloaded track, for Library › Downloads.
+ * Deleted catalog rows stay so a downloaded copy of a dropped show still opens.
+ */
+export function useDownloadedArtists(): Realm.Results<Artist> {
+  return useQuery(Artist, (artists) => filterForUser(artists, { isPlayableOffline: true }), []);
 }
 
-export function useOfflineArtistMetadataMap(
+/** Per artist, how many of its shows and sources have a downloaded track. */
+export function useDownloadedArtistMetadataMap(
   artists: ReadonlyArray<Artist>
 ): ReadonlyMap<string, ArtistMetadataSummary> {
-  const shows = useRealmTabsFilter(useQuery(Show));
-  const sources = useRealmTabsFilter(useQuery(Source));
+  const shows = useQuery(Show, (rows) => filterForUser(rows, { isPlayableOffline: true }), []);
+  const sources = useQuery(Source, (rows) => filterForUser(rows, { isPlayableOffline: true }), []);
 
   return useMemo(() => {
     const metadataMap = new Map<string, ArtistMetadataSummary>();

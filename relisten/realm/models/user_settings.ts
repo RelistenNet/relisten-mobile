@@ -30,12 +30,6 @@ export enum TrackListeningHistorySetting {
   Never = 'never',
 }
 
-export enum ShowOfflineTabSetting {
-  Always = 'always',
-  Never = 'never',
-  WhenOffline = 'when_offline',
-}
-
 export enum OfflineModeSetting {
   Automatic = 'automatic',
   AlwaysOffline = 'always_offline',
@@ -51,7 +45,6 @@ export const DEFAULT_SETTINGS_OBJ = Object.freeze({
   trackListeningHistory: TrackListeningHistorySetting.Always,
   downloadViaCellularData: DownloadViaCellularDataSetting.Always,
   offlineMode: OfflineModeSetting.Automatic,
-  showOfflineTab: ShowOfflineTabSetting.Always,
   autocacheStreamedMusic: AutocacheStreamedMusicSetting.Never,
   // min available storage to autosave when streaming
   autocacheMinAvailableStorageMB: 1000 * 10, // 10GB
@@ -65,7 +58,6 @@ export interface UserSettingsProps {
   trackListeningHistory: TrackListeningHistorySetting;
   downloadViaCellularData: DownloadViaCellularDataSetting;
   offlineMode: OfflineModeSetting;
-  showOfflineTab: ShowOfflineTabSetting;
   autocacheStreamedMusic: AutocacheStreamedMusicSetting;
   // min available storage to autosave when streaming
   autocacheMinAvailableStorageMB: number;
@@ -84,6 +76,8 @@ export class UserSettings extends Realm.Object<UserSettings> implements Partial<
       trackListeningHistory: { type: 'string', optional: true, default: undefined },
       downloadViaCellularData: { type: 'string', optional: true, default: undefined },
       offlineMode: { type: 'string', optional: true, default: undefined },
+      // The removed Offline tab's visibility. Nothing reads it; dropping the
+      // column needs a schema bump, so it waits for the next migration.
       showOfflineTab: { type: 'string', optional: true, default: undefined },
       autocacheStreamedMusic: { type: 'string', optional: true, default: undefined },
       // min available storage to autosave when streaming
@@ -137,14 +131,6 @@ export class UserSettings extends Realm.Object<UserSettings> implements Partial<
         this.offlineMode = undefined;
       } else {
         this.offlineMode = props.offlineMode;
-      }
-    }
-
-    if (props.showOfflineTab !== undefined && props.showOfflineTab !== null) {
-      if (props.showOfflineTab === DEFAULT_SETTINGS_OBJ.showOfflineTab) {
-        this.showOfflineTab = undefined;
-      } else {
-        this.showOfflineTab = props.showOfflineTab;
       }
     }
 
@@ -202,7 +188,6 @@ export class UserSettings extends Realm.Object<UserSettings> implements Partial<
   trackListeningHistory?: TrackListeningHistorySetting;
   downloadViaCellularData?: DownloadViaCellularDataSetting;
   offlineMode?: OfflineModeSetting;
-  showOfflineTab?: ShowOfflineTabSetting;
   autocacheStreamedMusic?: AutocacheStreamedMusicSetting;
   // min available storage to autosave when streaming
   autocacheMinAvailableStorageMB?: number;
@@ -232,14 +217,6 @@ export class UserSettings extends Realm.Object<UserSettings> implements Partial<
     }
 
     return DEFAULT_SETTINGS_OBJ.offlineMode;
-  }
-
-  showOfflineTabWithDefault() {
-    if (this.showOfflineTab !== undefined && this.showOfflineTab !== null) {
-      return this.showOfflineTab;
-    }
-
-    return DEFAULT_SETTINGS_OBJ.showOfflineTab;
   }
 
   autocacheStreamedMusicWithDefault() {
@@ -292,7 +269,6 @@ RelistenUserSettings
   trackListeningHistory=${this.trackListeningHistory}, resolvedValue=${this.trackListeningHistoryWithDefault()}
   downloadViaCellularData=${this.downloadViaCellularData}, resolvedValue=${this.downloadViaCellularDataWithDefault()}
   offlineMode=${this.offlineMode}, resolvedValue=${this.offlineModeWithDefault()}
-  showOfflineTab=${this.showOfflineTab}, resolvedValue=${this.showOfflineTabWithDefault()}
   autocacheStreamedMusic=${this.autocacheStreamedMusic}, resolvedValue=${this.autocacheStreamedMusicWithDefault()}
   autocacheMinAvailableStorageMB=${this.autocacheMinAvailableStorageMB}, resolvedValue=${this.autocacheMinAvailableStorageMBWithDefault()}
   autocacheDeleteFirst=${this.autocacheDeleteFirst}, resolvedValue=${this.autocacheDeleteFirstWithDefault()}

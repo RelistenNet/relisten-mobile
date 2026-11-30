@@ -1,5 +1,5 @@
 import type { YearResource, YearWithShowsResource } from '@/relisten/api/catalog/resources';
-import { useQuery, useRealm } from '../schema';
+import { useRealm } from '../schema';
 import { applyArtistYears, applyYearDetail } from '../catalog_apply';
 import { ensureCatalogArtist } from './artist_repo';
 import { Year } from './year';
@@ -11,14 +11,14 @@ import {
   RealmQueryValueStream,
   ValueStream,
 } from '@/relisten/realm/value_streams';
-import { useIncludesDeletedCatalog, useIsOfflineTab } from '@/relisten/util/routes';
+import { useIncludesDeletedCatalog } from '@/relisten/util/routes';
 import { useMemo } from 'react';
 import Realm from 'realm';
 import { RelistenApiClient } from '../../api/client';
 import { NetworkBackedBehaviorOptions } from '../network_backed_behavior';
 import { useNetworkBackedBehavior } from '../network_backed_behavior_hooks';
 import { mergeNetworkBackedResults, NetworkBackedResults } from '../network_backed_results';
-import { filterForUser, useRealmTabsFilter, UserFilters } from '../realm_filters';
+import { filterForUser, UserFilters } from '../realm_filters';
 import { useArtist } from './artist_repo';
 import { Show } from './show';
 
@@ -81,18 +81,11 @@ class YearsNetworkBackedBehavior extends NetworkBackedBehavior<
 
 export function useYears(artistUuid: string, options?: NetworkBackedBehaviorOptions) {
   const realm = useRealm();
-  const isOfflineTab = useIsOfflineTab();
   const includeDeleted = useIncludesDeletedCatalog();
 
   const behavior = useMemo(() => {
-    return yearsNetworkBackedModelArrayBehavior(
-      realm,
-      isOfflineTab,
-      artistUuid,
-      includeDeleted,
-      options
-    );
-  }, [realm, isOfflineTab, artistUuid, includeDeleted, options]);
+    return yearsNetworkBackedModelArrayBehavior(realm, false, artistUuid, includeDeleted, options);
+  }, [realm, artistUuid, includeDeleted, options]);
 
   return useNetworkBackedBehavior(behavior);
 }
@@ -189,7 +182,6 @@ export function useYearShows(
   yearUuid: string
 ): NetworkBackedResults<YearShows> {
   const realm = useRealm();
-  const isOfflineTab = useIsOfflineTab();
   const includeDeleted = useIncludesDeletedCatalog();
 
   const behavior = useMemo(() => {
@@ -197,12 +189,10 @@ export function useYearShows(
       realm,
       artistUuid,
       yearUuid,
-      {
-        isPlayableOffline: isOfflineTab ? true : null,
-      },
+      { isPlayableOffline: null },
       includeDeleted
     );
-  }, [realm, artistUuid, yearUuid, isOfflineTab, includeDeleted]);
+  }, [realm, artistUuid, yearUuid, includeDeleted]);
 
   return useNetworkBackedBehavior(behavior);
 }
@@ -219,18 +209,4 @@ export const useArtistYearShows = (artistUuid: string, yearUuid: string) => {
   }, [yearShowsResults, artistResults]);
 
   return results;
-};
-
-export const useOfflineYearMetadata = (year?: Year | null) => {
-  const shows = useRealmTabsFilter(
-    useQuery(Show, (query) => query.filtered('yearUuid = $0', year?.uuid), [year?.uuid])
-  );
-
-  if (!year) {
-    return { shows: undefined, sources: undefined };
-  }
-
-  const sources = shows.reduce((memo, next) => next.sourceCount + memo, 0);
-
-  return { shows: shows.length, sources };
 };

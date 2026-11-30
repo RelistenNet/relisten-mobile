@@ -36,7 +36,8 @@ import { SourceActionsToolbar } from '@/relisten/components/source/source_action
 import { useRelistenPlayer } from '@/relisten/player/relisten_player_hooks';
 import { PlayerQueueTrack } from '@/relisten/player/relisten_player_queue';
 import type { PlayShow } from '@/relisten/player/ui/source_track_actions_menu';
-import { useGroupSegment, useIsOfflineTab } from '@/relisten/util/routes';
+import { useGroupSegment } from '@/relisten/util/routes';
+import { useQueuesDownloadedTracksOnly } from '@/relisten/util/netinfo';
 import { DownloadManager } from '@/relisten/offline/download_manager';
 import Flex from '@/relisten/components/flex';
 import { log } from '@/relisten/util/logging';
@@ -48,8 +49,6 @@ import {
   SourceSummary,
 } from '@/relisten/components/source/source_components';
 import { usePlayerBottomScrollViewProps } from '@/relisten/player/ui/player_bar_layout';
-import { useUserSettings } from '@/relisten/realm/models/user_settings_repo';
-import { OfflineModeSetting } from '@/relisten/realm/models/user_settings';
 import { Artist } from '@/relisten/realm/models/artist';
 import { DisclosureIndicator } from '@/relisten/components/disclosure_indicator';
 import {
@@ -61,17 +60,9 @@ import { normalizedVenueLocation } from '@/relisten/components/venue_presenters'
 
 const logger = log.extend('source screen');
 
-function shouldQueueOfflineTracksOnly(isOfflineTab: boolean, offlineMode: OfflineModeSetting) {
-  return isOfflineTab || offlineMode === OfflineModeSetting.AlwaysOffline;
-}
-
-function getQueueableSourceTracks(
-  source: Source,
-  isOfflineTab: boolean,
-  offlineMode: OfflineModeSetting
-) {
+function getQueueableSourceTracks(source: Source, downloadedOnly: boolean) {
   const tracks = source.allSourceTracks();
-  if (!shouldQueueOfflineTracksOnly(isOfflineTab, offlineMode)) {
+  if (!downloadedOnly) {
     return tracks;
   }
 
@@ -113,9 +104,7 @@ export default function Page() {
   const [isRemovingDownloads, setIsRemovingDownloads] = useState(false);
   const [selectedTrackUuids, setSelectedTrackUuids] = useState<ReadonlySet<string> | null>(null);
   const isRemovingDownloadsRef = useRef(false);
-  const userSettings = useUserSettings();
-  const isOfflineTab = useIsOfflineTab();
-  const offlineMode = userSettings.offlineModeWithDefault();
+  const downloadedOnly = useQueuesDownloadedTracksOnly();
 
   const { results, show, artist, sources, selectedSource } = useFullShowWithSelectedSource(
     String(showUuid),
@@ -135,7 +124,7 @@ export default function Page() {
       return;
     }
 
-    const showTracks = getQueueableSourceTracks(selectedSource, isOfflineTab, offlineMode);
+    const showTracks = getQueueableSourceTracks(selectedSource, downloadedOnly);
 
     const trackIndex = Math.max(
       showTracks.findIndex((st) => st.uuid === sourceTrack?.uuid),
@@ -207,9 +196,7 @@ export default function Page() {
 
   const playEntireShow = () => {
     playShow(
-      selectedSource
-        ? getQueueableSourceTracks(selectedSource, isOfflineTab, offlineMode)[0]
-        : undefined
+      selectedSource ? getQueueableSourceTracks(selectedSource, downloadedOnly)[0] : undefined
     );
   };
 
@@ -242,7 +229,7 @@ export default function Page() {
       return;
     }
 
-    for (const track of getQueueableSourceTracks(selectedSource, isOfflineTab, offlineMode)) {
+    for (const track of getQueueableSourceTracks(selectedSource, downloadedOnly)) {
       if (track.uuid === playTrackUuid) {
         playShow(track);
 
@@ -253,8 +240,7 @@ export default function Page() {
     }
   }, [
     hasAutoplayed,
-    isOfflineTab,
-    offlineMode,
+    downloadedOnly,
     playTrackUuid,
     playShow,
     selectedSource,
@@ -294,8 +280,7 @@ export default function Page() {
     : undefined;
 
   const canPlaySelectedSource =
-    !!selectedSource &&
-    getQueueableSourceTracks(selectedSource, isOfflineTab, offlineMode).length > 0;
+    !!selectedSource && getQueueableSourceTracks(selectedSource, downloadedOnly).length > 0;
   const canDownloadSelectedSource = selectedSource
     ? sourceHasDownloadableTrack(selectedSource)
     : false;
@@ -370,8 +355,7 @@ const SourceComponent = ({
 } & ScrollViewProps) => {
   const { refreshing, errors, hasData } = useRefreshContext();
   const { scrollRef, contentRef, attachFocusedRow } = useScrollFocusedRowIntoView();
-  const userSettings = useUserSettings();
-  const isOfflineTab = useIsOfflineTab();
+  const downloadedOnly = useQueuesDownloadedTracksOnly();
   const playerBottomScrollViewProps = usePlayerBottomScrollViewProps({
     contentInsetAdjustmentBehavior: props.contentInsetAdjustmentBehavior,
     contentContainerStyle: props.contentContainerStyle,
@@ -401,11 +385,7 @@ const SourceComponent = ({
     return <UnavailableRecording show={show} />;
   }
 
-  const initialTrackToPlay = getQueueableSourceTracks(
-    selectedSource,
-    isOfflineTab,
-    userSettings.offlineModeWithDefault()
-  )[0];
+  const initialTrackToPlay = getQueueableSourceTracks(selectedSource, downloadedOnly)[0];
   const hasDownloadableTrack = sourceHasDownloadableTrack(selectedSource);
 
   return (

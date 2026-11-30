@@ -4,16 +4,8 @@ import { RelistenBlue } from '@/relisten/relisten_blue';
 import { MaterialCommunityIcons, MaterialIcons } from '@expo/vector-icons';
 import 'react-native-gesture-handler';
 import 'react-native-reanimated';
-import {
-  DEFAULT_SETTINGS_SENTINEL,
-  ShowOfflineTabSetting,
-  UserSettings,
-} from '@/relisten/realm/models/user_settings';
-import { useObject } from '@/relisten/realm/schema';
-import { useShouldMakeNetworkRequests } from '@/relisten/util/netinfo';
 import ToolbarRelisten from '@/assets/toolbar_relisten.png';
 import { useRemainingDownloadsCount } from '@/relisten/realm/root_services';
-import { shouldShowOfflineTab } from '@/relisten/util/offline_tab_visibility';
 import {
   PlayerBarHost,
   renderPlayerBarNativeTabsAccessory,
@@ -63,10 +55,6 @@ function renderTabIcon({
     return <MaterialIcons color={color} name="search" size={size} />;
   }
 
-  if (routeName === '(offline)') {
-    return <MaterialIcons color={color} name="check-circle" size={size} />;
-  }
-
   return <Image source={ToolbarRelisten} style={{ tintColor: color, width: size, height: size }} />;
 }
 
@@ -93,22 +81,13 @@ function MeasuredAndroidTabBar(props: BottomTabBarProps) {
 
 export default function TabLayout() {
   const downloadsCount = useRemainingDownloadsCount();
-  const liveSettings = useObject(UserSettings, DEFAULT_SETTINGS_SENTINEL, ['showOfflineTab']);
-  const offline = !useShouldMakeNetworkRequests();
   const playerBarPlacementBackend = usePlayerBarPlacementBackend();
   const isPlayerBottomBarVisible = useIsPlayerBottomBarVisible();
-  const showOfflineTabSetting =
-    liveSettings?.showOfflineTabWithDefault() ?? ShowOfflineTabSetting.Always;
-  const showOfflineTabOnCompactMobile = shouldShowOfflineTab(showOfflineTabSetting, offline);
-  const offlineTabVisibilityKey = showOfflineTabOnCompactMobile
-    ? 'offline-tab-visible'
-    : 'offline-tab-hidden';
 
   if (Platform.OS === 'android') {
     return (
       <TabsWithSidePanes>
         <Tabs
-          key={offlineTabVisibilityKey}
           tabBar={(props) => <MeasuredAndroidTabBar {...props} />}
           screenOptions={({ route }) => ({
             freezeOnBlur: true,
@@ -133,14 +112,6 @@ export default function TabLayout() {
               title: 'My Library',
             }}
           />
-          <Tabs.Screen
-            name="(offline)"
-            options={{
-              lazy: true,
-              tabBarItemStyle: { display: showOfflineTabOnCompactMobile ? 'flex' : 'none' },
-              title: 'Offline',
-            }}
-          />
           <Tabs.Screen name="(search)" options={{ lazy: true, title: 'Search' }} />
           <Tabs.Screen name="(relisten)" options={{ lazy: true, title: 'Relisten' }} />
         </Tabs>
@@ -152,7 +123,6 @@ export default function TabLayout() {
   return (
     <TabsWithSidePanes>
       <NativeTabs
-        key={offlineTabVisibilityKey}
         backgroundColor={RelistenBlue['950']}
         badgeBackgroundColor={ACTIVE_TINT}
         iconColor={{ default: INACTIVE_TINT, selected: ACTIVE_TINT }}
@@ -181,15 +151,6 @@ export default function TabLayout() {
             <NativeTabs.Trigger.Badge>{String(downloadsCount)}</NativeTabs.Trigger.Badge>
           )}
         </NativeTabs.Trigger>
-
-        {showOfflineTabOnCompactMobile ? (
-          <NativeTabs.Trigger name="(offline)">
-            <NativeTabs.Trigger.Icon
-              src={<NativeTabs.Trigger.VectorIcon family={MaterialIcons} name="check-circle" />}
-            />
-            <NativeTabs.Trigger.Label>Offline</NativeTabs.Trigger.Label>
-          </NativeTabs.Trigger>
-        ) : null}
 
         <NativeTabs.Trigger name="(relisten)">
           <NativeTabs.Trigger.Icon

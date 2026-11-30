@@ -4,6 +4,7 @@ import { SubtitleText } from '@/relisten/components/row_subtitle';
 import { SectionHeader } from '@/relisten/components/section_header';
 import { Show } from '@/relisten/realm/models/show';
 import { useQuery } from '@/relisten/realm/schema';
+import { filterForUser } from '@/relisten/realm/realm_filters';
 import plur from 'plur';
 import { useAccount, useAccountScope } from '@/relisten/accounts/account_context';
 import { AccountEntryCard } from '@/relisten/accounts/ui/account_entry_card';
@@ -28,9 +29,10 @@ import { useCallback, useEffect } from 'react';
 import { ScrollView, TouchableOpacity, View } from 'react-native';
 
 /**
- * My Library answers two questions: what's mine (playlists I made, then the
- * shows and venues I saved) and what have I been listening to. The account is
- * a button in the header rather than a row in the content.
+ * Library answers three questions: what's mine (playlists I made, then the
+ * shows and venues I saved), what's on this device, and what have I been
+ * listening to. The account is a button in the header rather than a row in the
+ * content.
  */
 export default function MyLibraryTabRootPage() {
   const scrollProps = usePlayerBottomScrollViewProps({});
@@ -55,6 +57,7 @@ export default function MyLibraryTabRootPage() {
           <ActiveDownloads />
           <MyPlaylistsSection />
           <FavoriteCategories />
+          <Downloads />
           <RecentListening />
         </View>
       </ScrollView>
@@ -132,6 +135,32 @@ function FavoriteCategories() {
       <ItemSeparator />
       <Link href={{ pathname: '/relisten/tabs/(myLibrary)/venues' }} asChild>
         <ListRow title="Venues" subtitle={`${venues.size} ${plur('venue', venues.size)}`} />
+      </Link>
+    </View>
+  );
+}
+
+/**
+ * Everything downloaded to this device, the way the Offline tab used to show
+ * it: artists first, then each artist's downloaded shows.
+ */
+function Downloads() {
+  const shows = useQuery(Show, (rows) => filterForUser(rows, { isPlayableOffline: true }), []);
+  const artistCount = new Set(shows.map((show) => show.artistUuid)).size;
+
+  return (
+    <View>
+      <SectionHeader title="Downloads" />
+      <Link href={{ pathname: '/relisten/tabs/(myLibrary)/downloaded' }} asChild>
+        <ListRow
+          title="Shows"
+          subtitle={[
+            `${shows.length} ${plur('show', shows.length)}`,
+            artistCount > 0 ? `${artistCount} ${plur('artist', artistCount)}` : '',
+          ]
+            .filter(Boolean)
+            .join(' · ')}
+        />
       </Link>
     </View>
   );
