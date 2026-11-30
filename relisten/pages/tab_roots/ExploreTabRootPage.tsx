@@ -1,5 +1,6 @@
 import { NonIdealState } from '@/relisten/components/non_ideal_state';
 import { RandomShowSection } from '@/relisten/pages/explore/random_show_section';
+import { TodayInHistorySection } from '@/relisten/pages/explore/today_in_history_section';
 import { usePlayerBottomScrollViewProps } from '@/relisten/player/ui/player_bar_layout';
 import { useShouldMakeNetworkRequests } from '@/relisten/util/netinfo';
 import { useRouter } from 'expo-router';
@@ -16,7 +17,16 @@ export default function ExploreTabRootPage() {
 
   return (
     <ScrollView {...scrollProps}>
-      <View className="pt-2">{online ? <RandomShowSection /> : <ExploreOffline />}</View>
+      <View className="pt-2">
+        {online ? (
+          <>
+            <TodayInHistorySection />
+            <RandomShowSection />
+          </>
+        ) : (
+          <ExploreOffline />
+        )}
+      </View>
     </ScrollView>
   );
 }

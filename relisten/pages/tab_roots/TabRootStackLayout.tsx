@@ -69,6 +69,11 @@ export default function TabRootStackLayout() {
           <Stack.Screen name="downloaded/[artistUuid]" options={{ title: '' }} />
         )}
 
+        {/* Explore's own screens. */}
+        {groupSegment === '(explore)' && (
+          <Stack.Screen name="today" options={{ title: 'Today in History' }} />
+        )}
+
         <Stack.Screen
           name="downloading"
           options={{

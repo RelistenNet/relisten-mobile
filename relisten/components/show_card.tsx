@@ -124,7 +124,8 @@ export function ShowCard({
 }: {
   show: Show;
   sourceUuid?: string;
-  root?: 'artists' | 'myLibrary';
+  /** The tab whose stack the show opens in; Library when omitted. */
+  root?: 'artists' | 'explore' | 'myLibrary';
   showArtist?: boolean;
 } & ViewProps) {
   const details: string[] = [];
@@ -148,7 +149,7 @@ export function ShowCard({
           artist: show.artist,
           showUuid: show.uuid,
           sourceUuid: sourceUuid,
-          overrideGroupSegment: root === 'artists' ? '(artists)' : '(myLibrary)',
+          overrideGroupSegment: `(${root ?? 'myLibrary'})`,
         }}
         asChild
       >

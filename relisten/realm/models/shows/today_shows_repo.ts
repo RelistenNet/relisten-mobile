@@ -50,12 +50,18 @@ export class TodayShowsNetworkBackedBehavior extends ShowsWithVenueNetworkBacked
   }
 }
 
-export const useTodayShows = (artistUuids: readonly string[]) => {
+/** Today's shows for these artists, or for every artist when `artistUuids` is omitted. */
+export const useTodayShows = (artistUuids?: readonly string[]) => {
   const realm = useRealm();
-  const artistUuidsKey = [...new Set(artistUuids)].sort().join(',');
+  const artistUuidsKey = artistUuids ? [...new Set(artistUuids)].sort().join(',') : undefined;
 
   const behavior = useMemo(() => {
-    const normalizedArtistUuids = artistUuidsKey.length > 0 ? artistUuidsKey.split(',') : [];
+    const normalizedArtistUuids =
+      artistUuidsKey === undefined
+        ? undefined
+        : artistUuidsKey.length > 0
+          ? artistUuidsKey.split(',')
+          : [];
 
     return new TodayShowsNetworkBackedBehavior(realm, normalizedArtistUuids, {
       fetchStrategy: NetworkBackedBehaviorFetchStrategy.NetworkAlwaysFirst,
