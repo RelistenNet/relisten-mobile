@@ -1,6 +1,4 @@
 import { AccountSettingsSection } from '@/relisten/accounts/ui/account_settings_section';
-import { useRelistenApi } from '@/relisten/api/context';
-import { decodeUuidCatalogId } from '@/relisten/api/catalog/identity';
 import { RelistenAbout } from '@/relisten/components/about';
 import Flex from '@/relisten/components/flex';
 import { StorageDeleteMenu } from '@/relisten/components/menus/storage_delete_menu';
@@ -12,20 +10,17 @@ import { RelistenSettings } from '@/relisten/components/settings';
 import { UpdatesStatusSection } from '@/relisten/components/updates_status_section';
 import { LegacyDataMigrationModal, SEEN_MODAL_KEY } from '@/relisten/pages/legacy_migration';
 import { usePlayerBottomScrollViewProps } from '@/relisten/player/ui/player_bar_layout';
-import { useArtists } from '@/relisten/realm/models/artist_repo';
 import {
   OFFLINE_DIRECTORIES_LEGACY,
   OFFLINE_DIRECTORY,
 } from '@/relisten/realm/models/source_track';
 import { legacyDatabaseExists } from '@/relisten/realm/old_ios_schema';
-import { usePushShowRespectingUserSettings } from '@/relisten/util/push_show';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { Directory, File, Paths } from 'expo-file-system';
 import { getFreeDiskStorageAsync, getTotalDiskCapacityAsync } from 'expo-file-system/legacy';
 import { Link, useFocusEffect } from 'expo-router';
 import { useCallback, useEffect, useReducer, useState } from 'react';
 import { ScrollView, View } from 'react-native';
-import { sample } from 'remeda';
 
 const sizeFormatter = new Intl.NumberFormat([], {
   style: 'unit',
@@ -174,27 +169,6 @@ function StorageUsage() {
 
 export default function Page() {
   const playerBottomScrollViewProps = usePlayerBottomScrollViewProps();
-  const artists = useArtists();
-  const { apiClient } = useRelistenApi();
-  const { pushShow } = usePushShowRespectingUserSettings();
-
-  const playRandomShow = async () => {
-    if (artists.data.length === 0) {
-      return;
-    }
-
-    const randomArtist = sample([...artists.data], 1)[0]!;
-    const randomShow = await apiClient.randomShow(randomArtist.uuid);
-
-    if (randomShow.data) {
-      pushShow({
-        artist: randomArtist,
-        showUuid: decodeUuidCatalogId(randomShow.data.id, 'show'),
-        overrideGroupSegment: '(artists)',
-      });
-    }
-  };
-
   return (
     <ScrollScreen>
       <ScrollView className="" {...playerBottomScrollViewProps}>
@@ -214,18 +188,6 @@ export default function Page() {
               >
                 <RelistenButton>Recently Played</RelistenButton>
               </Link>
-            </RowWithAction>
-            <RowWithAction
-              title="Random Show"
-              subtitle="Listen to a random show by any artist on Relisten."
-            >
-              <RelistenButton
-                automaticLoadingIndicator
-                asyncOnPress={playRandomShow}
-                disabled={artists.data.length === 0}
-              >
-                Random Show
-              </RelistenButton>
             </RowWithAction>
           </Flex>
           <StorageUsage />

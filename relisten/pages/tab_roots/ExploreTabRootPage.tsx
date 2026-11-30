@@ -1,0 +1,37 @@
+import { NonIdealState } from '@/relisten/components/non_ideal_state';
+import { RandomShowSection } from '@/relisten/pages/explore/random_show_section';
+import { usePlayerBottomScrollViewProps } from '@/relisten/player/ui/player_bar_layout';
+import { useShouldMakeNetworkRequests } from '@/relisten/util/netinfo';
+import { useRouter } from 'expo-router';
+import { ScrollView, View } from 'react-native';
+
+/**
+ * Explore previews what's happening across Relisten. Each section reads a
+ * public feed and hides itself when that feed fails, so one outage never
+ * blanks the tab. Everything opened here stays in the Explore stack.
+ */
+export default function ExploreTabRootPage() {
+  const scrollProps = usePlayerBottomScrollViewProps({});
+  const online = useShouldMakeNetworkRequests();
+
+  return (
+    <ScrollView {...scrollProps}>
+      <View className="pt-2">{online ? <RandomShowSection /> : <ExploreOffline />}</View>
+    </ScrollView>
+  );
+}
+
+/** Every Explore feed is online, so point to what plays without a connection. */
+function ExploreOffline() {
+  const router = useRouter();
+
+  return (
+    <NonIdealState
+      icon="cloud-off"
+      title="You're offline"
+      description="Explore needs a connection. Your downloaded shows are in Library."
+      actionText="Open Downloads"
+      onAction={() => router.navigate('/relisten/tabs/(myLibrary)/downloaded')}
+    />
+  );
+}

@@ -11,7 +11,8 @@ export const unstable_settings = {
 
 const TITLES = {
   '(artists)': 'Artists',
-  '(myLibrary)': 'My Library',
+  '(explore)': 'Explore',
+  '(myLibrary)': 'Library',
   '(search)': 'Search',
 };
 

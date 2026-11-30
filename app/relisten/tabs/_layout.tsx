@@ -51,6 +51,10 @@ function renderTabIcon({
     return <MaterialIcons color={color} name="library-music" size={size} />;
   }
 
+  if (routeName === '(explore)') {
+    return <MaterialIcons color={color} name="explore" size={size} />;
+  }
+
   if (routeName === '(search)') {
     return <MaterialIcons color={color} name="search" size={size} />;
   }
@@ -109,9 +113,10 @@ export default function TabLayout() {
             options={{
               lazy: true,
               tabBarBadge: downloadsCount === 0 ? undefined : downloadsCount,
-              title: 'My Library',
+              title: 'Library',
             }}
           />
+          <Tabs.Screen name="(explore)" options={{ lazy: true, title: 'Explore' }} />
           <Tabs.Screen name="(search)" options={{ lazy: true, title: 'Search' }} />
           <Tabs.Screen name="(relisten)" options={{ lazy: true, title: 'Relisten' }} />
         </Tabs>
@@ -146,10 +151,26 @@ export default function TabLayout() {
           <NativeTabs.Trigger.Icon
             src={<NativeTabs.Trigger.VectorIcon family={MaterialIcons} name="library-music" />}
           />
-          <NativeTabs.Trigger.Label>My Library</NativeTabs.Trigger.Label>
+          <NativeTabs.Trigger.Label>Library</NativeTabs.Trigger.Label>
           {downloadsCount === 0 ? null : (
             <NativeTabs.Trigger.Badge>{String(downloadsCount)}</NativeTabs.Trigger.Badge>
           )}
+        </NativeTabs.Trigger>
+
+        <NativeTabs.Trigger name="(explore)">
+          <NativeTabs.Trigger.Icon
+            src={<NativeTabs.Trigger.VectorIcon family={MaterialIcons} name="explore" />}
+          />
+          <NativeTabs.Trigger.Label>Explore</NativeTabs.Trigger.Label>
+        </NativeTabs.Trigger>
+
+        {/* A plain tab, not role="search": iOS always draws the search role at
+            the trailing edge, and Relisten is the last tab. */}
+        <NativeTabs.Trigger name="(search)">
+          <NativeTabs.Trigger.Icon
+            src={<NativeTabs.Trigger.VectorIcon family={MaterialIcons} name="search" />}
+          />
+          <NativeTabs.Trigger.Label>Search</NativeTabs.Trigger.Label>
         </NativeTabs.Trigger>
 
         <NativeTabs.Trigger name="(relisten)">
@@ -159,11 +180,6 @@ export default function TabLayout() {
             selectedColor={ACTIVE_TINT}
           />
           <NativeTabs.Trigger.Label>Relisten</NativeTabs.Trigger.Label>
-        </NativeTabs.Trigger>
-
-        {/* iOS draws the search role apart from the other tabs, at the trailing edge. */}
-        <NativeTabs.Trigger name="(search)" role="search">
-          <NativeTabs.Trigger.Label>Search</NativeTabs.Trigger.Label>
         </NativeTabs.Trigger>
       </NativeTabs>
       <PlayerBarHost placementBackend={playerBarPlacementBackend} />

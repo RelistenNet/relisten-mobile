@@ -2,11 +2,16 @@ import React, { PropsWithChildren, useContext, useMemo } from 'react';
 
 /**
  * The tabs whose stacks share the catalog screens in
- * `app/relisten/tabs/(artists,myLibrary,search)`. Expo Router gives
+ * `app/relisten/tabs/(artists,explore,myLibrary,search)`. Expo Router gives
  * each one its own copy of those routes, so a push stays in the tab it
  * started from.
  */
-export const RELISTEN_TAB_GROUP_SEGMENTS = ['(artists)', '(myLibrary)', '(search)'] as const;
+export const RELISTEN_TAB_GROUP_SEGMENTS = [
+  '(artists)',
+  '(explore)',
+  '(myLibrary)',
+  '(search)',
+] as const;
 
 export type RelistenTabGroupSegment = (typeof RELISTEN_TAB_GROUP_SEGMENTS)[number];
 
@@ -38,7 +43,7 @@ export const useGroupSegment = (): RelistenTabGroupSegment => {
 
 /**
  * Whether this tab still shows catalog rows that were deleted upstream.
- * Catalog browsing (Artists, Search) hides them. Library keeps them, so a saved
+ * Catalog browsing (Artists, Explore, Search) hides them. Library keeps them, so a saved
  * or downloaded copy still opens after the catalog drops it.
  */
 export const useIncludesDeletedCatalog = (): boolean => {
