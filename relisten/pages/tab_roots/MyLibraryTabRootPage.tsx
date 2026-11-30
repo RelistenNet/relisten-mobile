@@ -176,7 +176,7 @@ function RecentListening() {
       {recentlyPlayedShows.length === 0 ? (
         <SubtitleText className="px-4 py-3">Shows you play will show up here.</SubtitleText>
       ) : (
-        <View className="w-full flex-row flex-wrap px-2 pt-2">
+        <View className="w-full flex-row flex-wrap px-3 pt-2">
           {recentlyPlayedShows.map((show) => (
             <ShowCard
               show={show.show}
