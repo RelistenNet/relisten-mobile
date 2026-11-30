@@ -1,4 +1,5 @@
 import { NonIdealState } from '@/relisten/components/non_ideal_state';
+import { PopularPlaylistsSection } from '@/relisten/pages/explore/popular_playlists_section';
 import { RandomShowSection } from '@/relisten/pages/explore/random_show_section';
 import { TodayInHistorySection } from '@/relisten/pages/explore/today_in_history_section';
 import { usePlayerBottomScrollViewProps } from '@/relisten/player/ui/player_bar_layout';
@@ -21,6 +22,7 @@ export default function ExploreTabRootPage() {
         {online ? (
           <>
             <TodayInHistorySection />
+            <PopularPlaylistsSection />
             <RandomShowSection />
           </>
         ) : (

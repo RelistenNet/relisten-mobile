@@ -1,38 +1,37 @@
-import { Link, Stack } from 'expo-router';
+import { Stack } from 'expo-router';
 import { useEffect, useState } from 'react';
 import { FlatList, View } from 'react-native';
 import { useAccountsApiClient } from '@/relisten/accounts/account_context';
 import { ItemSeparator } from '@/relisten/components/item_separator';
-import { ListRow } from '@/relisten/components/list_row';
 import { RelistenButton } from '@/relisten/components/relisten_button';
 import { RelistenText } from '@/relisten/components/relisten_text';
 import { usePlayerBottomScrollViewProps } from '@/relisten/player/ui/player_bar_layout';
 import {
-  playlistAudienceLabel,
-  type PlaylistAudience,
-} from '@/relisten/playlists/playlist_audience';
+  PublicPlaylistRow,
+  publicPlaylistsPath,
+  type PublicPlaylistCard,
+  type PublicPlaylistPage,
+  type PublicPlaylistSort,
+} from '@/relisten/playlists/public_playlists';
 import { useShouldMakeNetworkRequests } from '@/relisten/util/netinfo';
-import { useGroupSegment } from '@/relisten/util/routes';
 
-const sorts = { recent: 'Recent', followers: 'Most followed', plays: 'Most played' } as const;
-type Sort = keyof typeof sorts;
-interface Card extends PlaylistAudience {
-  playlist_id: string;
-  public_code: string;
-  name: string;
-  owner: { username: string };
-}
-interface Page {
-  playlists: Card[];
-  next_cursor: string | null;
-}
+const sorts: Record<PublicPlaylistSort, string> = {
+  recent: 'Recent',
+  followers: 'Most followed',
+  plays: 'Most played',
+};
 
 export default function DiscoverPlaylistsPage() {
   const api = useAccountsApiClient();
   const online = useShouldMakeNetworkRequests();
-  const group = useGroupSegment();
-  const [request, setRequest] = useState<{ sort: Sort; cursor?: string }>({ sort: 'recent' });
-  const [page, setPage] = useState<{ sort: Sort; rows: Card[]; next: string | null }>();
+  const [request, setRequest] = useState<{ sort: PublicPlaylistSort; cursor?: string }>({
+    sort: 'recent',
+  });
+  const [page, setPage] = useState<{
+    sort: PublicPlaylistSort;
+    rows: PublicPlaylistCard[];
+    next: string | null;
+  }>();
   const [error, setError] = useState(false);
   const [loading, setLoading] = useState(true);
   const scrollProps = usePlayerBottomScrollViewProps({});
@@ -40,12 +39,12 @@ export default function DiscoverPlaylistsPage() {
   useEffect(() => {
     if (!online) return;
     const controller = new AbortController();
-    const params = new URLSearchParams({ sort: request.sort });
-    if (request.cursor) params.set('cursor', request.cursor);
     setError(false);
     setLoading(true);
     void api
-      .requestAnonymously<Page>(`/v1/public-playlists?${params}`, { signal: controller.signal })
+      .requestAnonymously<PublicPlaylistPage>(publicPlaylistsPath(request.sort, request.cursor), {
+        signal: controller.signal,
+      })
       .then(
         (received) => {
           if (controller.signal.aborted) return;
@@ -81,7 +80,7 @@ export default function DiscoverPlaylistsPage() {
   // them below the navigation bar, like the other playlist screens.
   const sortChips = (
     <View className="flex-row flex-wrap gap-2 p-3">
-      {(Object.keys(sorts) as Sort[]).map((sort) => {
+      {(Object.keys(sorts) as PublicPlaylistSort[]).map((sort) => {
         const selected = sort === request.sort;
 
         return (
@@ -110,22 +109,7 @@ export default function DiscoverPlaylistsPage() {
         keyExtractor={(card) => card.playlist_id}
         ItemSeparatorComponent={ItemSeparator}
         ListHeaderComponent={sortChips}
-        renderItem={({ item }) => (
-          <Link
-            href={{
-              pathname: `/relisten/tabs/${group}/playlists/shared/[publicCode]`,
-              params: { publicCode: item.public_code },
-            }}
-            asChild
-          >
-            <ListRow
-              title={item.name}
-              subtitle={[`@${item.owner.username}`, playlistAudienceLabel(item)]
-                .filter(Boolean)
-                .join(' · ')}
-            />
-          </Link>
-        )}
+        renderItem={({ item }) => <PublicPlaylistRow playlist={item} />}
         ListEmptyComponent={
           !online ? (
             <RelistenText className="p-4">
