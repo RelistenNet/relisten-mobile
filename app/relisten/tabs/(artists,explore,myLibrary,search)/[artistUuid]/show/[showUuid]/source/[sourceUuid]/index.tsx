@@ -37,7 +37,7 @@ import { useRelistenPlayer } from '@/relisten/player/relisten_player_hooks';
 import { PlayerQueueTrack } from '@/relisten/player/relisten_player_queue';
 import type { PlayShow } from '@/relisten/player/ui/source_track_actions_menu';
 import { useGroupSegment } from '@/relisten/util/routes';
-import { useQueuesDownloadedTracksOnly } from '@/relisten/util/netinfo';
+import { isQueueableTrack, useShouldQueueOnlyDownloadedTracks } from '@/relisten/util/netinfo';
 import { DownloadManager } from '@/relisten/offline/download_manager';
 import Flex from '@/relisten/components/flex';
 import { log } from '@/relisten/util/logging';
@@ -61,12 +61,7 @@ import { normalizedVenueLocation } from '@/relisten/components/venue_presenters'
 const logger = log.extend('source screen');
 
 function getQueueableSourceTracks(source: Source, downloadedOnly: boolean) {
-  const tracks = source.allSourceTracks();
-  if (!downloadedOnly) {
-    return tracks;
-  }
-
-  return tracks.filter((track) => track.offlineInfo?.isPlayableOffline() === true);
+  return source.allSourceTracks().filter((track) => isQueueableTrack(track, downloadedOnly));
 }
 
 function sourceHasDownloadableTrack(source: Source) {
@@ -104,7 +99,7 @@ export default function Page() {
   const [isRemovingDownloads, setIsRemovingDownloads] = useState(false);
   const [selectedTrackUuids, setSelectedTrackUuids] = useState<ReadonlySet<string> | null>(null);
   const isRemovingDownloadsRef = useRef(false);
-  const downloadedOnly = useQueuesDownloadedTracksOnly();
+  const downloadedOnly = useShouldQueueOnlyDownloadedTracks();
 
   const { results, show, artist, sources, selectedSource } = useFullShowWithSelectedSource(
     String(showUuid),
@@ -355,7 +350,7 @@ const SourceComponent = ({
 } & ScrollViewProps) => {
   const { refreshing, errors, hasData } = useRefreshContext();
   const { scrollRef, contentRef, attachFocusedRow } = useScrollFocusedRowIntoView();
-  const downloadedOnly = useQueuesDownloadedTracksOnly();
+  const downloadedOnly = useShouldQueueOnlyDownloadedTracks();
   const playerBottomScrollViewProps = usePlayerBottomScrollViewProps({
     contentInsetAdjustmentBehavior: props.contentInsetAdjustmentBehavior,
     contentContainerStyle: props.contentContainerStyle,

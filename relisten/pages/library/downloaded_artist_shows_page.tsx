@@ -1,27 +1,23 @@
 import { RefreshContextProvider } from '@/relisten/components/refresh_context';
-import { ShowListContainer, useShowFilters } from '@/relisten/components/shows_list';
+import { ShowFilterKey, ShowListContainer, useShowFilters } from '@/relisten/components/shows_list';
 import { Artist } from '@/relisten/realm/models/artist';
-import { Show } from '@/relisten/realm/models/show';
-import { filterForUser } from '@/relisten/realm/realm_filters';
-import { useObject, useQuery } from '@/relisten/realm/schema';
+import { useDownloadedShows } from '@/relisten/realm/models/artist_repo';
+import { useObject } from '@/relisten/realm/schema';
 import { Stack, useLocalSearchParams } from 'expo-router';
 import { useMemo } from 'react';
 
 /**
  * One artist's downloaded shows, in the same list as Library › Favorites ›
  * Shows. A show opens the normal show screen in the Library stack, which marks
- * the downloaded tracks.
+ * the downloaded tracks. Nothing here limits playback to downloads: while the
+ * device can stream, Play queues every track, and when it can't, the show
+ * screen queues only downloaded ones (see useShouldQueueOnlyDownloadedTracks).
  */
 export default function DownloadedArtistShowsPage() {
   const { artistUuid } = useLocalSearchParams<{ artistUuid: string }>();
   const artist = useObject(Artist, artistUuid);
   const showFilters = useShowFilters();
-  const shows = useQuery(
-    Show,
-    (rows) =>
-      filterForUser(rows.filtered('artistUuid == $0', artistUuid), { isPlayableOffline: true }),
-    [artistUuid]
-  );
+  const shows = useDownloadedShows(artistUuid);
   const data = useMemo(() => [{ data: [...shows] }], [shows]);
 
   return (
@@ -30,7 +26,9 @@ export default function DownloadedArtistShowsPage() {
       <ShowListContainer
         data={data}
         filterOptions={{ persistence: { key: 'myLibrary/downloaded/shows' } }}
-        filters={showFilters}
+        // My Library is a global filter; left on elsewhere, it would hide
+        // downloaded shows that aren't saved.
+        filters={showFilters.filter((filter) => filter.persistenceKey !== ShowFilterKey.Library)}
         nonIdealState={{
           noData: {
             title: 'No downloaded shows',

@@ -115,6 +115,8 @@ function ShowCardMetaChip({
   );
 }
 
+const ROOT_TABS = { artists: '(artists)', myLibrary: '(myLibrary)' } as const;
+
 export function ShowCard({
   show,
   sourceUuid,
@@ -124,8 +126,8 @@ export function ShowCard({
 }: {
   show: Show;
   sourceUuid?: string;
-  /** The tab whose stack the show opens in; Library when omitted. */
-  root?: 'artists' | 'explore' | 'myLibrary';
+  /** Opens the show in another tab's stack; the current tab when omitted. */
+  root?: 'artists' | 'myLibrary';
   showArtist?: boolean;
 } & ViewProps) {
   const details: string[] = [];
@@ -149,7 +151,7 @@ export function ShowCard({
           artist: show.artist,
           showUuid: show.uuid,
           sourceUuid: sourceUuid,
-          overrideGroupSegment: `(${root ?? 'myLibrary'})`,
+          overrideGroupSegment: root && ROOT_TABS[root],
         }}
         asChild
       >

@@ -1,6 +1,6 @@
 import Flex from '@/relisten/components/flex';
 import { ShowCard, ShowCardLoader } from '@/relisten/components/show_card';
-import { ExploreSectionHeader } from '@/relisten/pages/explore/explore_section_header';
+import { SectionHeader } from '@/relisten/components/section_header';
 import { rankTodayShows } from '@/relisten/pages/explore/today_ranking';
 import { useTodayShows } from '@/relisten/realm/models/shows/today_shows_repo';
 import { useMemo } from 'react';
@@ -23,7 +23,7 @@ export function TodayInHistorySection() {
 
   return (
     <View>
-      <ExploreSectionHeader
+      <SectionHeader
         title="Today in History"
         seeAll={{ pathname: '/relisten/tabs/(explore)/today' }}
       />
@@ -32,7 +32,7 @@ export function TodayInHistorySection() {
           {isLoading ? (
             <ShowCardLoader showArtist showVenue />
           ) : (
-            topShows.map((show) => <ShowCard show={show} key={show.uuid} root="explore" />)
+            topShows.map((show) => <ShowCard show={show} key={show.uuid} />)
           )}
         </Flex>
       </ScrollView>

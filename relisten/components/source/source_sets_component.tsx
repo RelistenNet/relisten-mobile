@@ -13,7 +13,7 @@ import { SourceSet } from '@/relisten/realm/models/source_set';
 import { SourceTrack } from '@/relisten/realm/models/source_track';
 import { SectionHeader } from '@/relisten/components/section_header';
 import { SourceTrackComponent } from '@/relisten/components/source/source_track_component';
-import { useQueuesDownloadedTracksOnly } from '@/relisten/util/netinfo';
+import { isQueueableTrack, useShouldQueueOnlyDownloadedTracks } from '@/relisten/util/netinfo';
 
 function sortSetsByIndex(sets: Realm.List<SourceSet> | SourceSet[]): SourceSet[] {
   return Array.from(sets).sort((a, b) => a.index - b.index);
@@ -100,13 +100,13 @@ export const SourceSetComponent = ({
   firstFocusedUuid,
   firstFocusedRowRef,
 }: SourceSetProps) => {
-  const queueOfflineOnly = useQueuesDownloadedTracksOnly();
+  const downloadedOnly = useShouldQueueOnlyDownloadedTracks();
 
   return (
     <View>
       {source.sourceSets.length > 1 && <SectionHeader title={sourceSet.name} />}
       {sortTracksByPosition(sourceSet.sourceTracks).map((t, idx) => {
-        const playable = !queueOfflineOnly || t.offlineInfo?.isPlayableOffline() === true;
+        const playable = isQueueableTrack(t, downloadedOnly);
 
         if (selection) {
           const checked = selection.selected.has(t.uuid);

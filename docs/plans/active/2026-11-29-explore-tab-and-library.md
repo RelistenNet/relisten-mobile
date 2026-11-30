@@ -19,7 +19,7 @@ Four choices go beyond what was discussed. Each says what rejecting it would mea
 | **Search on iOS** | Drop `role="search"` from the Search tab and give it a magnifier icon and label like the other tabs. On 2026-11-22 Alec chose a Search tab with that role. The role makes iOS draw Search at the trailing edge, so it can't sit before Relisten. Search itself is unaffected: the screen owns its search bar (`search_tab_screen.tsx`). iOS 26+ may also lose its search-tab-specific treatment; I'll compare the two on the simulator in step 2. Android already uses a plain tab. | Keep the role. Search stays last on iOS, and Relisten sits before it. |
 | **Today in History** | All artists, ranked by the 30-day plays that each show in the `/v4/shows/on-date` response already carries. The Artists tab already shows "Shows on this day" for favorite artists, so Explore covers the rest of the catalog. | Favorites first. Explore would largely repeat the Artists tab tray. |
 | **Downloaded browsing depth** | Artists with downloads, then that artist's downloaded shows. The shows use the same list component as Favorites › Shows, which sorts by date and has search. The Offline tab's year screen goes. | Keep years: one more Library screen, plus downloaded-only versions of the year hooks. |
-| **Downloaded-only playback** | Queue only downloaded tracks when the device can't stream: Always Offline, no network, or a network with no internet (NetInfo's `isInternetReachable === false`). Shows opened from Downloaded while online queue every track and stream the rest. Today, the Offline tab queues only downloaded tracks even when online. | Pass a downloaded-only flag through every link from Downloaded to the show screen. That is the tab-wide flag this plan removes. |
+| **Downloaded-only playback** | Queue only downloaded tracks when the device can't stream: Always Offline or no network, the rule the app already uses for network requests. A network without internet, such as unpaid in-flight Wi-Fi, isn't detected: the app turns NetInfo's reachability probes off, so on iOS `isInternetReachable` reads false even on working connections. Shows opened from Downloaded while online queue every track and stream the rest. Today, the Offline tab queues only downloaded tracks even when online. | Pass a downloaded-only flag through every link from Downloaded to the show screen. That is the tab-wide flag this plan removes. |
 
 ## What the listener sees
 
@@ -64,7 +64,7 @@ Offline browsing depends on which tab a screen sits in. `useIsOfflineTab()` is t
 | `ArtistsTabRootPage` offline branch; `artist_rows` `OfflineArtistListItem` | Move to the Downloaded artists screen. The row takes its link as a prop and points at `downloaded/[artistUuid]` |
 | `useOfflineArtistMetadata(Map)` through `useRealmTabsFilter` | Always counts downloaded shows and sources. `useRealmTabsFilter` is deleted, because outside the Offline tab it would silently count everything |
 | `useArtists`, `useYears`, `useYearShows`, `years_header`, `years_list`, `all.tsx`, the year page | Lose their offline branch. The offline year components are deleted |
-| Source page queue (`[sourceUuid]/index.tsx`) and track rows (`source_sets_component.tsx`) | Both call one helper, `useQueuesDownloadedTracksOnly()`: Always Offline, network type `none`, or `isInternetReachable === false`. A null reachability at cold start counts as online |
+| Source page queue (`[sourceUuid]/index.tsx`) and track rows (`source_sets_component.tsx`) | Both use `useShouldQueueOnlyDownloadedTracks()`, which is `!useShouldMakeNetworkRequests()`, and one per-track check, `isQueueableTrack` |
 | `useIncludesDeletedCatalog`, the tab title map, tab triggers and icons, `RELISTEN_TAB_GROUP_SEGMENTS`, the unused `util/tabs.ts` keys | Drop `(offline)`. Library still keeps deleted rows, so downloaded copies of shows the catalog dropped still open |
 | `offline_tab_visibility.ts` and the settings row | Deleted. `UserSettings.showOfflineTab` stays in the Realm schema, unread, so this needs no schema bump |
 
@@ -84,7 +84,7 @@ Each step is one commit that leaves the app working.
 
 | # | Change | Done when |
 | --- | --- | --- |
-| 1 | Downloads in Library. Remove the Offline tab, its flag and its setting. Add the downloaded-only queue helper. Rename the folder to drop `offline` | The queue-helper unit test passes. A grep for `(offline)` and `useIsOfflineTab` finds nothing. On the simulator, Downloads counts match what's on the device, and with the network off a partly downloaded show plays only its downloaded tracks |
+| 1 | Downloads in Library. Remove the Offline tab, its flag and its setting. Base downloaded-only queueing on the network rule. Rename the folder to drop `offline` | A grep for `(offline)` and `useIsOfflineTab` finds nothing. On the simulator, Downloads counts match what's on the device, and with the network off a partly downloaded show plays only its downloaded tracks |
 | 2 | Explore tab with Random Show. Folder rename, tab order and labels, Library rename, icons for Explore and Search | Simulator shows the new order and labels on iOS. Random Show opens inside Explore. Search with and without the role, compared |
 | 3 | Today section and Today screen. `useTodayShows` accepts all artists | Ranking unit test, simulator |
 | 4 | Playlists section | Priority-order unit test, simulator |
@@ -98,7 +98,6 @@ Each test guards a rule with a plausible bug and a visible result:
 
 | Test | Rule | Bug it catches |
 | --- | --- | --- |
-| Downloaded-only queueing | Always Offline, no network, or unreachable internet queue only downloaded tracks. Online or unknown queue all of them | Captive Wi-Fi queues tracks that can't stream, or online play loses the streamed tracks |
 | Playlist priority | The listener's artists come first. Play-count order holds within each group. No history keeps the server order. The reorder happens before taking five | The sort drops rows, reverses order, or picks five before reordering |
 | Live mapping | The estimate uses the response's window length. Artists sort by listeners. Unknown IDs drop | A hard-coded 15-minute window, an order that contradicts the numbers, or a crash on an artist missing from Realm |
 | Today ranking | Shows rank by 30-day plays, and missing popularity sorts last | A null popularity throws or ranks first |

@@ -93,29 +93,10 @@ export const ArtistRow = React.forwardRef<
 
 ArtistRow.displayName = 'ArtistRow';
 
-const ArtistListItemLayout = React.forwardRef<
-  TouchableOpacityRef,
-  { artist: Artist; metadata: ArtistMetadataSummary; isTrendingSort: boolean }
->(({ artist, metadata, isTrendingSort }, ref) => {
-  const groupSegment = useGroupSegment();
-
-  return (
-    <Link
-      href={{
-        pathname: `/relisten/tabs/${groupSegment}/[artistUuid]/`,
-        params: {
-          artistUuid: artist.uuid,
-        },
-      }}
-      asChild
-    >
-      <ArtistRow ref={ref} artist={artist} metadata={metadata} isTrendingSort={isTrendingSort} />
-    </Link>
-  );
-});
-
+/** A catalog artist, opening the artist page in the current tab. */
 export const ArtistListItem = React.forwardRef<TouchableOpacityRef, { artist: Artist }>(
   ({ artist }, ref) => {
+    const groupSegment = useGroupSegment();
     const { filters } = useFilters<ArtistSortKey, Artist>();
     const isTrendingSort = filters.some(
       (filter) => filter.active && filter.persistenceKey === ArtistSortKey.Trending
@@ -126,15 +107,20 @@ export const ArtistListItem = React.forwardRef<TouchableOpacityRef, { artist: Ar
     };
 
     return (
-      <ArtistListItemLayout
-        artist={artist}
-        metadata={metadata}
-        isTrendingSort={isTrendingSort}
-        ref={ref}
-      />
+      <Link
+        href={{
+          pathname: `/relisten/tabs/${groupSegment}/[artistUuid]/`,
+          params: { artistUuid: artist.uuid },
+        }}
+        asChild
+      >
+        <ArtistRow ref={ref} artist={artist} metadata={metadata} isTrendingSort={isTrendingSort} />
+      </Link>
     );
   }
 );
+
+ArtistListItem.displayName = 'ArtistListItem';
 
 /**
  * An artist in Library › Downloads. The counts cover downloaded shows and

@@ -37,13 +37,15 @@ export function estimateListeners(listenedSeconds: number, windowMinutes: number
  * The server ranks by plays, so re-sorting keeps the order consistent with the
  * numbers shown. Artists missing from `artistByUuid` are dropped.
  */
-export function liveListeners<TArtist>(
+export function summarizeLiveListeners<TArtist>(
   summary: LiveSummaryResource,
   artistByUuid: ReadonlyMap<string, TArtist>
 ): LiveListeners<TArtist> {
   const artists: LiveArtist<TArtist>[] = [];
 
   for (const entry of summary.artists) {
+    // Parse rather than decode: one malformed ID in a public summary drops
+    // that artist instead of failing the whole section.
     const artistUuid = parseUuidTypedId(entry.artist_id, 'artist');
     const artist = artistUuid ? artistByUuid.get(artistUuid) : undefined;
     if (!artist) {

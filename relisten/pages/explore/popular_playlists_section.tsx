@@ -1,6 +1,6 @@
 import { useAccountsApiClient } from '@/relisten/accounts/account_context';
 import { ItemSeparator } from '@/relisten/components/item_separator';
-import { ExploreSectionHeader } from '@/relisten/pages/explore/explore_section_header';
+import { SectionHeader } from '@/relisten/components/section_header';
 import { prioritizePlaylists } from '@/relisten/pages/explore/playlist_priority';
 import {
   PublicPlaylistRow,
@@ -15,6 +15,8 @@ import { Fragment, useEffect, useMemo, useState } from 'react';
 import { View } from 'react-native';
 
 const SECTION_SIZE = 5;
+/** The page the reorder runs over, so a match beyond the first five can still show. */
+const CANDIDATES = 25;
 
 const topArtistUuid = (playlist: PublicPlaylistCard) =>
   parseUuidTypedId(playlist.artist_ids?.[0], 'artist') ?? undefined;
@@ -40,7 +42,7 @@ export function PopularPlaylistsSection() {
 
   return (
     <View>
-      <ExploreSectionHeader
+      <SectionHeader
         title="Playlists"
         seeAll={{ pathname: '/relisten/tabs/(explore)/playlists/discover' }}
       />
@@ -63,7 +65,7 @@ function usePopularPlaylists(): PublicPlaylistCard[] {
     const controller = new AbortController();
 
     api
-      .requestAnonymously<PublicPlaylistPage>(publicPlaylistsPath('plays'), {
+      .requestAnonymously<PublicPlaylistPage>(publicPlaylistsPath('plays', { limit: CANDIDATES }), {
         signal: controller.signal,
       })
       .then(

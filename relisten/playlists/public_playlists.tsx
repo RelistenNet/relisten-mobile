@@ -23,10 +23,16 @@ export interface PublicPlaylistPage {
 
 export type PublicPlaylistSort = 'recent' | 'followers' | 'plays';
 
-export function publicPlaylistsPath(sort: PublicPlaylistSort, cursor?: string) {
+export function publicPlaylistsPath(
+  sort: PublicPlaylistSort,
+  { cursor, limit }: { cursor?: string; limit?: number } = {}
+) {
   const params = new URLSearchParams({ sort });
   if (cursor) {
     params.set('cursor', cursor);
+  }
+  if (limit !== undefined) {
+    params.set('limit', String(limit));
   }
 
   return `/v1/public-playlists?${params}`;

@@ -4,7 +4,6 @@ import { SubtitleText } from '@/relisten/components/row_subtitle';
 import { SectionHeader } from '@/relisten/components/section_header';
 import { Show } from '@/relisten/realm/models/show';
 import { useQuery } from '@/relisten/realm/schema';
-import { filterForUser } from '@/relisten/realm/realm_filters';
 import plur from 'plur';
 import { useAccount, useAccountScope } from '@/relisten/accounts/account_context';
 import { AccountEntryCard } from '@/relisten/accounts/ui/account_entry_card';
@@ -16,6 +15,7 @@ import { RelistenText } from '@/relisten/components/relisten_text';
 import { ShowCard } from '@/relisten/components/show_card';
 import { usePlayerBottomScrollViewProps } from '@/relisten/player/ui/player_bar_layout';
 import { MyPlaylistsSection } from '@/relisten/playlists/ui/my_playlists_section';
+import { useDownloadedShows } from '@/relisten/realm/models/artist_repo';
 import { useHistoryRecentlyPlayedShows } from '@/relisten/realm/models/history/playback_history_entry_repo';
 import {
   useFavoriteCatalogUuids,
@@ -116,21 +116,12 @@ function FavoriteCategories() {
   const showUuids = useLibraryShowCatalogUuids();
   const venues = useFavoriteCatalogUuids('venue');
   const shows = useQuery(Show, (rows) => rows.filtered('uuid IN $0', [...showUuids]), [showUuids]);
-  const artistCount = new Set(shows.map((show) => show.artistUuid)).size;
 
   return (
     <View>
       <SectionHeader title="Favorites" />
       <Link href={{ pathname: '/relisten/tabs/(myLibrary)/shows' }} asChild>
-        <ListRow
-          title="Shows"
-          subtitle={[
-            `${showUuids.size} ${plur('show', showUuids.size)}`,
-            artistCount > 0 ? `${artistCount} ${plur('artist', artistCount)}` : '',
-          ]
-            .filter(Boolean)
-            .join(' · ')}
-        />
+        <ListRow title="Shows" subtitle={showAndArtistCount(shows)} />
       </Link>
       <ItemSeparator />
       <Link href={{ pathname: '/relisten/tabs/(myLibrary)/venues' }} asChild>
@@ -140,30 +131,31 @@ function FavoriteCategories() {
   );
 }
 
-/**
- * Everything downloaded to this device, the way the Offline tab used to show
- * it: artists first, then each artist's downloaded shows.
- */
+/** Everything downloaded to this device: artists first, then each artist's shows. */
 function Downloads() {
-  const shows = useQuery(Show, (rows) => filterForUser(rows, { isPlayableOffline: true }), []);
-  const artistCount = new Set(shows.map((show) => show.artistUuid)).size;
+  const shows = useDownloadedShows();
 
   return (
     <View>
       <SectionHeader title="Downloads" />
       <Link href={{ pathname: '/relisten/tabs/(myLibrary)/downloaded' }} asChild>
-        <ListRow
-          title="Shows"
-          subtitle={[
-            `${shows.length} ${plur('show', shows.length)}`,
-            artistCount > 0 ? `${artistCount} ${plur('artist', artistCount)}` : '',
-          ]
-            .filter(Boolean)
-            .join(' · ')}
-        />
+        <ListRow title="Shows" subtitle={showAndArtistCount(shows)} />
       </Link>
     </View>
   );
+}
+
+/** "12 shows · 3 artists", or "0 shows" when there are none. */
+function showAndArtistCount(shows: Iterable<Show>) {
+  const showList = [...shows];
+  const artistCount = new Set(showList.map((show) => show.artistUuid)).size;
+
+  return [
+    `${showList.length} ${plur('show', showList.length)}`,
+    artistCount > 0 ? `${artistCount} ${plur('artist', artistCount)}` : '',
+  ]
+    .filter(Boolean)
+    .join(' · ');
 }
 
 /** The shows played most recently, with the full history and statistics a tap away. */
@@ -172,16 +164,14 @@ function RecentListening() {
 
   return (
     <View>
-      <SectionHeader className="flex-row items-center">
-        <RelistenText className="flex-1 text-m font-bold">Recent Listening</RelistenText>
-        {recentlyPlayedShows.length > 0 && (
-          <Link href={{ pathname: '/relisten/tabs/(myLibrary)/history/tracks' }} asChild>
-            <TouchableOpacity accessibilityRole="button" hitSlop={8}>
-              <RelistenText className="font-semibold text-gray-300">See All&nbsp;›</RelistenText>
-            </TouchableOpacity>
-          </Link>
-        )}
-      </SectionHeader>
+      <SectionHeader
+        title="Recent Listening"
+        seeAll={
+          recentlyPlayedShows.length > 0
+            ? { pathname: '/relisten/tabs/(myLibrary)/history/tracks' }
+            : undefined
+        }
+      />
 
       {recentlyPlayedShows.length === 0 ? (
         <SubtitleText className="px-4 py-3">Shows you play will show up here.</SubtitleText>

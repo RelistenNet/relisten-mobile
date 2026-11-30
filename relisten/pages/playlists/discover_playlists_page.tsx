@@ -42,9 +42,12 @@ export default function DiscoverPlaylistsPage() {
     setError(false);
     setLoading(true);
     void api
-      .requestAnonymously<PublicPlaylistPage>(publicPlaylistsPath(request.sort, request.cursor), {
-        signal: controller.signal,
-      })
+      .requestAnonymously<PublicPlaylistPage>(
+        publicPlaylistsPath(request.sort, { cursor: request.cursor }),
+        {
+          signal: controller.signal,
+        }
+      )
       .then(
         (received) => {
           if (controller.signal.aborted) return;

@@ -9,9 +9,11 @@ import { useRouter } from 'expo-router';
 import { ScrollView, View } from 'react-native';
 
 /**
- * Explore previews what's happening across Relisten. Each section reads a
- * public feed and hides itself when that feed fails, so one outage never
- * blanks the tab. Everything opened here stays in the Explore stack.
+ * Explore previews what's happening across Relisten. A feed section hides
+ * when it has nothing to show, whether the request failed or came back empty,
+ * so one outage never blanks the tab. Everything opened here stays in the
+ * Explore stack. Offline uses the same rule as the rest of the app's network
+ * requests: Always Offline or no network at all.
  */
 export default function ExploreTabRootPage() {
   const scrollProps = usePlayerBottomScrollViewProps({});

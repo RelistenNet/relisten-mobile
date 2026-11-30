@@ -24,7 +24,7 @@ import { Show } from './show';
 
 export function yearsNetworkBackedModelArrayBehavior(
   realm: Realm.Realm,
-  isOfflineTab: boolean,
+  downloadedOnly: boolean,
   artistUuid: string,
   includeDeleted: boolean,
   options?: NetworkBackedBehaviorOptions
@@ -41,7 +41,7 @@ export function yearsNetworkBackedModelArrayBehavior(
             artistUuid
           ),
         {
-          isPlayableOffline: isOfflineTab ? true : null,
+          isPlayableOffline: downloadedOnly ? true : null,
         }
       ),
     options

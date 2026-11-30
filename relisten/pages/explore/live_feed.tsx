@@ -12,6 +12,7 @@ import { View } from 'react-native';
 import { FadeInRight, FadeOutDown } from 'react-native-reanimated';
 import TimeAgo from 'react-timeago';
 import { ShowLink } from '@/relisten/util/push_show';
+import { useIsFocused } from 'expo-router';
 import { useArtists } from '@/relisten/realm/models/artist_repo';
 import { groupByUuid } from '@/relisten/util/group_by';
 
@@ -40,14 +41,22 @@ const formatterFn = (value: number, unit: string) => value + unit.slice(0, 1);
 
 /**
  * Tracks people started in the last hour, newest first, polled every seven
- * seconds while mounted. Each row opens that show in the current tab.
+ * seconds while the screen is focused. Each row opens that show in the current tab.
  */
 export function LiveFeed() {
   const { apiClient } = useRelistenApi();
   const [state, setState] = useState<HistoryState>({ isLoading: true, data: [] });
   const artistsResults = useArtists();
 
+  // Live stays mounted under a show opened from it, so poll only while focused.
+  // A refocus starts from the newest events and merges by sequence.
+  const focused = useIsFocused();
+
   useEffect(() => {
+    if (!focused) {
+      return;
+    }
+
     let active = true;
     let pending = false;
     let afterSequence: number | undefined;
@@ -85,7 +94,7 @@ export function LiveFeed() {
       active = false;
       clearInterval(interval);
     };
-  }, [apiClient]);
+  }, [apiClient, focused]);
 
   const artistByUuid = useMemo(() => {
     return groupByUuid([...artistsResults.data]);
