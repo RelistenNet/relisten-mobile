@@ -1,24 +1,12 @@
 const ID3_HEADER_BYTES = 10;
 const MPEG_SYNC_SEARCH_LIMIT = 256 * 1024;
 
-export function normalizeByteArray(value: unknown) {
-  if (Array.isArray(value)) {
-    return value.map((byte) => Number(byte) & 0xff);
-  }
-
-  if (typeof value === 'string') {
-    return Array.from(value, (char) => char.charCodeAt(0) & 0xff);
-  }
-
-  return [];
-}
-
-function readSynchsafeInt(bytes: number[], offset: number) {
+function readSynchsafeInt(bytes: Uint8Array, offset: number) {
   if (offset + 4 > bytes.length) {
     return;
   }
 
-  const values = bytes.slice(offset, offset + 4);
+  const values = bytes.subarray(offset, offset + 4);
 
   if (values.some((byte) => (byte & 0x80) !== 0)) {
     return;
@@ -27,7 +15,7 @@ function readSynchsafeInt(bytes: number[], offset: number) {
   return (values[0] << 21) | (values[1] << 14) | (values[2] << 7) | values[3];
 }
 
-function id3DataStartOffset(bytes: number[]) {
+function id3DataStartOffset(bytes: Uint8Array) {
   if (
     bytes.length < ID3_HEADER_BYTES ||
     bytes[0] !== 'I'.charCodeAt(0) ||
@@ -41,7 +29,7 @@ function id3DataStartOffset(bytes: number[]) {
   return tagSize === undefined ? 0 : ID3_HEADER_BYTES + tagSize;
 }
 
-function isLikelyMpegAudioHeader(bytes: number[], offset: number) {
+function isLikelyMpegAudioHeader(bytes: Uint8Array, offset: number) {
   if (offset + 4 > bytes.length) {
     return false;
   }
@@ -67,7 +55,7 @@ interface Mp3PrefixProbeOptions {
   prefixIsTruncated?: boolean;
 }
 
-export function mp3PrefixProbe(bytes: number[], options: Mp3PrefixProbeOptions = {}) {
+export function mp3PrefixProbe(bytes: Uint8Array, options: Mp3PrefixProbeOptions = {}) {
   const searchStartOffset = id3DataStartOffset(bytes);
 
   if (searchStartOffset + 4 > bytes.length) {

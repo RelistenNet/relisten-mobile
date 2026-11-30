@@ -1,14 +1,13 @@
 import { log } from '@/relisten/util/logging';
-import { validateAACFile, type RelistenAudioCodec } from '@/modules/relisten-audio-player';
+import type { RelistenAudioCodec } from '@/modules/relisten-audio-player';
+import { File, FileMode } from 'expo-file-system';
+import { Platform } from 'react-native';
 import ReactNativeBlobUtil, {
   FetchBlobResponse,
   ReactNativeBlobUtilResponseInfo,
 } from 'react-native-blob-util';
-import {
-  isPassingMp3PrefixProbe,
-  mp3PrefixProbe,
-  normalizeByteArray,
-} from '@/relisten/offline/mp3_prefix_probe';
+import { isPassingMp3PrefixProbe, mp3PrefixProbe } from '@/relisten/offline/mp3_prefix_probe';
+import { isM4AContainer } from '@/relisten/offline/m4a_container_probe';
 
 const logger = log.extend('offline');
 
@@ -96,31 +95,6 @@ function completeResponseLength(responseInfo: ReactNativeBlobUtilResponseInfo) {
     : undefined;
 }
 
-async function sniffMp3Prefix(path: string, downloadedBytes: number) {
-  const prefixPath = `${path}.prefix`;
-  const prefixBytes = Math.min(downloadedBytes, MP3_PREFIX_SNIFF_BYTES);
-
-  try {
-    if (await ReactNativeBlobUtil.fs.exists(prefixPath)) {
-      await ReactNativeBlobUtil.fs.unlink(prefixPath);
-    }
-
-    await ReactNativeBlobUtil.fs.slice(path, prefixPath, 0, prefixBytes);
-    const rawPrefix = await ReactNativeBlobUtil.fs.readFile(prefixPath, 'ascii');
-    return mp3PrefixProbe(normalizeByteArray(rawPrefix), {
-      prefixIsTruncated: prefixBytes < downloadedBytes,
-    });
-  } finally {
-    try {
-      if (await ReactNativeBlobUtil.fs.exists(prefixPath)) {
-        await ReactNativeBlobUtil.fs.unlink(prefixPath);
-      }
-    } catch {
-      /* empty */
-    }
-  }
-}
-
 export async function validateCompletedDownloadResponse(
   response: FetchBlobResponse,
   path: string,
@@ -188,12 +162,7 @@ export async function validateOfflineFile(
     );
   }
 
-  if (codec === 'aac') {
-    await validateAACFile(`file://${path}`);
-    return { downloadedBytes, contentLength, contentType, httpStatus, prefixProbe: codec };
-  }
-
-  if (downloadedBytes < MIN_REASONABLE_MP3_DOWNLOAD_BYTES) {
+  if (codec === 'mp3' && downloadedBytes < MIN_REASONABLE_MP3_DOWNLOAD_BYTES) {
     throw new OfflineDownloadValidationError(
       'tooSmall',
       `Downloaded audio file is too small: ${downloadedBytes} bytes`,
@@ -201,14 +170,31 @@ export async function validateOfflineFile(
     );
   }
 
-  const prefixProbe = await sniffMp3Prefix(path, downloadedBytes);
-
-  if (!isPassingMp3PrefixProbe(prefixProbe)) {
-    throw new OfflineDownloadValidationError(
-      'invalidMp3Prefix',
-      `Downloaded audio prefix is not an MP3: ${prefixProbe}`,
-      { httpStatus, contentType, contentLength, downloadedBytes, prefixProbe }
-    );
+  const file = new File(`file://${path}`).open(FileMode.ReadOnly);
+  let prefixProbe: string;
+  try {
+    if (codec === 'aac') {
+      if (!(await isM4AContainer(file, downloadedBytes, Platform.OS === 'ios'))) {
+        throw new OfflineDownloadValidationError(
+          'invalidM4AContainer',
+          'Downloaded file does not have a supported M4A container',
+          { httpStatus, contentType, contentLength, downloadedBytes }
+        );
+      }
+      prefixProbe = codec;
+    } else {
+      const bytes = await file.readBytes(Math.min(downloadedBytes, MP3_PREFIX_SNIFF_BYTES));
+      prefixProbe = mp3PrefixProbe(bytes, { prefixIsTruncated: bytes.length < downloadedBytes });
+      if (!isPassingMp3PrefixProbe(prefixProbe)) {
+        throw new OfflineDownloadValidationError(
+          'invalidMp3Prefix',
+          `Downloaded audio prefix is not an MP3: ${prefixProbe}`,
+          { httpStatus, contentType, contentLength, downloadedBytes, prefixProbe }
+        );
+      }
+    }
+  } finally {
+    file.close();
   }
 
   return {

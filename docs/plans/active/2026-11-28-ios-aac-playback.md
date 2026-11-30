@@ -37,9 +37,11 @@ Write a synthetic split-join render test before changing the coordinator's timin
 
 ## Playback and offline storage
 
-Use the existing media URL. A `.m4a` path selects AAC download validation on iOS and Android and AAC-LC decoding on iOS, including URLs with query strings. The iOS player also accepts an explicit codec. Keep source UUIDs and queue occurrence IDs stable.
+Use the existing media URL. A `.m4a` path selects the M4A container check on iOS and Android and AAC-LC decoding on iOS, including URLs with query strings. The iOS player also accepts an explicit codec. Keep source UUIDs and queue occurrence IDs stable.
 
-On Android, MediaExtractor checks for an AAC track with a positive duration before an explicit download is published. Media3 gapless AAC playback depends on valid trim metadata in an MP4 edit list or `iTunSMPB`. Gapless joins remain unverified on an Android device. [Media3 edit lists](https://github.com/androidx/media/blob/1.11.1/libraries/extractor/src/main/java/androidx/media3/extractor/mp4/BoxParser.java) · [Media3 gapless metadata](https://github.com/androidx/media/blob/1.11.1/libraries/extractor/src/main/java/androidx/media3/extractor/GaplessInfoHolder.java)
+Offline validation uses bounded reads in JavaScript. For MP3, scan the prefix for a frame header. For M4A, check the outer container box sizes and require file type, movie metadata, and media data. On iOS, the movie index must precede the media data and fit the decoder's header limit. Playback checks the codec and timing metadata.
+
+Media3 gapless AAC playback on Android depends on valid trim metadata in an MP4 edit list or `iTunSMPB`. Gapless joins remain unverified on an Android device. [Media3 edit lists](https://github.com/androidx/media/blob/1.11.1/libraries/extractor/src/main/java/androidx/media3/extractor/mp4/BoxParser.java) · [Media3 gapless metadata](https://github.com/androidx/media/blob/1.11.1/libraries/extractor/src/main/java/androidx/media3/extractor/GaplessInfoHolder.java)
 
 Store the codec on `SourceTrackOfflineInfo` and bump Realm from 29 to 30. Existing records without a codec keep using their MP3 files.
 

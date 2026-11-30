@@ -1,8 +1,5 @@
 package net.relisten.android.audio_player
 
-import android.media.MediaExtractor
-import android.media.MediaFormat
-import android.net.Uri
 import android.util.Log
 import expo.modules.kotlin.Promise
 import expo.modules.kotlin.modules.Module
@@ -15,7 +12,6 @@ import net.relisten.android.audio_player.gapless.RelistenGaplessAudioPlayerDeleg
 import net.relisten.android.audio_player.gapless.RelistenGaplessStreamable
 import net.relisten.android.audio_player.gapless.RelistenPlaybackState
 import net.relisten.android.audio_player.gapless.internal.RelistenPlaybackError
-import java.io.FileInputStream
 import java.net.URL
 
 class RelistenStreamable : Record {
@@ -159,24 +155,6 @@ class RelistenAudioPlayerModule : Module(), RelistenGaplessAudioPlayerDelegate {
                         )
                     )
                 )
-            }
-        }
-
-        AsyncFunction("validateAACFile") { uri: Uri ->
-            require(uri.scheme == "file") { "AAC validation requires a local file URL" }
-            val path = requireNotNull(uri.path) { "AAC file URL has no path" }
-            val extractor = MediaExtractor()
-            try {
-                FileInputStream(path).use { extractor.setDataSource(it.fd) }
-                val hasAACTrack = (0 until extractor.trackCount).any { index ->
-                    val format = extractor.getTrackFormat(index)
-                    format.getString(MediaFormat.KEY_MIME) == MediaFormat.MIMETYPE_AUDIO_AAC &&
-                        format.containsKey(MediaFormat.KEY_DURATION) &&
-                        format.getLong(MediaFormat.KEY_DURATION) > 0
-                }
-                require(hasAACTrack) { "File has no AAC track with a positive duration" }
-            } finally {
-                extractor.release()
             }
         }
 

@@ -150,10 +150,6 @@ export interface AudioOutputRoute {
 
 export type AudioOutputKind = 'builtIn' | 'airplay' | 'bluetooth' | 'wired' | 'car' | 'other';
 
-export async function validateAACFile(uri: string): Promise<void> {
-  await RelistenAudioPlayerModule.validateAACFile(uri);
-}
-
 class RelistenGaplessPlayer {
   /** Read the route without starting playback or activating the audio session. */
   getAudioOutputRoute(): AudioOutputRoute {
