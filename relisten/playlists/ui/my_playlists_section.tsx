@@ -32,15 +32,20 @@ export function MyPlaylistsSection() {
 
   return (
     <View>
-      <SectionHeader className="flex-row items-center py-0 pr-1">
-        <RelistenText className="flex-1 py-2 text-m font-bold">Playlists</RelistenText>
+      {/* The + keeps the header's standard height; hitSlop gives it a full-size
+          tap target without growing the row. */}
+      <SectionHeader className="flex-row items-center">
+        <RelistenText className="flex-1 text-m font-bold">Playlists</RelistenText>
         <TouchableOpacity
           accessibilityLabel="New Playlist"
           accessibilityRole="button"
-          className="h-10 w-10 items-center justify-center"
+          hitSlop={12}
+          // The icon is taller than the title's line; a negative margin keeps
+          // it from adding height to the header.
+          style={{ marginVertical: -4 }}
           onPress={() => openNewPlaylist(router)}
         >
-          <Ionicons name="add" size={24} color="white" />
+          <Ionicons name="add" size={20} color="white" />
         </TouchableOpacity>
       </SectionHeader>
 
