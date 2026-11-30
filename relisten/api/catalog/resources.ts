@@ -27,15 +27,6 @@ export type VenueId = ShortCatalogId<'venue'>;
 export type SongId = ShortCatalogId<'song'>;
 export type ArtistVenueId = ShortCatalogId<'artist_venue'>;
 
-/** Public activity is an online feed; sequence resumes polling without persisting catalog membership. */
-export interface LiveHistoryResource {
-  sequence: number;
-  played_at: string;
-  app_type: 'ios' | 'web' | 'sonos' | 'android';
-  track: TrackResource;
-  show: ShowSummaryResource;
-}
-
 /**
  * The fields of `GET /v4/live/summary` the app reads; the response has more.
  * Listened seconds sum the durations of tracks started in the window.

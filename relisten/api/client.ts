@@ -9,7 +9,6 @@ import type {
   ArtistVenueWithShowsResource,
   ImportedSongWithShowsResource,
   ImportedVenueWithShowsResource,
-  LiveHistoryResource,
   LiveSummaryResource,
   ShowResource,
   ShowSummaryResource,
@@ -235,14 +234,6 @@ export class RelistenApiClient {
       month_day: monthDay,
     });
     return this.request<LiveSummaryResource>(`/live/summary?${params}`);
-  }
-
-  liveHistory(afterSequence?: number) {
-    const params = new URLSearchParams({ limit: '200' });
-    if (afterSequence !== undefined) {
-      params.set('after_sequence', String(afterSequence));
-    }
-    return this.request<LiveHistoryResource[]>(`/live/history?${params}`);
   }
 
   resolveCatalogReferences(references: CatalogReferenceRequest[]) {

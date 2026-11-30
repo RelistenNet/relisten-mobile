@@ -1,7 +1,6 @@
 import { RelistenText } from '@/relisten/components/relisten_text';
 import { SectionHeader } from '@/relisten/components/section_header';
 import { ExploreTray } from '@/relisten/pages/explore/explore_tray';
-import { LiveFeed } from '@/relisten/pages/explore/live_feed';
 import { formatListeners, type LiveArtist } from '@/relisten/pages/explore/live_listeners';
 import { ItemSeparator } from '@/relisten/components/item_separator';
 import { ListRow } from '@/relisten/components/list_row';
@@ -16,7 +15,7 @@ import { ScrollView, View } from 'react-native';
 
 /**
  * Everyone listening now, grouped by artist: each artist's total sits in its
- * header and each show's count on its card. The real-time feed follows.
+ * header and each show's count on its card.
  */
 export default function LivePage() {
   const scrollProps = usePlayerBottomScrollViewProps({});
@@ -54,9 +53,6 @@ export default function LivePage() {
         ))}
 
       <MoreArtists artists={live?.artists.filter(({ shows }) => shows.length === 0) ?? []} />
-
-      <SectionHeader title="Just Started" />
-      <LiveFeed />
     </ScrollView>
   );
 }
