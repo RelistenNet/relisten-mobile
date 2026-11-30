@@ -1,10 +1,12 @@
+import { usesLocalServices } from '@/relisten/util/service_target';
+
 const PRODUCTION_CATALOG_ORIGIN = 'https://api.relisten.net';
-const DEVELOPMENT_CATALOG_ORIGIN = 'http://localhost:3823';
+const LOCAL_CATALOG_ORIGIN = 'http://localhost:3823';
 
 export function catalogApiBase() {
   const configured = process.env.EXPO_PUBLIC_RELISTEN_CATALOG_ORIGIN?.trim();
   const origin = (
-    configured || (__DEV__ ? DEVELOPMENT_CATALOG_ORIGIN : PRODUCTION_CATALOG_ORIGIN)
+    configured || (usesLocalServices() ? LOCAL_CATALOG_ORIGIN : PRODUCTION_CATALOG_ORIGIN)
   ).replace(/\/$/, '');
   const parsed = new URL(origin);
   const isLoopback = parsed.hostname === 'localhost' || parsed.hostname === '127.0.0.1';

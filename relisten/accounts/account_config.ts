@@ -1,4 +1,5 @@
 import { Platform } from 'react-native';
+import { usesLocalServices } from '@/relisten/util/service_target';
 
 export interface AccountRuntimeConfig {
   issuer: string;
@@ -45,16 +46,17 @@ export function getAccountRuntimeConfig(): AccountRuntimeConfig {
   const localAccountsOrigin = 'https://accounts.relisten.localhost:5443';
   const productionIssuer = 'https://auth.relisten.net';
   const productionAccountsOrigin = 'https://accounts.relisten.net';
+  const local = usesLocalServices();
   const issuer = withoutTrailingSlash(
     configuredValue(
       process.env.EXPO_PUBLIC_RELISTEN_AUTH_ISSUER,
-      __DEV__ ? localIssuer : productionIssuer
+      local ? localIssuer : productionIssuer
     )
   );
   const accountsOrigin = withoutTrailingSlash(
     configuredValue(
       process.env.EXPO_PUBLIC_RELISTEN_ACCOUNTS_ORIGIN,
-      __DEV__ ? localAccountsOrigin : productionAccountsOrigin
+      local ? localAccountsOrigin : productionAccountsOrigin
     )
   );
   // Production registers only the claimed HTTPS callbacks and the release client

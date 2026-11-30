@@ -33,6 +33,16 @@ calls.
 
 ### Running the app locally
 
+Development builds use the production catalog API and accounts service by default, so
+`yarn start` gives you real shows, playlists and sign-in with no other setup. Plays you start
+are reported to production like any other listener's.
+
+To use the servers from the sibling API repository instead, start Metro with `yarn start:local`.
+It sets `EXPO_PUBLIC_RELISTEN_SERVICES=local`, which points the catalog API, sign-in and account
+APIs at the local addresses below. Setting `EXPO_PUBLIC_RELISTEN_CATALOG_ORIGIN`,
+`EXPO_PUBLIC_RELISTEN_AUTH_ISSUER` or `EXPO_PUBLIC_RELISTEN_ACCOUNTS_ORIGIN` still overrides a
+single service either way.
+
 #### Local account sign-in
 
 Start the restored database and User Service from the sibling API repository for local sign-in and
@@ -55,7 +65,7 @@ cd ../RelistenApi
 dotnet run --project RelistenUserService/RelistenUserService.csproj
 ```
 
-The iOS Simulator can reach the v3 catalog API at `http://localhost:3823`. Account sign-in uses
+With `yarn start:local`, the iOS Simulator reaches the catalog API at `http://localhost:3823`. Account sign-in uses
 `https://auth.relisten.localhost:5443`, and account APIs use
 `https://accounts.relisten.localhost:5443`; the mobile client does not allow a plaintext account
 origin. For an Android emulator, forward both loopback ports before starting the app:

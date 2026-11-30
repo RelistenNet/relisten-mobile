@@ -5,6 +5,8 @@
     "android": "expo run:android",
     "ios": "expo run:ios -d",
     "web": "expo start --web",
+    "start": "expo start --dev-client",
+    "start:local": "EXPO_PUBLIC_RELISTEN_SERVICES=local expo start --dev-client",
     "test": "vitest run",
     "ts:check": "tsc",
     "lint": "eslint app relisten",

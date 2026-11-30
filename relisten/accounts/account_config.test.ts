@@ -19,6 +19,7 @@ beforeEach(() => {
   vi.stubEnv('EXPO_PUBLIC_RELISTEN_ACCOUNTS_ORIGIN', '');
   vi.stubEnv('EXPO_PUBLIC_RELISTEN_OIDC_IOS_CLIENT_ID', '');
   vi.stubEnv('EXPO_PUBLIC_RELISTEN_OIDC_ANDROID_CLIENT_ID', '');
+  vi.stubEnv('EXPO_PUBLIC_RELISTEN_SERVICES', '');
 });
 
 afterEach(() => {
@@ -35,8 +36,20 @@ describe('getAccountRuntimeConfig', () => {
     });
   });
 
-  it('keeps the private callback for iOS development', () => {
+  it('signs a development build in to production by default', () => {
     vi.stubGlobal('__DEV__', true);
+
+    expect(getAccountRuntimeConfig()).toMatchObject({
+      issuer: 'https://auth.relisten.net',
+      accountsOrigin: 'https://accounts.relisten.net',
+      clientId: 'relisten-mobile-ios',
+      redirectUri: 'https://relisten.net/auth/mobile/ios/callback',
+    });
+  });
+
+  it('keeps the private callback for local iOS development', () => {
+    vi.stubGlobal('__DEV__', true);
+    vi.stubEnv('EXPO_PUBLIC_RELISTEN_SERVICES', 'local');
 
     expect(getAccountRuntimeConfig()).toMatchObject({
       issuer: 'https://localhost:5443',
