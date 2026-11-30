@@ -1,10 +1,10 @@
-import Flex from '@/relisten/components/flex';
 import { ShowCard, ShowCardLoader } from '@/relisten/components/show_card';
 import { SectionHeader } from '@/relisten/components/section_header';
 import { rankTodayShows } from '@/relisten/pages/explore/today_ranking';
 import { useTodayShows } from '@/relisten/realm/models/shows/today_shows_repo';
 import { useMemo } from 'react';
-import { ScrollView, View } from 'react-native';
+import { View } from 'react-native';
+import { ExploreTray } from '@/relisten/pages/explore/explore_tray';
 
 const TRAY_SIZE = 15;
 
@@ -27,15 +27,13 @@ export function TodayInHistorySection() {
         title="Today in History"
         seeAll={{ pathname: '/relisten/tabs/(explore)/today' }}
       />
-      <ScrollView horizontal className="py-2 pl-3">
-        <Flex>
-          {isLoading ? (
-            <ShowCardLoader showArtist showVenue />
-          ) : (
-            topShows.map((show) => <ShowCard show={show} key={show.uuid} />)
-          )}
-        </Flex>
-      </ScrollView>
+      <ExploreTray>
+        {isLoading ? (
+          <ShowCardLoader showArtist showVenue />
+        ) : (
+          topShows.map((show) => <ShowCard show={show} key={show.uuid} />)
+        )}
+      </ExploreTray>
     </View>
   );
 }

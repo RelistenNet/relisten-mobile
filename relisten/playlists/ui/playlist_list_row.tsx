@@ -1,5 +1,9 @@
-import { playlistAudienceLabel, type PlaylistAudience } from '../playlist_audience';
-import { ListRow } from '@/relisten/components/list_row';
+import {
+  playlistFollowerFact,
+  playlistTrackPlays30d,
+  type PlaylistAudience,
+} from '../playlist_audience';
+import { PlaylistRowLayout, type PlaylistFact } from './playlist_row_layout';
 import { Ionicons, MaterialCommunityIcons } from '@expo/vector-icons';
 import { View } from 'react-native';
 import colors from 'tailwindcss/colors';
@@ -9,17 +13,18 @@ import { RelistenBlue } from '@/relisten/relisten_blue';
 import {
   artistLine,
   playlistDisplayName,
-  playlistSizeLine,
+  playlistOwnerFact,
+  playlistSizeFacts,
 } from '@/relisten/playlists/playlist_format';
 import type { PlaylistSummary } from '@/relisten/playlists/playlist_hooks';
 import { useGroupSegment } from '@/relisten/util/routes';
 
 /**
- * A playlist in a list: name, size, and who's in it. No artwork; the app uses
- * none. A followed playlist also says whose it is, or that it's unavailable.
- * A favorite gets the heart show rows use.
+ * A playlist in a list: its name, the artists in it, then its size, author
+ * and audience, each with an icon. A followed playlist also names its owner,
+ * or says it's unavailable. A favorite gets the heart show rows use.
  * The list supplies the summary from usePlaylistSummaries, which reads every
- * row's tracks in one query.
+ * row's tracks in one query. `compact` keeps only the name and size.
  */
 export function PlaylistListRow({
   playlist,
@@ -35,16 +40,22 @@ export function PlaylistListRow({
   audience?: PlaylistAudience;
 }) {
   const groupSegment = useGroupSegment();
-  const artists = artistLine(summary.artistNames);
   const followed = playlist.access === 'follower';
   // Named once its details arrive: a new follow's head, or a new copy's snapshot.
   const name = playlistDisplayName(playlist);
-  const size = playlist.unavailable
-    ? 'No longer available'
-    : playlistSizeLine(playlist.entryCount, summary.durationSeconds);
-  const owner = followed && playlist.ownerUsername ? `@${playlist.ownerUsername}` : '';
-  const audienceLabel = playlistAudienceLabel(audience);
-  const details = [owner, artists, audienceLabel].filter(Boolean).join(' · ');
+  const facts: PlaylistFact[] = playlist.unavailable
+    ? [{ icon: 'alert-circle-outline', label: 'No longer available' }]
+    : playlistSizeFacts(playlist.entryCount, summary.durationSeconds);
+
+  if (!compact) {
+    if (followed && playlist.ownerUsername) {
+      facts.push(playlistOwnerFact(playlist.ownerUsername));
+    }
+    const followers = playlistFollowerFact(audience);
+    if (followers) {
+      facts.push(followers);
+    }
+  }
 
   return (
     <Link
@@ -54,20 +65,15 @@ export function PlaylistListRow({
       }}
       asChild
     >
-      <ListRow
-        accessibilityLabel={[
-          name,
+      <PlaylistRowLayout
+        name={name}
+        artists={compact ? undefined : artistLine(summary.artistNames)}
+        facts={facts}
+        trackPlays30d={compact ? undefined : playlistTrackPlays30d(audience)}
+        accessoryLabels={[
           favorite ? 'Favorite' : '',
-          size,
-          owner,
-          artists,
-          audienceLabel,
           summary.allDownloaded ? 'Downloaded' : '',
-        ]
-          .filter(Boolean)
-          .join(', ')}
-        title={name}
-        subtitle={!compact && details !== '' ? `${size}\n${details}` : size}
+        ].filter(Boolean)}
         accessory={
           favorite || summary.allDownloaded ? (
             <View className="flex-row items-center" style={{ gap: 6 }}>

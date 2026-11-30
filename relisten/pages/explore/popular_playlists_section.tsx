@@ -4,12 +4,12 @@ import { SectionHeader } from '@/relisten/components/section_header';
 import { prioritizePlaylists } from '@/relisten/pages/explore/playlist_priority';
 import {
   PublicPlaylistRow,
+  useArtistNames,
   publicPlaylistsPath,
   type PublicPlaylistCard,
   type PublicPlaylistPage,
 } from '@/relisten/playlists/public_playlists';
-import { useTopPlayedArtistUuidsOnce } from '@/relisten/realm/models/history/playback_history_entry_repo';
-import { useFavoriteCatalogUuids } from '@/relisten/realm/root_services';
+import { useListenerArtistUuids } from '@/relisten/pages/explore/use_listener_artists';
 import { parseUuidTypedId } from '@/relisten/util/typed_uuid_id';
 import { Fragment, useEffect, useMemo, useState } from 'react';
 import { View } from 'react-native';
@@ -28,13 +28,13 @@ const topArtistUuid = (playlist: PublicPlaylistCard) =>
  */
 export function PopularPlaylistsSection() {
   const playlists = usePopularPlaylists();
-  const favoriteArtistUuids = useFavoriteCatalogUuids('artist');
-  const playedArtistUuids = useTopPlayedArtistUuidsOnce();
+  const listenerArtistUuids = useListenerArtistUuids();
+  const artistNames = useArtistNames();
 
-  const shown = useMemo(() => {
-    const listenerArtistUuids = new Set([...favoriteArtistUuids, ...playedArtistUuids]);
-    return prioritizePlaylists(playlists, listenerArtistUuids, topArtistUuid, SECTION_SIZE);
-  }, [playlists, favoriteArtistUuids, playedArtistUuids]);
+  const shown = useMemo(
+    () => prioritizePlaylists(playlists, listenerArtistUuids, topArtistUuid, SECTION_SIZE),
+    [playlists, listenerArtistUuids]
+  );
 
   if (shown.length === 0) {
     return null;
@@ -49,7 +49,7 @@ export function PopularPlaylistsSection() {
       {shown.map((playlist, index) => (
         <Fragment key={playlist.playlist_id}>
           {index > 0 && <ItemSeparator />}
-          <PublicPlaylistRow playlist={playlist} />
+          <PublicPlaylistRow playlist={playlist} artistNames={artistNames} />
         </Fragment>
       ))}
     </View>

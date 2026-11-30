@@ -1,26 +1,44 @@
-import type { LiveSummaryResource } from '@/relisten/api/catalog/resources';
+import type {
+  LiveSummaryResource,
+  LiveSummaryShowResource,
+} from '@/relisten/api/catalog/resources';
 import { parseUuidTypedId } from '@/relisten/util/typed_uuid_id';
+
+/** A show people are listening to now. */
+export interface LiveShow<TArtist> {
+  artist: TArtist;
+  showUuid: string;
+  sourceUuid: string;
+  displayDate: string;
+  venueName?: string;
+  venueLocation?: string;
+  /** Estimated people on this show now. */
+  listeners: number;
+  /** The track someone started most recently, if it belongs to this source. */
+  nowPlaying?: { title: string; trackUuid: string };
+  isOnThisDay: boolean;
+  /** Plays now against the show's usual rate; 6.6 means 6.6× usual. */
+  timesUsual: number;
+}
 
 export interface LiveArtist<TArtist> {
   artist: TArtist;
-  /** Estimated people listening to this artist now. */
+  /** Estimated people on any of this artist's shows. */
   listeners: number;
-  /** How many different shows those listeners are spread across. */
-  showCount: number;
-  topShow: {
-    showUuid: string;
-    sourceUuid: string;
-    displayDate: string;
-    venueName?: string;
-    isOnThisDay: boolean;
-  } | null;
+  /**
+   * This artist's busiest shows, most listeners first. Empty when none made
+   * the server's 50-show list, which fills with the busiest artists' shows.
+   */
+  shows: LiveShow<TArtist>[];
 }
 
 export interface LiveListeners<TArtist> {
   listeners: number;
-  /** The window the estimate covers, as the server reported it. */
-  windowMinutes: number;
+  /** The busiest shows across every artist, most listeners first. */
+  shows: LiveShow<TArtist>[];
+  /** Artists by listeners, each with its shows. */
   artists: LiveArtist<TArtist>[];
+  deepCuts: LiveShow<TArtist>[];
 }
 
 /**
@@ -33,56 +51,102 @@ export function estimateListeners(listenedSeconds: number, windowMinutes: number
 }
 
 /**
- * Maps the summary onto artists the app knows, ordered by estimated listeners.
- * The server ranks by plays, so re-sorting keeps the order consistent with the
- * numbers shown. Artists missing from `artistByUuid` are dropped.
+ * Maps the summary onto artists the app knows. Entries for artists missing
+ * from `artistByUuid`, or with a malformed ID, are dropped rather than failing
+ * the section: IDs are parsed, not decoded.
  */
 export function summarizeLiveListeners<TArtist>(
   summary: LiveSummaryResource,
   artistByUuid: ReadonlyMap<string, TArtist>
 ): LiveListeners<TArtist> {
-  const artists: LiveArtist<TArtist>[] = [];
+  const toShow = (entry: LiveSummaryShowResource) =>
+    liveShow(entry, summary.window_minutes, artistByUuid);
+  // Older cached responses lack these fields; a missing list means no shows.
+  const shows = (summary.shows ?? []).map(toShow).filter(isPresent);
+  shows.sort((a, b) => b.listeners - a.listeners);
 
-  for (const entry of summary.artists) {
-    // Parse rather than decode: one malformed ID in a public summary drops
-    // that artist instead of failing the whole section.
-    const artistUuid = parseUuidTypedId(entry.artist_id, 'artist');
-    const artist = artistUuid ? artistByUuid.get(artistUuid) : undefined;
-    if (!artist) {
-      continue;
-    }
-
-    const top = entry.top_show;
-    const showUuid = top ? parseUuidTypedId(top.show.id, 'show') : null;
-    const sourceUuid = top ? parseUuidTypedId(top.source.id, 'source') : null;
-
-    artists.push({
-      artist,
-      listeners: estimateListeners(entry.listened_seconds, summary.window_minutes),
-      showCount: entry.show_count,
-      topShow:
-        top && showUuid && sourceUuid
-          ? {
-              showUuid,
-              sourceUuid,
-              displayDate: top.show.display_date,
-              venueName: top.show.imported_venue?.name ?? undefined,
-              isOnThisDay: top.is_anniversary,
-            }
-          : null,
-    });
+  const showsByArtist = new Map<TArtist, LiveShow<TArtist>[]>();
+  for (const show of shows) {
+    showsByArtist.set(show.artist, [...(showsByArtist.get(show.artist) ?? []), show]);
   }
 
+  const artists: LiveArtist<TArtist>[] = [];
+  for (const entry of summary.artists) {
+    const artistUuid = parseUuidTypedId(entry.artist_id, 'artist');
+    const artist = artistUuid ? artistByUuid.get(artistUuid) : undefined;
+
+    if (artist) {
+      artists.push({
+        artist,
+        listeners: estimateListeners(entry.listened_seconds, summary.window_minutes),
+        shows: showsByArtist.get(artist) ?? [],
+      });
+    }
+  }
+
+  // The server ranks by plays; ordering by the estimate keeps the order
+  // consistent with the numbers shown.
   artists.sort((a, b) => b.listeners - a.listeners);
 
   return {
     listeners: estimateListeners(summary.listened_seconds, summary.window_minutes),
-    windowMinutes: summary.window_minutes,
+    shows,
     artists,
+    // Furthest above its usual rate first: that's what makes a deep cut notable.
+    deepCuts: (summary.deep_cuts ?? [])
+      .map(toShow)
+      .filter(isPresent)
+      .sort((a, b) => b.timesUsual - a.timesUsual),
   };
+}
+
+function liveShow<TArtist>(
+  entry: LiveSummaryShowResource,
+  windowMinutes: number,
+  artistByUuid: ReadonlyMap<string, TArtist>
+): LiveShow<TArtist> | undefined {
+  const artistUuid = parseUuidTypedId(entry.show.artist_id, 'artist');
+  const artist = artistUuid ? artistByUuid.get(artistUuid) : undefined;
+  const showUuid = parseUuidTypedId(entry.show.id, 'show');
+  const sourceUuid = parseUuidTypedId(entry.source.id, 'source');
+
+  if (!artist || !showUuid || !sourceUuid) {
+    return undefined;
+  }
+
+  const track = entry.latest_play?.track;
+  const trackUuid = track ? parseUuidTypedId(track.id, 'track') : null;
+  // The latest play can be on another recording of the show; naming it here
+  // would mislabel the source this card opens.
+  const playsThisSource = track?.source_id === entry.source.id;
+
+  return {
+    artist,
+    showUuid,
+    sourceUuid,
+    displayDate: entry.show.display_date,
+    venueName: entry.show.imported_venue?.name ?? undefined,
+    venueLocation: entry.show.imported_venue?.location ?? undefined,
+    listeners: estimateListeners(entry.listened_seconds, windowMinutes),
+    nowPlaying:
+      track && trackUuid && playsThisSource ? { title: track.title, trackUuid } : undefined,
+    isOnThisDay: entry.is_anniversary,
+    timesUsual: entry.surprise,
+  };
+}
+
+function isPresent<T>(value: T | undefined): value is T {
+  return value !== undefined;
 }
 
 /** "~324": whole people, never "~0" while someone is listening. */
 export function formatListeners(listeners: number) {
   return `~${Math.max(1, Math.round(listeners)).toLocaleString()}`;
+}
+
+/** "6.6× usual", one decimal below 10, whole numbers above. */
+export function formatTimesUsual(timesUsual: number) {
+  const tenths = Math.round(timesUsual * 10) / 10;
+  const value = tenths < 10 ? tenths.toFixed(1) : Math.round(tenths).toString();
+  return `${value}× usual`;
 }

@@ -221,17 +221,29 @@ export class RelistenApiClient {
     });
   }
 
-  /** Listening by artist over the last 15 minutes, each artist's top show included. */
+  /**
+   * Listening over the last 15 minutes: every artist, the 50 busiest shows
+   * (the server's limit) with at most 4 per artist, and the deep cuts.
+   */
   liveSummary(monthDay: string) {
     const params = new URLSearchParams({
       minutes: '15',
       sort: 'plays',
       artists_limit: '50',
-      shows_limit: '1',
-      max_per_artist: '1',
+      shows_limit: '50',
+      max_per_artist: '4',
       month_day: monthDay,
     });
     return this.request<LiveSummaryResource>(`/live/summary?${params}`);
+  }
+
+  /** Shows with a source added in the last `previousDays`, newest upload first. */
+  recentlyAddedShows(previousDays: number, limit: number) {
+    const params = new URLSearchParams({
+      previous_days: String(previousDays),
+      limit: String(limit),
+    });
+    return this.request<ShowSummaryResource[]>(`/shows/recently-added?${params}`);
   }
 
   liveHistory(afterSequence?: number) {

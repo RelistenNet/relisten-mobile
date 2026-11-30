@@ -4,44 +4,50 @@ vi.mock('expo-crypto', () => ({ getRandomValues: (bytes: Uint8Array) => bytes })
 
 import type { LiveSummaryResource } from '@/relisten/api/catalog/resources';
 import { formatUuidTypedId } from '@/relisten/util/typed_uuid_id';
-import { formatListeners, summarizeLiveListeners } from './live_listeners';
+import { formatListeners, formatTimesUsual, summarizeLiveListeners } from './live_listeners';
 
 const GD = '6d3b0c2c-1f7a-4d6b-9a77-0b5b9d3f1a01';
 const PHISH = '0f0c5e1e-2a3b-4c5d-8e9f-a0b1c2d3e4f5';
 const UNKNOWN = 'aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee';
-const SHOW = '11111111-2222-4333-8444-555555555555';
-const SOURCE = '66666666-7777-4888-8999-000000000000';
 
-function artistEntry(uuid: string, listenedSeconds: number, withTopShow = false) {
+let next = 0;
+const uuid = () => `00000000-0000-4000-8000-${String(++next).padStart(12, '0')}`;
+
+function show(artistUuid: string, listenedSeconds: number, extra: Record<string, unknown> = {}) {
+  const sourceId = formatUuidTypedId('source', uuid());
   return {
-    artist_id: formatUuidTypedId('artist', uuid),
+    show: {
+      id: formatUuidTypedId('show', uuid()),
+      artist_id: formatUuidTypedId('artist', artistUuid),
+      display_date: '1979-11-29',
+      imported_venue: { name: 'Cleveland Public Hall', location: 'Cleveland, OH' },
+    },
+    source: { id: sourceId },
     listened_seconds: listenedSeconds,
-    show_count: 2,
-    top_show: withTopShow
-      ? {
-          show: {
-            id: formatUuidTypedId('show', SHOW),
-            display_date: '1979-11-29',
-            imported_venue: { name: 'Cleveland Public Hall' },
-          },
-          source: { id: formatUuidTypedId('source', SOURCE) },
-          listened_seconds: listenedSeconds,
-          is_anniversary: true,
-        }
-      : null,
+    is_anniversary: false,
+    surprise: 1,
+    latest_play: {
+      track: { id: formatUuidTypedId('track', uuid()), source_id: sourceId, title: 'Black Peter' },
+    },
+    ...extra,
   };
 }
 
-const summary = (windowMinutes: number) =>
-  ({
+const artist = (artistUuid: string, listenedSeconds: number) => ({
+  artist_id: formatUuidTypedId('artist', artistUuid),
+  listened_seconds: listenedSeconds,
+});
+
+function summary(windowMinutes = 15, extra: Partial<Record<string, unknown>> = {}) {
+  return {
     window_minutes: windowMinutes,
     listened_seconds: 291_600,
-    artists: [
-      artistEntry(PHISH, 9_000),
-      artistEntry(UNKNOWN, 50_000),
-      artistEntry(GD, 18_000, true),
-    ],
-  }) as unknown as LiveSummaryResource;
+    artists: [artist(PHISH, 9_000), artist(UNKNOWN, 50_000), artist(GD, 18_000)],
+    shows: [show(PHISH, 9_000), show(UNKNOWN, 50_000), show(GD, 6_300), show(GD, 11_700)],
+    deep_cuts: [],
+    ...extra,
+  } as unknown as LiveSummaryResource;
+}
 
 const known = new Map([
   [GD, 'Grateful Dead'],
@@ -49,36 +55,77 @@ const known = new Map([
 ]);
 
 describe('live listeners', () => {
-  it('estimates listeners from the response window and orders artists by them', () => {
-    const live = summarizeLiveListeners(summary(15), known);
+  it('estimates listeners from the window and groups shows under their artist', () => {
+    const live = summarizeLiveListeners(summary(), known);
 
     expect(live.listeners).toBe(324);
     expect(live.artists.map((a) => [a.artist, a.listeners])).toEqual([
       ['Grateful Dead', 20],
       ['Phish', 10],
     ]);
-    expect(live.artists[0].topShow).toEqual({
-      showUuid: SHOW,
-      sourceUuid: SOURCE,
-      displayDate: '1979-11-29',
-      venueName: 'Cleveland Public Hall',
-      isOnThisDay: true,
-    });
+    expect(live.artists[0].shows.map((s) => s.listeners)).toEqual([13, 7]);
+    expect(live.shows.map((s) => [s.artist, s.listeners])).toEqual([
+      ['Grateful Dead', 13],
+      ['Phish', 10],
+      ['Grateful Dead', 7],
+    ]);
+  });
+
+  it('keeps an artist whose shows missed the 50-show list, with no shows', () => {
+    const live = summarizeLiveListeners(summary(15, { shows: [show(GD, 600)] }), known);
+
+    expect(live.artists.map((a) => [a.artist, a.shows.length])).toEqual([
+      ['Grateful Dead', 1],
+      ['Phish', 0],
+    ]);
+  });
+
+  it('treats a response without shows or deep cuts as having none', () => {
+    const live = summarizeLiveListeners(
+      summary(15, { shows: undefined, deep_cuts: undefined }),
+      known
+    );
+
+    expect(live.shows).toEqual([]);
+    expect(live.deepCuts).toEqual([]);
+    expect(live.artists).toHaveLength(2);
   });
 
   it('uses the window the server reports, not a fixed 15 minutes', () => {
     expect(summarizeLiveListeners(summary(30), known).listeners).toBe(162);
   });
 
-  it('drops artists the app does not know', () => {
-    const live = summarizeLiveListeners(summary(15), known);
+  it('names the track playing only when it belongs to the source the card opens', () => {
+    const otherSource = show(GD, 600);
+    otherSource.latest_play.track.source_id = formatUuidTypedId('source', uuid());
+    const live = summarizeLiveListeners(
+      summary(15, { shows: [show(GD, 1_200), otherSource] }),
+      known
+    );
 
-    expect(live.artists.map((a) => a.artist)).not.toContain(undefined);
-    expect(live.artists).toHaveLength(2);
+    expect(live.shows.map((s) => s.nowPlaying?.title)).toEqual(['Black Peter', undefined]);
   });
 
-  it('formats as an approximate whole number of people', () => {
+  it('orders deep cuts by how far above their usual rate they are', () => {
+    const live = summarizeLiveListeners(
+      summary(15, {
+        deep_cuts: [
+          show(GD, 900, { surprise: 2 }),
+          show(UNKNOWN, 900, { surprise: 9 }),
+          show(PHISH, 600, { surprise: 6.6 }),
+        ],
+      }),
+      known
+    );
+
+    expect(live.deepCuts.map((s) => s.artist)).toEqual(['Phish', 'Grateful Dead']);
+  });
+
+  it('formats counts and rates for display', () => {
     expect(formatListeners(323.6)).toBe('~324');
     expect(formatListeners(0.2)).toBe('~1');
+    expect(formatTimesUsual(6.62)).toBe('6.6× usual');
+    expect(formatTimesUsual(14.4)).toBe('14× usual');
+    expect(formatTimesUsual(9.96)).toBe('10× usual');
   });
 });

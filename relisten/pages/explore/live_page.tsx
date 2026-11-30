@@ -1,15 +1,23 @@
-import { ItemSeparator } from '@/relisten/components/item_separator';
 import { RelistenText } from '@/relisten/components/relisten_text';
 import { SectionHeader } from '@/relisten/components/section_header';
-import { LiveArtistRow } from '@/relisten/pages/explore/live_artist_row';
+import { ExploreTray } from '@/relisten/pages/explore/explore_tray';
 import { LiveFeed } from '@/relisten/pages/explore/live_feed';
-import { formatListeners } from '@/relisten/pages/explore/live_listeners';
+import { formatListeners, type LiveArtist } from '@/relisten/pages/explore/live_listeners';
+import { ItemSeparator } from '@/relisten/components/item_separator';
+import { ListRow } from '@/relisten/components/list_row';
+import { Artist } from '@/relisten/realm/models/artist';
+import { useGroupSegment } from '@/relisten/util/routes';
+import { Link } from 'expo-router';
+import { Fragment } from 'react';
+import { LiveShowCard } from '@/relisten/pages/explore/live_show_card';
 import { useLiveListeners } from '@/relisten/pages/explore/use_live_listeners';
 import { usePlayerBottomScrollViewProps } from '@/relisten/player/ui/player_bar_layout';
-import { Fragment } from 'react';
 import { ScrollView, View } from 'react-native';
 
-/** Everyone listening now, by artist, then the tracks people just started. */
+/**
+ * Everyone listening now, grouped by artist: each artist's total sits in its
+ * header and each show's count on its card. The real-time feed follows.
+ */
 export default function LivePage() {
   const scrollProps = usePlayerBottomScrollViewProps({});
   const live = useLiveListeners();
@@ -17,30 +25,70 @@ export default function LivePage() {
   return (
     <ScrollView {...scrollProps}>
       {live && (
-        <View className="items-center px-4 py-4">
+        <View className="flex-row items-baseline px-4 py-4">
           <RelistenText className="text-3xl font-bold">
-            {formatListeners(live.listeners)} listening now
+            {formatListeners(live.listeners)}
           </RelistenText>
-          <RelistenText className="pt-1 text-center text-sm text-gray-400">
-            Estimated from tracks played in the last {live.windowMinutes} minutes and their lengths.
-          </RelistenText>
+          <RelistenText className="pl-2 text-lg text-gray-400">listening now</RelistenText>
         </View>
       )}
 
-      {live && live.artists.length > 0 && (
-        <View>
-          <SectionHeader title="Listeners by Artist" />
-          {live.artists.map((artist, index) => (
-            <Fragment key={artist.artist.uuid}>
-              {index > 0 && <ItemSeparator />}
-              <LiveArtistRow live={artist} />
-            </Fragment>
-          ))}
-        </View>
-      )}
+      {live?.artists
+        .filter(({ shows }) => shows.length > 0)
+        .map(({ artist, listeners, shows }) => (
+          <View key={artist.uuid}>
+            <SectionHeader className="flex-row items-center justify-between">
+              <RelistenText className="flex-1 text-m font-bold" numberOfLines={1}>
+                {artist.name}
+              </RelistenText>
+              <RelistenText className="pl-2 text-m font-bold">
+                {formatListeners(listeners)} listening
+              </RelistenText>
+            </SectionHeader>
+            <ExploreTray>
+              {shows.map((show) => (
+                <LiveShowCard key={show.sourceUuid} show={show} showArtist={false} />
+              ))}
+            </ExploreTray>
+          </View>
+        ))}
+
+      <MoreArtists artists={live?.artists.filter(({ shows }) => shows.length === 0) ?? []} />
 
       <SectionHeader title="Just Started" />
       <LiveFeed />
     </ScrollView>
+  );
+}
+
+/**
+ * Artists people are on whose shows didn't make the summary's 50-show list.
+ * Each row opens the artist.
+ */
+function MoreArtists({ artists }: { artists: LiveArtist<Artist>[] }) {
+  const group = useGroupSegment();
+
+  if (artists.length === 0) {
+    return null;
+  }
+
+  return (
+    <View>
+      <SectionHeader title="More Artists" />
+      {artists.map(({ artist, listeners }, index) => (
+        <Fragment key={artist.uuid}>
+          {index > 0 && <ItemSeparator />}
+          <Link
+            href={{
+              pathname: `/relisten/tabs/${group}/[artistUuid]/`,
+              params: { artistUuid: artist.uuid },
+            }}
+            asChild
+          >
+            <ListRow title={artist.name} subtitle={`${formatListeners(listeners)} listening`} />
+          </Link>
+        </Fragment>
+      ))}
+    </View>
   );
 }

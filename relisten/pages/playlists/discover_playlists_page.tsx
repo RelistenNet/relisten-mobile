@@ -1,6 +1,8 @@
 import { Stack } from 'expo-router';
 import { useEffect, useState } from 'react';
-import { FlatList, View } from 'react-native';
+import { FlatList, ScrollView, View } from 'react-native';
+import { NonSearchFilterBar } from '@/relisten/components/filtering/filter_bar';
+import { SortDirection, type FilterControl } from '@/relisten/components/filtering/filters';
 import { useAccountsApiClient } from '@/relisten/accounts/account_context';
 import { ItemSeparator } from '@/relisten/components/item_separator';
 import { RelistenButton } from '@/relisten/components/relisten_button';
@@ -8,6 +10,7 @@ import { RelistenText } from '@/relisten/components/relisten_text';
 import { usePlayerBottomScrollViewProps } from '@/relisten/player/ui/player_bar_layout';
 import {
   PublicPlaylistRow,
+  useArtistNames,
   publicPlaylistsPath,
   type PublicPlaylistCard,
   type PublicPlaylistPage,
@@ -16,9 +19,9 @@ import {
 import { useShouldMakeNetworkRequests } from '@/relisten/util/netinfo';
 
 const sorts: Record<PublicPlaylistSort, string> = {
-  recent: 'Recent',
-  followers: 'Most followed',
-  plays: 'Most played',
+  recent: 'Updated',
+  followers: 'Followers',
+  plays: 'Popular',
 };
 
 export default function DiscoverPlaylistsPage() {
@@ -34,6 +37,7 @@ export default function DiscoverPlaylistsPage() {
   }>();
   const [error, setError] = useState(false);
   const [loading, setLoading] = useState(true);
+  const artistNames = useArtistNames();
   const scrollProps = usePlayerBottomScrollViewProps({});
 
   useEffect(() => {
@@ -79,28 +83,32 @@ export default function DiscoverPlaylistsPage() {
 
   const current = page?.sort === request.sort ? page : undefined;
 
-  // The chips live in the list header so the list's automatic inset keeps
-  // them below the navigation bar, like the other playlist screens.
+  // The same chip bar as every show list. Sorting runs on the server, so the
+  // chips only report the choice; the list refetches in that order.
+  const sortControls: FilterControl<PublicPlaylistSort>[] = (
+    Object.keys(sorts) as PublicPlaylistSort[]
+  ).map((sort) => ({
+    persistenceKey: sort,
+    title: sorts[sort],
+    active: sort === request.sort,
+    isNumeric: true,
+    sortDirection: SortDirection.Descending,
+  }));
+  // In the list header so the list's automatic inset keeps them below the
+  // navigation bar, like the other playlist screens.
   const sortChips = (
-    <View className="flex-row flex-wrap gap-2 p-3">
-      {(Object.keys(sorts) as PublicPlaylistSort[]).map((sort) => {
-        const selected = sort === request.sort;
-
-        return (
-          <RelistenButton
-            key={sort}
-            intent={selected ? 'primary' : 'none'}
-            accessibilityState={{ selected }}
-            onPress={() => {
-              if (!selected) {
-                setRequest({ sort });
-              }
-            }}
-          >
-            {sorts[sort]}
-          </RelistenButton>
-        );
-      })}
+    <View className="bg-relisten-blue-800">
+      <ScrollView horizontal showsHorizontalScrollIndicator={false}>
+        <NonSearchFilterBar
+          filters={sortControls}
+          onFilterButtonPress={(control) => {
+            if (control.persistenceKey !== request.sort) {
+              setRequest({ sort: control.persistenceKey });
+            }
+          }}
+          enterSearch={() => {}}
+        />
+      </ScrollView>
     </View>
   );
 
@@ -112,7 +120,7 @@ export default function DiscoverPlaylistsPage() {
         keyExtractor={(card) => card.playlist_id}
         ItemSeparatorComponent={ItemSeparator}
         ListHeaderComponent={sortChips}
-        renderItem={({ item }) => <PublicPlaylistRow playlist={item} />}
+        renderItem={({ item }) => <PublicPlaylistRow playlist={item} artistNames={artistNames} />}
         ListEmptyComponent={
           !online ? (
             <RelistenText className="p-4">

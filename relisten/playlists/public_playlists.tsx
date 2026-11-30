@@ -1,8 +1,18 @@
-import { ListRow } from '@/relisten/components/list_row';
 import {
-  playlistAudienceLabel,
+  playlistFollowerFact,
+  playlistTrackPlays30d,
   type PlaylistAudience,
 } from '@/relisten/playlists/playlist_audience';
+import {
+  artistLine,
+  playlistOwnerFact,
+  playlistSizeFacts,
+} from '@/relisten/playlists/playlist_format';
+import { PlaylistRowLayout, type PlaylistFact } from '@/relisten/playlists/ui/playlist_row_layout';
+import { Artist } from '@/relisten/realm/models/artist';
+import { useQuery } from '@/relisten/realm/schema';
+import { parseUuidTypedId } from '@/relisten/util/typed_uuid_id';
+import { useMemo } from 'react';
 import { useGroupSegment } from '@/relisten/util/routes';
 import { Link } from 'expo-router';
 
@@ -12,6 +22,8 @@ export interface PublicPlaylistCard extends PlaylistAudience {
   public_code: string;
   name: string;
   owner: { username: string };
+  track_count: number;
+  duration_seconds: number;
   /** Typed `artist_…` IDs, the artist with the most tracks first. */
   artist_ids?: string[];
 }
@@ -38,9 +50,28 @@ export function publicPlaylistsPath(
   return `/v1/public-playlists?${params}`;
 }
 
-/** A public playlist: its author and audience, opening the shared view in this tab. */
-export function PublicPlaylistRow({ playlist }: { playlist: PublicPlaylistCard }) {
+/**
+ * A public playlist: its artists, size, author and audience, opening the
+ * shared view in this tab. `artistNames` maps artist UUIDs to names; the list
+ * supplies it once rather than each row querying Realm.
+ */
+export function PublicPlaylistRow({
+  playlist,
+  artistNames,
+}: {
+  playlist: PublicPlaylistCard;
+  artistNames: ReadonlyMap<string, string>;
+}) {
   const group = useGroupSegment();
+  const names = (playlist.artist_ids ?? [])
+    .map((id) => artistNames.get(parseUuidTypedId(id, 'artist') ?? ''))
+    .filter((name): name is string => !!name);
+  const followers = playlistFollowerFact(playlist);
+  const facts: PlaylistFact[] = [
+    ...playlistSizeFacts(playlist.track_count, playlist.duration_seconds),
+    playlistOwnerFact(playlist.owner.username),
+    ...(followers ? [followers] : []),
+  ];
 
   return (
     <Link
@@ -50,12 +81,21 @@ export function PublicPlaylistRow({ playlist }: { playlist: PublicPlaylistCard }
       }}
       asChild
     >
-      <ListRow
-        title={playlist.name}
-        subtitle={[`@${playlist.owner.username}`, playlistAudienceLabel(playlist)]
-          .filter(Boolean)
-          .join(' · ')}
+      <PlaylistRowLayout
+        name={playlist.name}
+        artists={artistLine(names)}
+        facts={facts}
+        trackPlays30d={playlistTrackPlays30d(playlist)}
       />
     </Link>
+  );
+}
+
+/** Artist names by UUID, for rows built from API responses that carry only IDs. */
+export function useArtistNames(): ReadonlyMap<string, string> {
+  const artists = useQuery(Artist);
+  return useMemo(
+    () => new Map([...artists].map((artist) => [artist.uuid, artist.name])),
+    [artists]
   );
 }

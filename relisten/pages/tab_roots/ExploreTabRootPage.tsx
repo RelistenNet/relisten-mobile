@@ -1,5 +1,7 @@
 import { NonIdealState } from '@/relisten/components/non_ideal_state';
-import { LiveSection } from '@/relisten/pages/explore/live_section';
+import { DeepCutsSection, LiveSection } from '@/relisten/pages/explore/live_section';
+import { NewForYouSection } from '@/relisten/pages/explore/new_for_you_section';
+import { useLiveListeners } from '@/relisten/pages/explore/use_live_listeners';
 import { PopularPlaylistsSection } from '@/relisten/pages/explore/popular_playlists_section';
 import { RandomShowSection } from '@/relisten/pages/explore/random_show_section';
 import { TodayInHistorySection } from '@/relisten/pages/explore/today_in_history_section';
@@ -18,15 +20,19 @@ import { ScrollView, View } from 'react-native';
 export default function ExploreTabRootPage() {
   const scrollProps = usePlayerBottomScrollViewProps({});
   const online = useShouldMakeNetworkRequests();
+  // Live and Deep Cuts read the same summary, so it's fetched once here.
+  const live = useLiveListeners();
 
   return (
     <ScrollView {...scrollProps}>
       <View className="pt-2">
         {online ? (
           <>
+            <LiveSection live={live} />
+            <NewForYouSection />
+            <DeepCutsSection live={live} />
             <TodayInHistorySection />
             <PopularPlaylistsSection />
-            <LiveSection />
             <RandomShowSection />
           </>
         ) : (

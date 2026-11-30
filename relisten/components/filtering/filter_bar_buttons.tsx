@@ -54,6 +54,8 @@ export const FilterBarButton = <K extends string>({
         className
       )}
       style={({ pressed }) => (pressed ? { opacity: 0.85 } : undefined)}
+      accessibilityRole="button"
+      accessibilityState={{ selected: filter.active }}
       onPress={(e) => {
         if (onPress) {
           onPress(e);

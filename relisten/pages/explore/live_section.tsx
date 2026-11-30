@@ -1,34 +1,53 @@
-import { ItemSeparator } from '@/relisten/components/item_separator';
-import { RelistenText } from '@/relisten/components/relisten_text';
 import { SectionHeader } from '@/relisten/components/section_header';
-import { LiveArtistRow } from '@/relisten/pages/explore/live_artist_row';
-import { formatListeners } from '@/relisten/pages/explore/live_listeners';
-import { useLiveListeners } from '@/relisten/pages/explore/use_live_listeners';
-import { Fragment } from 'react';
+import { ExploreTray } from '@/relisten/pages/explore/explore_tray';
+import { formatListeners, type LiveListeners } from '@/relisten/pages/explore/live_listeners';
+import { LiveShowCard } from '@/relisten/pages/explore/live_show_card';
+import { Artist } from '@/relisten/realm/models/artist';
 import { View } from 'react-native';
 
-const TOP_ARTISTS = 3;
+const TRAY_SIZE = 10;
 
-/** How many people are listening now, and the three artists with the most. */
-export function LiveSection() {
-  const live = useLiveListeners();
-
-  if (!live || live.artists.length === 0) {
+/**
+ * The shows people are on right now, across artists. The header carries the
+ * total; each card carries only its own show's count.
+ */
+export function LiveSection({ live }: { live: LiveListeners<Artist> | undefined }) {
+  if (!live || live.shows.length === 0) {
     return null;
   }
 
   return (
     <View>
-      <SectionHeader title="Live" seeAll={{ pathname: '/relisten/tabs/(explore)/live' }} />
-      <RelistenText className="px-4 pt-3 text-gray-400">
-        {formatListeners(live.listeners)} listening now
-      </RelistenText>
-      {live.artists.slice(0, TOP_ARTISTS).map((artist, index) => (
-        <Fragment key={artist.artist.uuid}>
-          {index > 0 && <ItemSeparator />}
-          <LiveArtistRow live={artist} />
-        </Fragment>
-      ))}
+      <SectionHeader
+        title={`Live · ${formatListeners(live.listeners)} listening`}
+        seeAll={{ pathname: '/relisten/tabs/(explore)/live' }}
+      />
+      <ExploreTray>
+        {live.shows.slice(0, TRAY_SIZE).map((show) => (
+          <LiveShowCard key={show.sourceUuid} show={show} />
+        ))}
+      </ExploreTray>
+    </View>
+  );
+}
+
+/**
+ * Shows people are on now that usually get few plays, furthest above their
+ * usual rate first. They come from the same summary as Live.
+ */
+export function DeepCutsSection({ live }: { live: LiveListeners<Artist> | undefined }) {
+  if (!live || live.deepCuts.length === 0) {
+    return null;
+  }
+
+  return (
+    <View>
+      <SectionHeader title="Deep Cuts" />
+      <ExploreTray>
+        {live.deepCuts.map((show) => (
+          <LiveShowCard key={show.sourceUuid} show={show} showTimesUsual />
+        ))}
+      </ExploreTray>
     </View>
   );
 }

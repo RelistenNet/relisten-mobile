@@ -10,6 +10,8 @@ export interface PushShowOptions {
   showUuid: string;
   sourceUuid?: string;
   playTrackUuid?: string;
+  /** Scrolls to and highlights this track without playing it. Needs `sourceUuid`. */
+  focusTrackUuid?: string;
 
   overrideGroupSegment?: RelistenTabGroupSegment;
 }
@@ -18,7 +20,14 @@ function showHref(
   userSettings: UserSettings,
   groupSegment: RelistenTabGroupSegment,
   hasMultipleSources: boolean,
-  { artist, showUuid, sourceUuid, playTrackUuid, overrideGroupSegment }: PushShowOptions
+  {
+    artist,
+    showUuid,
+    sourceUuid,
+    playTrackUuid,
+    focusTrackUuid,
+    overrideGroupSegment,
+  }: PushShowOptions
 ): Href {
   const effectiveGroupSegement = overrideGroupSegment ?? groupSegment;
 
@@ -31,6 +40,7 @@ function showHref(
         showUuid,
         sourceUuid,
         playTrackUuid,
+        focusTrackUuid,
       },
     };
   }

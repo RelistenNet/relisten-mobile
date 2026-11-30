@@ -44,6 +44,10 @@ export interface LiveSummaryResource {
   window_minutes: number;
   listened_seconds: number;
   artists: LiveSummaryArtistResource[];
+  /** The shows with the most plays in the window, capped per artist. */
+  shows: LiveSummaryShowResource[];
+  /** Shows playing now that usually get at most 25 plays a month, most plays first. */
+  deep_cuts: LiveSummaryShowResource[];
 }
 
 export interface LiveSummaryArtistResource {
@@ -59,6 +63,10 @@ export interface LiveSummaryShowResource {
   source: SourceSummaryResource;
   listened_seconds: number;
   is_anniversary: boolean;
+  /** Plays in the window against the show's usual rate, smoothed: 6.6 is 6.6× usual. */
+  surprise: number;
+  /** The track someone started most recently; it may come from another source. */
+  latest_play: { track: TrackResource; played_at: string };
 }
 
 export interface PopularityWindowResource {

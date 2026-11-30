@@ -2,11 +2,31 @@ import type { PlaylistRowEntry } from '@/relisten/playlists/playlist_hooks';
 import type { SourceTrack } from '@/relisten/realm/models/source_track';
 
 import plur from 'plur';
+import type { PlaylistFact } from '@/relisten/playlists/ui/playlist_row_layout';
 
 /** "6 tracks · 1 hr 21 min". Duration is left out until tracks have loaded. */
 export function playlistSizeLine(entryCount: number, durationSeconds: number): string {
   const tracks = `${entryCount.toLocaleString()} ${plur('track', entryCount)}`;
   return durationSeconds > 0 ? `${tracks} · ${humanDuration(durationSeconds)}` : tracks;
+}
+
+/** Track count and, once tracks have loaded, total duration, as row facts. */
+export function playlistSizeFacts(trackCount: number, durationSeconds: number): PlaylistFact[] {
+  const facts: PlaylistFact[] = [
+    {
+      icon: 'playlist-music',
+      label: `${trackCount.toLocaleString()} ${plur('track', trackCount)}`,
+    },
+  ];
+  if (durationSeconds > 0) {
+    facts.push({ icon: 'clock-outline', label: humanDuration(durationSeconds) });
+  }
+  return facts;
+}
+
+/** The playlist's author as a row fact. */
+export function playlistOwnerFact(username: string): PlaylistFact {
+  return { icon: 'account', label: username, spoken: `by ${username}` };
 }
 
 /** "1 hr 21 min", "58 min", "4 min". */
