@@ -9,12 +9,21 @@ import { confirmClearListeningHistory } from '@/relisten/history/confirm_clear_l
 import { ListeningHistoryList } from '@/relisten/history/listening_history_list';
 import { usePagedListeningHistory } from '@/relisten/history/use_paged_listening_history';
 import { useRealm } from '@/relisten/realm/schema';
-import { Stack } from 'expo-router';
+import { Link, Stack } from 'expo-router';
+import { RelistenButton } from '@/relisten/components/relisten_button';
+import { useGroupSegment } from '@/relisten/util/routes';
+import { MaterialIcons } from '@expo/vector-icons';
 import { View } from 'react-native';
 
+/**
+ * The history's title and count, and the way to listening statistics. Both
+ * read the play history on this device, so they work signed in or out.
+ */
 function HistoryHeader({ totalPlayed }: { totalPlayed: number }) {
+  const group = useGroupSegment();
+
   return (
-    <View className="flex w-full flex-col items-center gap-1 py-2 pb-8">
+    <View className="flex w-full flex-col items-center gap-1 py-2 pb-6">
       <RelistenText className="w-full text-center text-4xl font-bold text-white">
         My History
       </RelistenText>
@@ -22,6 +31,14 @@ function HistoryHeader({ totalPlayed }: { totalPlayed: number }) {
         <Plur word="track" count={totalPlayed} />
         &nbsp;played
       </RelistenText>
+      <Link href={{ pathname: `/relisten/tabs/${group}/history/statistics` }} asChild>
+        <RelistenButton
+          className="mt-3"
+          icon={<MaterialIcons name="bar-chart" size={20} color="white" />}
+        >
+          Listening Statistics
+        </RelistenButton>
+      </Link>
     </View>
   );
 }

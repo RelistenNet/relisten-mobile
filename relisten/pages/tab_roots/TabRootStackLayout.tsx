@@ -60,9 +60,6 @@ export default function TabRootStackLayout() {
           <Stack.Screen name="account/username" options={{ title: 'Username' }} />
         )}
         {groupSegment === '(myLibrary)' && (
-          <Stack.Screen name="shows" options={{ title: 'Shows' }} />
-        )}
-        {groupSegment === '(myLibrary)' && (
           <Stack.Screen name="downloaded/index" options={{ title: 'Downloads' }} />
         )}
         {groupSegment === '(myLibrary)' && (

@@ -7,10 +7,17 @@ import { useQuery } from '@/relisten/realm/schema';
 import { aggregateBy } from '@/relisten/util/group_by';
 import { logTabRootDebug } from '@/relisten/util/profile_logging';
 import { useFocusEffect } from 'expo-router';
-import { useCallback, useEffect, useMemo, useReducer } from 'react';
+import { type ReactElement, useCallback, useEffect, useMemo, useReducer } from 'react';
+import { View } from 'react-native';
+import plur from 'plur';
+import { SectionHeader } from '@/relisten/components/section_header';
 
-/** Every show in My Library, grouped by artist, with the show list's sorts and filters. */
-export default function LibraryShowsPage() {
+/**
+ * Every show in My Library, grouped by artist, with the show list's sorts and
+ * filters. `header` scrolls above the filter bar, so My Library's other
+ * sections sit on top of the list.
+ */
+export function LibraryShowsList({ header }: { header?: ReactElement }) {
   const showFilters = useShowFilters();
   const allShows = useQuery(Show);
   const libraryShowUuids = useLibraryShowCatalogUuids();
@@ -78,6 +85,14 @@ export default function LibraryShowsPage() {
       <ShowListContainer
         data={favoriteShowsByArtist}
         extraData={listExtraData}
+        ListHeaderComponent={
+          <View>
+            {header}
+            <SectionHeader
+              title={`${favoriteShows.length} ${plur('Show', favoriteShows.length)} in My Library`}
+            />
+          </View>
+        }
         filterOptions={{
           persistence: { key: ['myLibrary', 'shows'].join('/') },
         }}

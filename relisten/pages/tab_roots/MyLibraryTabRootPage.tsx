@@ -1,9 +1,7 @@
 import { ListRow } from '@/relisten/components/list_row';
-import { ItemSeparator } from '@/relisten/components/item_separator';
 import { SubtitleText } from '@/relisten/components/row_subtitle';
 import { SectionHeader } from '@/relisten/components/section_header';
 import { Show } from '@/relisten/realm/models/show';
-import { useQuery } from '@/relisten/realm/schema';
 import plur from 'plur';
 import { useAccount, useAccountScope } from '@/relisten/accounts/account_context';
 import { AccountEntryCard } from '@/relisten/accounts/ui/account_entry_card';
@@ -13,30 +11,27 @@ import { nativeMenuIcons } from '@/relisten/components/menus/native_menu_icons';
 import Plur from '@/relisten/components/plur';
 import { RelistenText } from '@/relisten/components/relisten_text';
 import { ShowCard } from '@/relisten/components/show_card';
-import { usePlayerBottomScrollViewProps } from '@/relisten/player/ui/player_bar_layout';
+import { LibraryShowsList } from '@/relisten/pages/library/library_shows_list';
 import { MyPlaylistsSection } from '@/relisten/playlists/ui/my_playlists_section';
 import { useDownloadedShows } from '@/relisten/realm/models/artist_repo';
 import { useHistoryRecentlyPlayedShows } from '@/relisten/realm/models/history/playback_history_entry_repo';
 import {
   useFavoriteCatalogUuids,
-  useLibraryShowCatalogUuids,
   useRemainingDownloadsCount,
 } from '@/relisten/realm/root_services';
 import { logTabRootDebug } from '@/relisten/util/profile_logging';
 import { useGroupSegment } from '@/relisten/util/routes';
 import { Link, Stack, useFocusEffect, useRouter } from 'expo-router';
 import { useCallback, useEffect } from 'react';
-import { ScrollView, TouchableOpacity, View } from 'react-native';
+import { TouchableOpacity, View } from 'react-native';
 
 /**
- * Library answers three questions: what's mine (playlists I made, then the
- * shows and venues I saved), what's on this device, and what have I been
- * listening to. The account is a button in the header rather than a row in the
- * content.
+ * My Library answers three questions: what's mine (playlists, saved venues,
+ * and at the bottom every saved show with the show list's filters), what's on
+ * this device, and what have I been listening to. The account is a button in
+ * the header rather than a row in the content.
  */
 export default function MyLibraryTabRootPage() {
-  const scrollProps = usePlayerBottomScrollViewProps({});
-
   useEffect(() => {
     logTabRootDebug('myLibrary.page mount');
     return () => logTabRootDebug('myLibrary.page unmount');
@@ -51,16 +46,18 @@ export default function MyLibraryTabRootPage() {
   return (
     <>
       <AccountHeaderButton />
-      <ScrollView {...scrollProps}>
-        <View className="pt-2">
-          <AccountEntryCard />
-          <ActiveDownloads />
-          <MyPlaylistsSection />
-          <FavoriteCategories />
-          <Downloads />
-          <RecentListening />
-        </View>
-      </ScrollView>
+      <LibraryShowsList
+        header={
+          <View className="pt-2">
+            <AccountEntryCard />
+            <ActiveDownloads />
+            <MyPlaylistsSection />
+            <FavoriteVenues />
+            <Downloads />
+            <RecentListening />
+          </View>
+        }
+      />
     </>
   );
 }
@@ -111,19 +108,17 @@ function ActiveDownloads() {
   );
 }
 
-/** The listener's favorites, one row per kind, its count in the subtitle. */
-function FavoriteCategories() {
-  const showUuids = useLibraryShowCatalogUuids();
+/** Saved venues, shown only once there is one. Saved shows are the list below. */
+function FavoriteVenues() {
   const venues = useFavoriteCatalogUuids('venue');
-  const shows = useQuery(Show, (rows) => rows.filtered('uuid IN $0', [...showUuids]), [showUuids]);
+
+  if (venues.size === 0) {
+    return null;
+  }
 
   return (
     <View>
       <SectionHeader title="Favorites" />
-      <Link href={{ pathname: '/relisten/tabs/(myLibrary)/shows' }} asChild>
-        <ListRow title="Shows" subtitle={showAndArtistCount(shows)} />
-      </Link>
-      <ItemSeparator />
       <Link href={{ pathname: '/relisten/tabs/(myLibrary)/venues' }} asChild>
         <ListRow title="Venues" subtitle={`${venues.size} ${plur('venue', venues.size)}`} />
       </Link>
@@ -158,9 +153,14 @@ function showAndArtistCount(shows: Iterable<Show>) {
     .join(' · ');
 }
 
-/** The shows played most recently, with the full history and statistics a tap away. */
+const RECENT_SHOWS = 4;
+
+/**
+ * The four shows played most recently. See All opens the full history, which
+ * links to listening statistics.
+ */
 function RecentListening() {
-  const recentlyPlayedShows = useHistoryRecentlyPlayedShows();
+  const recentlyPlayedShows = useHistoryRecentlyPlayedShows(RECENT_SHOWS);
 
   return (
     <View>
@@ -187,13 +187,6 @@ function RecentListening() {
           ))}
         </View>
       )}
-
-      <View className="mt-2">
-        <ItemSeparator />
-      </View>
-      <Link href={{ pathname: '/relisten/tabs/(myLibrary)/history/statistics' }} asChild>
-        <ListRow title="Listening Statistics" subtitle="Your top artists, shows and songs" />
-      </Link>
     </View>
   );
 }
