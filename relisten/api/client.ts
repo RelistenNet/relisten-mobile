@@ -10,6 +10,7 @@ import type {
   ImportedSongWithShowsResource,
   ImportedVenueWithShowsResource,
   LiveHistoryResource,
+  LiveSummaryResource,
   ShowResource,
   ShowSummaryResource,
   SongWithShowsResource,
@@ -218,6 +219,19 @@ export class RelistenApiClient {
       track_id: encodeUuidCatalogId(trackUuid, 'track'),
       app_type: Platform.OS,
     });
+  }
+
+  /** Listening by artist over the last 15 minutes, each artist's top show included. */
+  liveSummary(monthDay: string) {
+    const params = new URLSearchParams({
+      minutes: '15',
+      sort: 'plays',
+      artists_limit: '50',
+      shows_limit: '1',
+      max_per_artist: '1',
+      month_day: monthDay,
+    });
+    return this.request<LiveSummaryResource>(`/live/summary?${params}`);
   }
 
   liveHistory(afterSequence?: number) {

@@ -73,6 +73,7 @@ export default function TabRootStackLayout() {
         {groupSegment === '(explore)' && (
           <Stack.Screen name="today" options={{ title: 'Today in History' }} />
         )}
+        {groupSegment === '(explore)' && <Stack.Screen name="live" options={{ title: 'Live' }} />}
 
         <Stack.Screen
           name="downloading"

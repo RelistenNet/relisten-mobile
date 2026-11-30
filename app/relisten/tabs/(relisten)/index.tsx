@@ -18,7 +18,7 @@ import { legacyDatabaseExists } from '@/relisten/realm/old_ios_schema';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { Directory, File, Paths } from 'expo-file-system';
 import { getFreeDiskStorageAsync, getTotalDiskCapacityAsync } from 'expo-file-system/legacy';
-import { Link, useFocusEffect } from 'expo-router';
+import { useFocusEffect } from 'expo-router';
 import { useCallback, useEffect, useReducer, useState } from 'react';
 import { ScrollView, View } from 'react-native';
 
@@ -174,22 +174,6 @@ export default function Page() {
       <ScrollView className="" {...playerBottomScrollViewProps}>
         <Flex column>
           <AccountSettingsSection />
-          <SectionHeader title="Explore" />
-          <Flex column className="gap-4 p-4 pr-8">
-            <RowWithAction
-              title="Recently Played"
-              subtitle="See what other people are listening to in real-time."
-            >
-              <Link
-                href={{
-                  pathname: '/relisten/tabs/(relisten)/recently-played' as const,
-                }}
-                asChild
-              >
-                <RelistenButton>Recently Played</RelistenButton>
-              </Link>
-            </RowWithAction>
-          </Flex>
           <StorageUsage />
 
           <RelistenSettings />

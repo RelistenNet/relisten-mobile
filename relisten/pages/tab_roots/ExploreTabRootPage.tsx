@@ -1,4 +1,5 @@
 import { NonIdealState } from '@/relisten/components/non_ideal_state';
+import { LiveSection } from '@/relisten/pages/explore/live_section';
 import { PopularPlaylistsSection } from '@/relisten/pages/explore/popular_playlists_section';
 import { RandomShowSection } from '@/relisten/pages/explore/random_show_section';
 import { TodayInHistorySection } from '@/relisten/pages/explore/today_in_history_section';
@@ -23,6 +24,7 @@ export default function ExploreTabRootPage() {
           <>
             <TodayInHistorySection />
             <PopularPlaylistsSection />
+            <LiveSection />
             <RandomShowSection />
           </>
         ) : (

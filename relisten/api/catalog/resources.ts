@@ -36,6 +36,31 @@ export interface LiveHistoryResource {
   show: ShowSummaryResource;
 }
 
+/**
+ * The fields of `GET /v4/live/summary` the app reads; the response has more.
+ * Listened seconds sum the durations of tracks started in the window.
+ */
+export interface LiveSummaryResource {
+  window_minutes: number;
+  listened_seconds: number;
+  artists: LiveSummaryArtistResource[];
+}
+
+export interface LiveSummaryArtistResource {
+  artist_id: ArtistId;
+  listened_seconds: number;
+  show_count: number;
+  /** The artist's show with the most listened time in the window. */
+  top_show: LiveSummaryShowResource | null;
+}
+
+export interface LiveSummaryShowResource {
+  show: ShowSummaryResource;
+  source: SourceSummaryResource;
+  listened_seconds: number;
+  is_anniversary: boolean;
+}
+
 export interface PopularityWindowResource {
   plays: number;
   hours: number;
