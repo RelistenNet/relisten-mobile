@@ -14,17 +14,16 @@ import {
   artistLine,
   playlistDisplayName,
   playlistOwnerFact,
-  playlistSizeFacts,
 } from '@/relisten/playlists/playlist_format';
 import type { PlaylistSummary } from '@/relisten/playlists/playlist_hooks';
 import { useGroupSegment } from '@/relisten/util/routes';
 
 /**
- * A playlist in a list: its name, the artists in it, then its size, author
- * and audience, each with an icon. A followed playlist also names its owner,
- * or says it's unavailable. A favorite gets the heart show rows use.
- * The list supplies the summary from usePlaylistSummaries, which reads every
- * row's tracks in one query. `compact` keeps only the name and size.
+ * One of your playlists in a list, in PlaylistRowLayout. A followed playlist
+ * names its owner; an unavailable one says so. A favorite gets the heart show
+ * rows use. The list supplies the summary from usePlaylistSummaries, which
+ * reads every row's tracks in one query. `compact` keeps only the name and
+ * length.
  */
 export function PlaylistListRow({
   playlist,
@@ -45,9 +44,9 @@ export function PlaylistListRow({
   const name = playlistDisplayName(playlist);
   const facts: PlaylistFact[] = playlist.unavailable
     ? [{ icon: 'alert-circle-outline', label: 'No longer available' }]
-    : playlistSizeFacts(playlist.entryCount, summary.durationSeconds);
+    : [];
 
-  if (!compact) {
+  if (!compact && !playlist.unavailable) {
     if (followed && playlist.ownerUsername) {
       facts.push(playlistOwnerFact(playlist.ownerUsername));
     }
@@ -70,6 +69,7 @@ export function PlaylistListRow({
         artists={compact ? undefined : artistLine(summary.artistNames)}
         facts={facts}
         trackPlays30d={compact ? undefined : playlistTrackPlays30d(audience)}
+        durationSeconds={playlist.unavailable ? undefined : summary.durationSeconds}
         accessoryLabels={[
           favorite ? 'Favorite' : '',
           summary.allDownloaded ? 'Downloaded' : '',

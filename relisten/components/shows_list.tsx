@@ -44,6 +44,8 @@ interface ShowListItemViewProps extends ShowListItemProps {
   isTrendingSort: boolean;
   venueLineCount: number;
   popularity?: PopularitySnapshot;
+  /** Names the artist under the date, for lists that mix artists. */
+  showArtist?: boolean;
 }
 
 /**
@@ -155,6 +157,7 @@ const ShowListItemView = ({
   isTrendingSort,
   venueLineCount,
   popularity,
+  showArtist = false,
 }: ShowListItemViewProps) => {
   return (
     <ShowLink
@@ -169,6 +172,7 @@ const ShowListItemView = ({
         popularity={popularity}
         isTrendingSort={isTrendingSort}
         venueLineCount={venueLineCount}
+        byline={showArtist ? show.artist?.name : undefined}
       >
         {children}
       </ShowRow>
@@ -325,6 +329,8 @@ interface ShowListProps {
   popularityByShow?: ShowPopularity;
   renderItem?: ListRenderItem<Show>;
   filters?: Filter<ShowFilterKey, Show>[];
+  /** Names each row's artist, for lists that mix artists. */
+  showArtist?: boolean;
 }
 
 export const ShowListContainer = (
@@ -346,6 +352,7 @@ export const ShowList = ({
   data,
   renderItem,
   popularityByShow,
+  showArtist,
   ...props
 }: ShowListProps & Omit<FilterableListProps<Show>, 'renderItem'>) => {
   const { fontScale } = useWindowDimensions();
@@ -361,11 +368,12 @@ export const ShowList = ({
         isTrendingSort={isTrendingSort}
         venueLineCount={venueLineCount}
         popularity={Popularity.snapshot(showPopularity(info.item, popularityByShow))}
+        showArtist={showArtist}
       />
     );
 
     return renderShowListItem;
-  }, [isTrendingSort, popularityByShow, venueLineCount]);
+  }, [isTrendingSort, popularityByShow, venueLineCount, showArtist]);
 
   return (
     <FilterableList data={data} renderItem={renderItem || showListRenderItemDefault} {...props} />

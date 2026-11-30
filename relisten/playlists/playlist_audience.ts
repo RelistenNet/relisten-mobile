@@ -46,7 +46,6 @@ export function playlistFollowerFact(audience?: PlaylistAudience | null): Playli
   return {
     icon: 'account-heart',
     label: `${followers.toLocaleString()} ${followers === 1 ? 'follower' : 'followers'}`,
-    accent: true,
   };
 }
 

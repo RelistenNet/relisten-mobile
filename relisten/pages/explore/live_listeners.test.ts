@@ -24,7 +24,6 @@ function show(artistUuid: string, listenedSeconds: number, extra: Record<string,
     },
     source: { id: sourceId },
     listened_seconds: listenedSeconds,
-    is_anniversary: false,
     surprise: 1,
     latest_play: {
       track: { id: formatUuidTypedId('track', uuid()), source_id: sourceId, title: 'Black Peter' },
@@ -95,15 +94,14 @@ describe('live listeners', () => {
     expect(summarizeLiveListeners(summary(30), known).listeners).toBe(162);
   });
 
-  it('names the track playing only when it belongs to the source the card opens', () => {
-    const otherSource = show(GD, 600);
-    otherSource.latest_play.track.source_id = formatUuidTypedId('source', uuid());
-    const live = summarizeLiveListeners(
-      summary(15, { shows: [show(GD, 1_200), otherSource] }),
-      known
-    );
+  it('opens the recording the latest track is on, even when it is not the busiest one', () => {
+    const otherSourceUuid = uuid();
+    const entry = show(GD, 600);
+    entry.latest_play.track.source_id = formatUuidTypedId('source', otherSourceUuid);
+    const live = summarizeLiveListeners(summary(15, { shows: [entry] }), known);
 
-    expect(live.shows.map((s) => s.nowPlaying?.title)).toEqual(['Black Peter', undefined]);
+    expect(live.shows[0].nowPlaying?.title).toBe('Black Peter');
+    expect(live.shows[0].sourceUuid).toBe(otherSourceUuid);
   });
 
   it('orders deep cuts by how far above their usual rate they are', () => {

@@ -14,9 +14,8 @@ export interface LiveShow<TArtist> {
   venueLocation?: string;
   /** Estimated people on this show now. */
   listeners: number;
-  /** The track someone started most recently, if it belongs to this source. */
+  /** The track someone started most recently; `sourceUuid` is its recording. */
   nowPlaying?: { title: string; trackUuid: string };
-  isOnThisDay: boolean;
   /** Plays now against the show's usual rate; 6.6 means 6.6× usual. */
   timesUsual: number;
 }
@@ -108,17 +107,18 @@ function liveShow<TArtist>(
   const artistUuid = parseUuidTypedId(entry.show.artist_id, 'artist');
   const artist = artistUuid ? artistByUuid.get(artistUuid) : undefined;
   const showUuid = parseUuidTypedId(entry.show.id, 'show');
-  const sourceUuid = parseUuidTypedId(entry.source.id, 'source');
+  const track = entry.latest_play?.track;
+  const trackUuid = track ? parseUuidTypedId(track.id, 'track') : null;
+  const trackSourceUuid = track ? parseUuidTypedId(track.source_id, 'source') : null;
+  // `source` is the show's most-played recording in the window, but the
+  // latest play can be on another one. The card opens the recording that
+  // track is on, so the track it names is the one the listener lands on.
+  const sourceUuid =
+    trackUuid && trackSourceUuid ? trackSourceUuid : parseUuidTypedId(entry.source.id, 'source');
 
   if (!artist || !showUuid || !sourceUuid) {
     return undefined;
   }
-
-  const track = entry.latest_play?.track;
-  const trackUuid = track ? parseUuidTypedId(track.id, 'track') : null;
-  // The latest play can be on another recording of the show; naming it here
-  // would mislabel the source this card opens.
-  const playsThisSource = track?.source_id === entry.source.id;
 
   return {
     artist,
@@ -129,8 +129,7 @@ function liveShow<TArtist>(
     venueLocation: entry.show.imported_venue?.location ?? undefined,
     listeners: estimateListeners(entry.listened_seconds, windowMinutes),
     nowPlaying:
-      track && trackUuid && playsThisSource ? { title: track.title, trackUuid } : undefined,
-    isOnThisDay: entry.is_anniversary,
+      track && trackUuid && trackSourceUuid ? { title: track.title, trackUuid } : undefined,
     timesUsual: entry.surprise,
   };
 }

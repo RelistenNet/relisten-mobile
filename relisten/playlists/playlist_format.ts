@@ -10,20 +10,6 @@ export function playlistSizeLine(entryCount: number, durationSeconds: number): s
   return durationSeconds > 0 ? `${tracks} · ${humanDuration(durationSeconds)}` : tracks;
 }
 
-/** Track count and, once tracks have loaded, total duration, as row facts. */
-export function playlistSizeFacts(trackCount: number, durationSeconds: number): PlaylistFact[] {
-  const facts: PlaylistFact[] = [
-    {
-      icon: 'playlist-music',
-      label: `${trackCount.toLocaleString()} ${plur('track', trackCount)}`,
-    },
-  ];
-  if (durationSeconds > 0) {
-    facts.push({ icon: 'clock-outline', label: humanDuration(durationSeconds) });
-  }
-  return facts;
-}
-
 /** The playlist's author as a row fact. */
 export function playlistOwnerFact(username: string): PlaylistFact {
   return { icon: 'account', label: username, spoken: `by ${username}` };

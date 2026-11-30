@@ -1,6 +1,5 @@
 import { NonIdealState } from '@/relisten/components/non_ideal_state';
 import { DeepCutsSection, LiveSection } from '@/relisten/pages/explore/live_section';
-import { NewForYouSection } from '@/relisten/pages/explore/new_for_you_section';
 import { useLiveListeners } from '@/relisten/pages/explore/use_live_listeners';
 import { PopularPlaylistsSection } from '@/relisten/pages/explore/popular_playlists_section';
 import { RandomShowSection } from '@/relisten/pages/explore/random_show_section';
@@ -28,12 +27,11 @@ export default function ExploreTabRootPage() {
       <View className="pt-2">
         {online ? (
           <>
+            <RandomShowSection />
             <LiveSection live={live} />
-            <NewForYouSection />
             <DeepCutsSection live={live} />
             <TodayInHistorySection />
             <PopularPlaylistsSection />
-            <RandomShowSection />
           </>
         ) : (
           <ExploreOffline />

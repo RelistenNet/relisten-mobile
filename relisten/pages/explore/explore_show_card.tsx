@@ -75,18 +75,18 @@ export function ExploreShowCard({
   );
 }
 
-/**
- * A chip on an Explore card. `live` marks a listener count; `highlight` marks
- * something rare on the card, such as a show from this date.
- */
+/** A chip on an Explore card. `live` marks a listener count. */
 export function ExploreChip({
   children,
   tone = 'plain',
   icon,
+  accessibilityLabel,
 }: {
   children: ReactNode;
-  tone?: 'plain' | 'live' | 'highlight';
+  tone?: 'plain' | 'live';
   icon?: ComponentProps<typeof MaterialCommunityIcons>['name'];
+  /** What VoiceOver reads when the icon carries meaning. */
+  accessibilityLabel?: string;
 }) {
   return (
     // ShowCardMetaChip's own background wins over an override here, so the
@@ -95,9 +95,10 @@ export function ExploreChip({
       className={tw('flex-row items-center rounded-full px-1.5 py-0.5', {
         'bg-black/20': tone === 'plain',
         'bg-relisten-blue-700': tone === 'live',
-        'bg-relisten-blue-600': tone === 'highlight',
       })}
       style={{ gap: 2 }}
+      accessible={accessibilityLabel !== undefined}
+      accessibilityLabel={accessibilityLabel}
     >
       {icon && <MaterialCommunityIcons name={icon} size={11} color="white" />}
       <RelistenText

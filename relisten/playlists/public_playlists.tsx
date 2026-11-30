@@ -3,11 +3,7 @@ import {
   playlistTrackPlays30d,
   type PlaylistAudience,
 } from '@/relisten/playlists/playlist_audience';
-import {
-  artistLine,
-  playlistOwnerFact,
-  playlistSizeFacts,
-} from '@/relisten/playlists/playlist_format';
+import { artistLine, playlistOwnerFact } from '@/relisten/playlists/playlist_format';
 import { PlaylistRowLayout, type PlaylistFact } from '@/relisten/playlists/ui/playlist_row_layout';
 import { Artist } from '@/relisten/realm/models/artist';
 import { useQuery } from '@/relisten/realm/schema';
@@ -68,7 +64,6 @@ export function PublicPlaylistRow({
     .filter((name): name is string => !!name);
   const followers = playlistFollowerFact(playlist);
   const facts: PlaylistFact[] = [
-    ...playlistSizeFacts(playlist.track_count, playlist.duration_seconds),
     playlistOwnerFact(playlist.owner.username),
     ...(followers ? [followers] : []),
   ];
@@ -86,6 +81,7 @@ export function PublicPlaylistRow({
         artists={artistLine(names)}
         facts={facts}
         trackPlays30d={playlistTrackPlays30d(playlist)}
+        durationSeconds={playlist.duration_seconds}
       />
     </Link>
   );

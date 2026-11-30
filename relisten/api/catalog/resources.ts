@@ -62,7 +62,6 @@ export interface LiveSummaryShowResource {
   show: ShowSummaryResource;
   source: SourceSummaryResource;
   listened_seconds: number;
-  is_anniversary: boolean;
   /** Plays in the window against the show's usual rate, smoothed: 6.6 is 6.6× usual. */
   surprise: number;
   /** The track someone started most recently; it may come from another source. */

@@ -7,9 +7,9 @@ import {
 import { Artist } from '@/relisten/realm/models/artist';
 
 /**
- * A show people are on now: the track they're hearing, how many are on this
- * show, and whether it was played on this date. Tapping it opens the show
- * scrolled to that track, without playing it.
+ * A show people are on now: the track they're hearing and how many are on
+ * this show. Tapping it opens the show scrolled to that track, without
+ * playing it. The chips stay on one line so cards in a tray match in height.
  */
 export function LiveShowCard({
   show,
@@ -34,15 +34,14 @@ export function LiveShowCard({
       nowPlaying={show.nowPlaying?.title}
       chips={
         <>
-          <ExploreChip tone="live" icon="headphones">
-            {formatListeners(show.listeners)} listening
+          <ExploreChip
+            tone="live"
+            icon="headphones"
+            accessibilityLabel={`${formatListeners(show.listeners)} listening`}
+          >
+            {formatListeners(show.listeners)}
           </ExploreChip>
           {showTimesUsual && <ExploreChip>{formatTimesUsual(show.timesUsual)}</ExploreChip>}
-          {show.isOnThisDay && (
-            <ExploreChip tone="highlight" icon="calendar-star">
-              On this day
-            </ExploreChip>
-          )}
         </>
       }
     />

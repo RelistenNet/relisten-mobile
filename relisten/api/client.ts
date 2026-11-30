@@ -237,15 +237,6 @@ export class RelistenApiClient {
     return this.request<LiveSummaryResource>(`/live/summary?${params}`);
   }
 
-  /** Shows with a source added in the last `previousDays`, newest upload first. */
-  recentlyAddedShows(previousDays: number, limit: number) {
-    const params = new URLSearchParams({
-      previous_days: String(previousDays),
-      limit: String(limit),
-    });
-    return this.request<ShowSummaryResource[]>(`/shows/recently-added?${params}`);
-  }
-
   liveHistory(afterSequence?: number) {
     const params = new URLSearchParams({ limit: '200' });
     if (afterSequence !== undefined) {

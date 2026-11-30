@@ -1,30 +1,33 @@
 import { RefreshContextProvider } from '@/relisten/components/refresh_context';
-import { RelistenSectionData } from '@/relisten/components/relisten_section_list';
-import { ShowListContainer, useShowFilters } from '@/relisten/components/shows_list';
-import { Show } from '@/relisten/realm/models/show';
+import { SortDirection } from '@/relisten/components/filtering/filters';
+import { ShowFilterKey, ShowListContainer, useShowFilters } from '@/relisten/components/shows_list';
 import { useTodayShows } from '@/relisten/realm/models/shows/today_shows_repo';
-import { aggregateBy } from '@/relisten/util/group_by';
 import { useMemo } from 'react';
 
-/** Every show from this date, grouped by artist, with the show list's sorts and search. */
+/**
+ * Every show from this date as one list, most popular first, with the show
+ * list's sorts and search. Grouping by artist would keep a popular show under
+ * a quiet artist's name below the fold, so the list isn't grouped.
+ */
 export default function TodayInHistoryPage() {
   const todayShows = useTodayShows();
   const showFilters = useShowFilters();
-
-  const showsByArtist = useMemo<RelistenSectionData<Show>>(() => {
-    const byArtistUuid = aggregateBy([...todayShows.data], (show) => show.artistUuid);
-
-    return Object.values(byArtistUuid)
-      .sort((a, b) => a[0].artist.sortName.localeCompare(b[0].artist.sortName))
-      .map((shows) => ({ sectionTitle: shows[0].artist.name, data: shows }));
-  }, [todayShows.data]);
+  const data = useMemo(() => [{ data: [...todayShows.data] }], [todayShows.data]);
 
   return (
     <RefreshContextProvider networkBackedResults={todayShows}>
       <ShowListContainer
-        data={showsByArtist}
-        filterOptions={{ persistence: { key: 'explore/today/shows' } }}
+        data={data}
+        filterOptions={{
+          persistence: { key: 'explore/today/popular' },
+          default: {
+            persistenceKey: ShowFilterKey.Popular,
+            sortDirection: SortDirection.Descending,
+            active: true,
+          },
+        }}
         filters={showFilters}
+        showArtist
         nonIdealState={{
           noData: {
             title: 'No shows on this date',
