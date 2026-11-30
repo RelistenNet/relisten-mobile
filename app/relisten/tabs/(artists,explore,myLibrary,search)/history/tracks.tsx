@@ -31,14 +31,14 @@ function HistoryHeader({ totalPlayed }: { totalPlayed: number }) {
         <Plur word="track" count={totalPlayed} />
         &nbsp;played
       </RelistenText>
-      <Link href={{ pathname: `/relisten/tabs/${group}/history/statistics` }} asChild>
-        <RelistenButton
-          className="mt-3"
-          icon={<MaterialIcons name="bar-chart" size={20} color="white" />}
-        >
-          Listening Statistics
-        </RelistenButton>
-      </Link>
+      {/* Spacing sits on a wrapper: Link asChild replaces the button's own props. */}
+      <View className="pt-4">
+        <Link href={{ pathname: `/relisten/tabs/${group}/history/statistics` }} asChild>
+          <RelistenButton icon={<MaterialIcons name="bar-chart" size={20} color="white" />}>
+            Listening Statistics
+          </RelistenButton>
+        </Link>
+      </View>
     </View>
   );
 }

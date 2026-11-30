@@ -88,9 +88,11 @@ export function LibraryShowsList({ header }: { header?: ReactElement }) {
         ListHeaderComponent={
           <View>
             {header}
-            <SectionHeader
-              title={`${favoriteShows.length} ${plur('Show', favoriteShows.length)} in My Library`}
-            />
+            <View className="pt-4">
+              <SectionHeader
+                title={`${favoriteShows.length} ${plur('Show', favoriteShows.length)} in My Library`}
+              />
+            </View>
           </View>
         }
         filterOptions={{
