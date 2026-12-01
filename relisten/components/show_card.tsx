@@ -219,8 +219,18 @@ export function ShowCard({
 export function ShowCardLoader({
   showArtist = true,
   showVenue = true,
+  footer,
   ...props
-}: { showArtist: boolean; showVenue: boolean } & ViewProps) {
+}: {
+  showArtist: boolean;
+  showVenue: boolean;
+  /**
+   * The footer of the card that will replace the loader, filled with sample
+   * values. It is laid out invisibly so the loader matches that card's height.
+   * Defaults to a ShowCard's tape and popularity chips.
+   */
+  footer?: React.ReactNode;
+} & ViewProps) {
   const [contentsLayout, setContentsLayout] = useState<
     { width: number; height: number; left: number; top: number } | undefined
   >();
@@ -262,28 +272,32 @@ export function ShowCardLoader({
           showVenue ? ['Venue name loading...', 'Venue location loading...'] : ['Venue loading...']
         }
         footer={
-          <View className="flex-row items-center pt-1 opacity-0">
-            <View className="flex-1 flex-row items-center pr-2">
-              <ShowCardMetaChip className="mr-1">
-                <RelistenText numberOfLines={1} className="text-xs text-gray-100">
-                  99 tapes
-                </RelistenText>
-              </ShowCardMetaChip>
-              <View className="w-1" />
-              <ShowCardMetaChip>
-                <RelistenText numberOfLines={1} className="text-xs font-semibold text-gray-100">
-                  SBD
-                </RelistenText>
-              </ShowCardMetaChip>
+          footer ? (
+            <View className="opacity-0">{footer}</View>
+          ) : (
+            <View className="flex-row items-center pt-1 opacity-0">
+              <View className="flex-1 flex-row items-center pr-2">
+                <ShowCardMetaChip className="mr-1">
+                  <RelistenText numberOfLines={1} className="text-xs text-gray-100">
+                    99 tapes
+                  </RelistenText>
+                </ShowCardMetaChip>
+                <View className="w-1" />
+                <ShowCardMetaChip>
+                  <RelistenText numberOfLines={1} className="text-xs font-semibold text-gray-100">
+                    SBD
+                  </RelistenText>
+                </ShowCardMetaChip>
+              </View>
+              <View className="ml-auto items-end">
+                <ShowCardMetaChip>
+                  <RelistenText numberOfLines={1} className="text-xs text-gray-100">
+                    0.0k 1y
+                  </RelistenText>
+                </ShowCardMetaChip>
+              </View>
             </View>
-            <View className="ml-auto items-end">
-              <ShowCardMetaChip>
-                <RelistenText numberOfLines={1} className="text-xs text-gray-100">
-                  0.0k 1y
-                </RelistenText>
-              </ShowCardMetaChip>
-            </View>
-          </View>
+          )
         }
         onLayout={onContentsLayout}
         textClassName="opacity-0"

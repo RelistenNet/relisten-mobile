@@ -52,26 +52,40 @@ export function ExploreShowCard({
               title={<ShowCardTitle>{displayDate}</ShowCardTitle>}
               subtitle={showArtist ? artist.name : undefined}
               details={[venueName, venueLocation].filter((line): line is string => !!line)}
-              footer={
-                <>
-                  {nowPlaying && (
-                    <View className="flex-row items-center pt-1">
-                      <MaterialCommunityIcons name="play" size={13} color="white" />
-                      <RelistenText className="flex-1 pl-0.5 text-xs text-white" numberOfLines={1}>
-                        {nowPlaying}
-                      </RelistenText>
-                    </View>
-                  )}
-                  <View className="flex-row flex-wrap items-center pt-1.5" style={{ gap: 4 }}>
-                    {chips}
-                  </View>
-                </>
-              }
+              footer={<ExploreShowCardFooter nowPlaying={nowPlaying} chips={chips} />}
             />
           )}
         </Pressable>
       </ShowLink>
     </ShowCardContainer>
+  );
+}
+
+/**
+ * The track people are on and the card's chips. Loaders pass it sample values
+ * so they take the loaded card's height.
+ */
+export function ExploreShowCardFooter({
+  nowPlaying,
+  chips,
+}: {
+  nowPlaying?: string;
+  chips: ReactNode;
+}) {
+  return (
+    <>
+      {nowPlaying && (
+        <View className="flex-row items-center pt-1">
+          <MaterialCommunityIcons name="play" size={13} color="white" />
+          <RelistenText className="flex-1 pl-0.5 text-xs text-white" numberOfLines={1}>
+            {nowPlaying}
+          </RelistenText>
+        </View>
+      )}
+      <View className="flex-row flex-wrap items-center pt-1.5" style={{ gap: 4 }}>
+        {chips}
+      </View>
+    </>
   );
 }
 

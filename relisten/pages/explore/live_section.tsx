@@ -1,5 +1,6 @@
 import { SectionHeader } from '@/relisten/components/section_header';
 import { ShowCardLoader } from '@/relisten/components/show_card';
+import { ExploreChip, ExploreShowCardFooter } from '@/relisten/pages/explore/explore_show_card';
 import { ExploreTray } from '@/relisten/pages/explore/explore_tray';
 import { capPerArtist, formatListeners } from '@/relisten/pages/explore/live_listeners';
 import { LiveShowCard } from '@/relisten/pages/explore/live_show_card';
@@ -68,13 +69,29 @@ export function DeepCutsSection({ live, loading }: LiveListenersState) {
   );
 }
 
-/** The section's header over a loading card, as Today in History shows while it loads. */
+/**
+ * The section's header over a loading card, as Today in History shows while it
+ * loads. The loader takes a live card's footer so the section keeps its height.
+ */
 function PlaceholderSection(props: Pick<ComponentProps<typeof SectionHeader>, 'title' | 'seeAll'>) {
   return (
     <View>
       <SectionHeader {...props} />
       <ExploreTray>
-        <ShowCardLoader showArtist showVenue />
+        <ShowCardLoader
+          showArtist
+          showVenue
+          footer={
+            <ExploreShowCardFooter
+              nowPlaying="Track loading"
+              chips={
+                <ExploreChip tone="live" icon="headphones">
+                  ~0
+                </ExploreChip>
+              }
+            />
+          }
+        />
       </ExploreTray>
     </View>
   );
