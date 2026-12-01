@@ -40,7 +40,10 @@ export function LiveSection({ live, loading }: LiveListenersState) {
           accessibilityLabel={`Live, ${spokenListeners(live.listeners)}`}
           className="text-m font-bold"
         >
-          Live · {formatListeners(live.listeners)} listening
+          Live{'  '}
+          <RelistenText className="text-m font-normal text-gray-300">
+            {formatListeners(live.listeners)} listening
+          </RelistenText>
         </RelistenText>
       </SectionHeader>
       <ExploreTray>
