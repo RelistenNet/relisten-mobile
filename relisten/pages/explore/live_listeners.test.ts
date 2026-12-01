@@ -4,7 +4,12 @@ vi.mock('expo-crypto', () => ({ getRandomValues: (bytes: Uint8Array) => bytes })
 
 import type { LiveSummaryResource } from '@/relisten/api/catalog/resources';
 import { formatUuidTypedId } from '@/relisten/util/typed_uuid_id';
-import { formatListeners, formatTimesUsual, summarizeLiveListeners } from './live_listeners';
+import {
+  capPerArtist,
+  formatListeners,
+  formatTimesUsual,
+  summarizeLiveListeners,
+} from './live_listeners';
 
 const GD = '6d3b0c2c-1f7a-4d6b-9a77-0b5b9d3f1a01';
 const PHISH = '0f0c5e1e-2a3b-4c5d-8e9f-a0b1c2d3e4f5';
@@ -117,6 +122,20 @@ describe('live listeners', () => {
     );
 
     expect(live.deepCuts.map((s) => s.artist)).toEqual(['Phish', 'Grateful Dead']);
+  });
+
+  it('caps a mixed tray per artist without reordering it', () => {
+    const live = summarizeLiveListeners(
+      summary(15, { shows: [show(GD, 900), show(GD, 800), show(PHISH, 700), show(GD, 600)] }),
+      known
+    );
+
+    // The third Grateful Dead show is dropped; Phish keeps its place between.
+    expect(capPerArtist(live.shows, 2).map((s) => s.artist)).toEqual([
+      'Grateful Dead',
+      'Grateful Dead',
+      'Phish',
+    ]);
   });
 
   it('formats counts and rates for display', () => {

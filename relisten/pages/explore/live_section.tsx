@@ -1,11 +1,17 @@
 import { SectionHeader } from '@/relisten/components/section_header';
 import { ExploreTray } from '@/relisten/pages/explore/explore_tray';
-import { formatListeners, type LiveListeners } from '@/relisten/pages/explore/live_listeners';
+import {
+  capPerArtist,
+  formatListeners,
+  type LiveListeners,
+} from '@/relisten/pages/explore/live_listeners';
 import { LiveShowCard } from '@/relisten/pages/explore/live_show_card';
 import { Artist } from '@/relisten/realm/models/artist';
 import { View } from 'react-native';
 
 const TRAY_SIZE = 10;
+/** The summary allows 10 per artist for the Live screen; these trays mix artists. */
+const MAX_PER_ARTIST = 4;
 
 /**
  * The shows people are on right now, across artists. The header carries the
@@ -23,9 +29,11 @@ export function LiveSection({ live }: { live: LiveListeners<Artist> | undefined 
         seeAll={{ pathname: '/relisten/tabs/(explore)/live' }}
       />
       <ExploreTray>
-        {live.shows.slice(0, TRAY_SIZE).map((show) => (
-          <LiveShowCard key={show.sourceUuid} show={show} />
-        ))}
+        {capPerArtist(live.shows, MAX_PER_ARTIST)
+          .slice(0, TRAY_SIZE)
+          .map((show) => (
+            <LiveShowCard key={show.sourceUuid} show={show} />
+          ))}
       </ExploreTray>
     </View>
   );
@@ -44,7 +52,7 @@ export function DeepCutsSection({ live }: { live: LiveListeners<Artist> | undefi
     <View>
       <SectionHeader title="Deep Cuts" />
       <ExploreTray>
-        {live.deepCuts.map((show) => (
+        {capPerArtist(live.deepCuts, MAX_PER_ARTIST).map((show) => (
           <LiveShowCard key={show.sourceUuid} show={show} showTimesUsual />
         ))}
       </ExploreTray>

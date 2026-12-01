@@ -134,6 +134,23 @@ function liveShow<TArtist>(
   };
 }
 
+/**
+ * Keeps each artist's first `maxPerArtist` shows, in order, so a tray that
+ * mixes artists isn't filled by the one band most people are on.
+ */
+export function capPerArtist<TArtist>(
+  shows: ReadonlyArray<LiveShow<TArtist>>,
+  maxPerArtist: number
+) {
+  const keptPerArtist = new Map<TArtist, number>();
+
+  return shows.filter((show) => {
+    const kept = keptPerArtist.get(show.artist) ?? 0;
+    keptPerArtist.set(show.artist, kept + 1);
+    return kept < maxPerArtist;
+  });
+}
+
 function isPresent<T>(value: T | undefined): value is T {
   return value !== undefined;
 }

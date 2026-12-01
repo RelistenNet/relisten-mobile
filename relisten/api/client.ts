@@ -222,7 +222,8 @@ export class RelistenApiClient {
 
   /**
    * Listening over the last 15 minutes: every artist, the 50 busiest shows
-   * (the server's limit) with at most 4 per artist, and the deep cuts.
+   * (the server's limit) with at most 10 per artist, and the deep cuts. The
+   * Live screen shows each artist's 10; Explore's trays cap them lower.
    */
   liveSummary(monthDay: string) {
     const params = new URLSearchParams({
@@ -230,7 +231,7 @@ export class RelistenApiClient {
       sort: 'plays',
       artists_limit: '50',
       shows_limit: '50',
-      max_per_artist: '4',
+      max_per_artist: '10',
       month_day: monthDay,
     });
     return this.request<LiveSummaryResource>(`/live/summary?${params}`);
