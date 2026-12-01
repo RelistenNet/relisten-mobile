@@ -1,6 +1,7 @@
 import { confirmDestructiveAction } from '@/relisten/components/menus/confirm_destructive_action';
 import { DownloadManager } from '@/relisten/offline/download_manager';
 import type { PlaylistRowGroup } from '@/relisten/playlists/playlist_hooks';
+import { log } from '@/relisten/util/logging';
 import { useRef, useState } from 'react';
 
 /**
@@ -24,9 +25,9 @@ export function useRemovePlaylistDownloads(groups: PlaylistRowGroup[]) {
     removingRef.current = true;
     setRemoving(true);
 
-    await Promise.allSettled(
-      downloadedTracks.map((track) => DownloadManager.SHARED_INSTANCE.removeDownload(track))
-    );
+    await DownloadManager.SHARED_INSTANCE.removeDownloads(downloadedTracks).catch((error) => {
+      log.warn('Unable to remove playlist downloads', error);
+    });
 
     removingRef.current = false;
     setRemoving(false);

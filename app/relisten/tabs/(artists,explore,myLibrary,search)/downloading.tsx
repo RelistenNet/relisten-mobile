@@ -10,7 +10,10 @@ import { useNavigation } from 'expo-router';
 import { useEffect } from 'react';
 import { DisappearingHeaderScreen } from '@/relisten/components/screens/disappearing_title_screen';
 import dayjs from 'dayjs';
-import { SourceTrackOfflineIndicator } from '@/relisten/components/source/source_track_offline_indicator';
+import {
+  offlineIndicatorState,
+  SourceTrackOfflineIndicator,
+} from '@/relisten/components/source/source_track_offline_indicator';
 import { TrackWithArtist } from '@/relisten/components/source/source_track_with_artist';
 import { RelistenSectionList } from '@/relisten/components/relisten_section_list';
 import { RelistenButton } from '@/relisten/components/relisten_button';
@@ -76,7 +79,7 @@ const DownloadListItem = ({ item }: { item: SourceTrackOfflineInfo }) => {
       sourceTrack={sourceTrack}
       offlineIndicator={false}
       subtitleColumn={true}
-      indicatorComponent={<SourceTrackOfflineIndicator offlineInfo={item} />}
+      indicatorComponent={<SourceTrackOfflineIndicator state={offlineIndicatorState(item)} />}
     >
       <DownloadStatusTime item={item} />
     </TrackWithArtist>

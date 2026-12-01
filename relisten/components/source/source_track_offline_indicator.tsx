@@ -42,23 +42,52 @@ export function SourceTrackSucceededIndicator({
  * this component wakes on each progress tick, not the list that holds it.
  */
 function ObservedDownloadPie({
-  offlineInfo,
+  sourceTrackUuid,
+  initialPercent,
   size,
   color,
 }: {
-  offlineInfo: SourceTrackOfflineInfo;
+  sourceTrackUuid: string;
+  initialPercent: number;
   size: number;
   color: string;
 }) {
-  const live = useObject(SourceTrackOfflineInfo, offlineInfo.sourceTrackUuid, ['percent']);
-  return <Progress.Pie size={size} color={color} progress={(live ?? offlineInfo).percent} />;
+  const live = useObject(SourceTrackOfflineInfo, sourceTrackUuid, ['percent']);
+  return <Progress.Pie size={size} color={color} progress={live?.percent ?? initialPercent} />;
+}
+
+/** A download's state as plain values, which is what the indicator takes. */
+export interface OfflineIndicatorState {
+  sourceTrackUuid: string;
+  status: SourceTrackOfflineInfoStatus;
+  percent: number;
+}
+
+/**
+ * Reads the indicator's values from a track's offline info. Rows pass these
+ * values, not the Realm object: removing a download deletes the object, and
+ * React's development prop diff reads old props, so an object prop would make
+ * the next commit throw.
+ */
+export function offlineIndicatorState(
+  offlineInfo: SourceTrackOfflineInfo | null | undefined
+): OfflineIndicatorState | undefined {
+  if (!offlineInfo?.isValid()) {
+    return undefined;
+  }
+
+  return {
+    sourceTrackUuid: offlineInfo.sourceTrackUuid,
+    status: offlineInfo.status,
+    percent: offlineInfo.percent,
+  };
 }
 
 export function SourceTrackOfflineIndicator({
-  offlineInfo,
+  state,
   observeProgress = false,
 }: {
-  offlineInfo: SourceTrackOfflineInfo | undefined;
+  state: OfflineIndicatorState | undefined;
   /**
    * Watch download progress here, for a caller whose query leaves `percent`
    * out so its rows don't re-render on every tick (playlists). Other callers
@@ -70,7 +99,7 @@ export function SourceTrackOfflineIndicator({
   const { fontScale } = useWindowDimensions();
   const controlSize = SIZE * accessibleControlScale(fontScale);
 
-  if (!offlineInfo) {
+  if (!state) {
     return <></>;
   }
 
@@ -78,7 +107,7 @@ export function SourceTrackOfflineIndicator({
 
   const color = colors.gray['400'] as string;
 
-  switch (offlineInfo.status) {
+  switch (state.status) {
     case SourceTrackOfflineInfoStatus.UNKNOWN:
       contents = <MaterialCommunityIcons name="download-off" size={controlSize} color={color} />;
       break;
@@ -97,9 +126,14 @@ export function SourceTrackOfflineIndicator({
           className="items-center justify-center"
         >
           {observeProgress ? (
-            <ObservedDownloadPie offlineInfo={offlineInfo} size={pieSize} color={color} />
+            <ObservedDownloadPie
+              sourceTrackUuid={state.sourceTrackUuid}
+              initialPercent={state.percent}
+              size={pieSize}
+              color={color}
+            />
           ) : (
-            <Progress.Pie size={pieSize} color={color} progress={offlineInfo.percent} />
+            <Progress.Pie size={pieSize} color={color} progress={state.percent} />
           )}
         </View>
       );

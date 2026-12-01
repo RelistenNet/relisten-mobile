@@ -1,7 +1,10 @@
 import { TrackDuration } from '@/relisten/components/track_duration';
 import { RelistenPlaybackState } from '@/modules/relisten-audio-player';
 import { RelistenText } from '@/relisten/components/relisten_text';
-import { SourceTrackOfflineIndicator } from '@/relisten/components/source/source_track_offline_indicator';
+import {
+  offlineIndicatorState,
+  SourceTrackOfflineIndicator,
+} from '@/relisten/components/source/source_track_offline_indicator';
 import {
   useRelistenPlayer,
   useRelistenPlayerPlaybackState,
@@ -113,7 +116,7 @@ export function PlayerQueueTrayRow({
       >
         {current && <CurrentTrackPlaybackButton />}
         {/* Centered in the row beside the duration, as on show and playlist rows. */}
-        <SourceTrackOfflineIndicator offlineInfo={source.offlineInfo} />
+        <SourceTrackOfflineIndicator state={offlineIndicatorState(source.offlineInfo)} />
         <View className="ml-2 h-11 justify-center">
           <TrackDuration duration={source.humanizedDuration} />
         </View>

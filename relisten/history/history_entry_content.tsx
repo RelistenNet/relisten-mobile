@@ -1,5 +1,8 @@
 import { RelistenText } from '@/relisten/components/relisten_text';
-import { SourceTrackOfflineIndicator } from '@/relisten/components/source/source_track_offline_indicator';
+import {
+  offlineIndicatorState,
+  SourceTrackOfflineIndicator,
+} from '@/relisten/components/source/source_track_offline_indicator';
 import { playerTrackMetadata } from '@/relisten/player/ui/player_display_helpers';
 import { SourceTrack } from '@/relisten/realm/models/source_track';
 import { type ReactNode } from 'react';
@@ -28,7 +31,7 @@ export function HistoryEntryContent({
         <RelistenText className="mt-[3px] text-sm text-gray-300/70">{metadata}</RelistenText>
       </View>
       {/* Centered in the row beside the timestamp, as show rows place it beside the duration. */}
-      <SourceTrackOfflineIndicator offlineInfo={sourceTrack.offlineInfo} />
+      <SourceTrackOfflineIndicator state={offlineIndicatorState(sourceTrack.offlineInfo)} />
       {trailing ? <View className="ml-2">{trailing}</View> : null}
       {action}
     </View>

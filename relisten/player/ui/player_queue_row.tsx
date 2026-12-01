@@ -1,6 +1,9 @@
 import { TrackDuration } from '@/relisten/components/track_duration';
 import { RelistenText } from '@/relisten/components/relisten_text';
-import { SourceTrackOfflineIndicator } from '@/relisten/components/source/source_track_offline_indicator';
+import {
+  offlineIndicatorState,
+  SourceTrackOfflineIndicator,
+} from '@/relisten/components/source/source_track_offline_indicator';
 import { useRelistenPlayer } from '@/relisten/player/relisten_player_hooks';
 import { PlayerQueueTrack } from '@/relisten/player/relisten_player_queue';
 import {
@@ -87,7 +90,7 @@ function QueueTrackRow({
             </RelistenText>
           </View>
         </TouchableOpacity>
-        <SourceTrackOfflineIndicator offlineInfo={sourceTrack.offlineInfo} />
+        <SourceTrackOfflineIndicator state={offlineIndicatorState(sourceTrack.offlineInfo)} />
         <View className="ml-2.5">
           <TrackDuration duration={sourceTrack.humanizedDuration} />
         </View>

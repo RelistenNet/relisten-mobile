@@ -6,7 +6,10 @@ import { RelistenPlaybackState } from '@/modules/relisten-audio-player';
 import { OverflowMenuTrigger } from '@/relisten/components/menus/overflow_menu_trigger';
 import { RelistenText } from '@/relisten/components/relisten_text';
 import { SoundIndicator } from '@/relisten/components/sound_indicator';
-import { SourceTrackOfflineIndicator } from '@/relisten/components/source/source_track_offline_indicator';
+import {
+  offlineIndicatorState,
+  SourceTrackOfflineIndicator,
+} from '@/relisten/components/source/source_track_offline_indicator';
 import { useRelistenPlayerPlaybackState } from '@/relisten/player/relisten_player_hooks';
 import { useRelistenPlayerCurrentTrack } from '@/relisten/player/relisten_player_queue_hooks';
 import type {
@@ -344,7 +347,7 @@ export const PlaylistTrackRow = memo(function PlaylistTrackRow({
           {hasDetails && (
             <View className={tw('ml-2 flex-row items-center', { 'opacity-60': !canPlay })}>
               <SourceTrackOfflineIndicator
-                offlineInfo={row.sourceTrack!.offlineInfo}
+                state={offlineIndicatorState(row.sourceTrack!.offlineInfo)}
                 observeProgress
               />
               <View className="ml-2">

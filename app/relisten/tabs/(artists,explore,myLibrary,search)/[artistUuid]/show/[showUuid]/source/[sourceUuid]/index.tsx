@@ -168,9 +168,9 @@ export default function Page() {
     isRemovingDownloadsRef.current = true;
     setIsRemovingDownloads(true);
 
-    await Promise.allSettled(
-      showTracks.map((track) => DownloadManager.SHARED_INSTANCE.removeDownload(track))
-    );
+    await DownloadManager.SHARED_INSTANCE.removeDownloads(showTracks).catch((error) => {
+      logger.warn('Unable to remove show downloads', error);
+    });
 
     isRemovingDownloadsRef.current = false;
     setIsRemovingDownloads(false);

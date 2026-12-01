@@ -306,9 +306,7 @@ export class DownloadManager {
         .objects(SourceTrackOfflineInfo)
         .filtered('status != $0', SourceTrackOfflineInfoStatus.Succeeded);
 
-      for (const offlineInfo of offlineInfos) {
-        await this.removeDownload(offlineInfo.sourceTrack);
-      }
+      await this.removeDownloads(tracksOf(offlineInfos));
     }
   }
 
@@ -316,11 +314,7 @@ export class DownloadManager {
     await this.removeAllPendingDownloads();
 
     if (realm) {
-      const offlineInfos = realm.objects(SourceTrackOfflineInfo);
-
-      for (const offlineInfo of offlineInfos) {
-        await this.removeDownload(offlineInfo.sourceTrack);
-      }
+      await this.removeDownloads(tracksOf(realm.objects(SourceTrackOfflineInfo)));
     }
   }
 
@@ -362,50 +356,54 @@ export class DownloadManager {
   }
 
   async removeDownload(sourceTrack: SourceTrack) {
-    if (this.removingDownloadTasks.has(sourceTrack.uuid)) {
-      logger.debug(`${sourceTrack.uuid} is already being removed`);
+    await this.removeDownloads([sourceTrack]);
+  }
+
+  /**
+   * Cancels and deletes several tracks' downloads, then clears their offline
+   * info in one Realm write. One write means screens re-render once, not once
+   * per track; a playlist or show can hold hundreds.
+   */
+  async removeDownloads(sourceTracks: ReadonlyArray<SourceTrack>) {
+    const tracks = sourceTracks.filter((track) => {
+      if (this.removingDownloadTasks.has(track.uuid)) {
+        logger.debug(`${track.uuid} is already being removed`);
+        return false;
+      }
+
+      return true;
+    });
+
+    if (tracks.length === 0) {
       return;
     }
 
-    this.removingDownloadTasks.add(sourceTrack.uuid);
+    const uuids = tracks.map((track) => track.uuid);
+    uuids.forEach((uuid) => this.removingDownloadTasks.add(uuid));
 
     try {
-      // remove task, if it exists
-      const task = this.downloadTaskById(sourceTrack.uuid);
-
-      if (task) {
-        task.promise.cancel();
+      for (const track of tracks) {
+        this.downloadTaskById(track.uuid)?.promise.cancel();
+        deleteDownloadedFile(track);
       }
 
-      // delete file, if it exists
-      try {
-        const downloadedFile = new File(sourceTrack.downloadedFileLocation());
-        if (downloadedFile.exists) {
-          downloadedFile.delete();
-        }
-      } catch {
-        /* empty */
-      }
-
-      // remove SourceTrackOfflineInfo
-      const activeRealm = realm;
-      if (activeRealm) {
-        activeRealm.write(() => {
-          if (!sourceTrack.isValid()) {
-            return;
+      realm?.write(() => {
+        for (const track of tracks) {
+          if (!track.isValid()) {
+            continue;
           }
 
-          const offlineInfo = sourceTrack.offlineInfo;
+          const offlineInfo = track.offlineInfo;
 
-          sourceTrack.offlineInfo = undefined;
+          track.offlineInfo = undefined;
           if (offlineInfo?.isValid()) {
-            activeRealm.delete(offlineInfo);
+            realm!.delete(offlineInfo);
           }
-        });
-      }
+        }
+      });
     } finally {
       this.emitRemainingDownloadsChanged();
-      this.removingDownloadTasks.delete(sourceTrack.uuid);
+      uuids.forEach((uuid) => this.removingDownloadTasks.delete(uuid));
     }
   }
 
@@ -620,5 +618,21 @@ export class DownloadManager {
         this.runningDownloadTasks.splice(this.runningDownloadTasks.indexOf(downloadTask), 1);
         this.maybeStartQueuedDownloads().then(() => {});
       });
+  }
+}
+
+/** The tracks behind these offline infos, copied out before any are deleted. */
+function tracksOf(offlineInfos: Iterable<SourceTrackOfflineInfo>): SourceTrack[] {
+  return [...offlineInfos].map((offlineInfo) => offlineInfo.sourceTrack).filter(Boolean);
+}
+
+function deleteDownloadedFile(sourceTrack: SourceTrack) {
+  try {
+    const downloadedFile = new File(sourceTrack.downloadedFileLocation());
+    if (downloadedFile.exists) {
+      downloadedFile.delete();
+    }
+  } catch {
+    // A missing or unreadable file leaves nothing to delete.
   }
 }

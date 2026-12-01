@@ -3,7 +3,10 @@ import { RelistenPlaybackState } from '@/modules/relisten-audio-player';
 import { ItemSeparator } from '@/relisten/components/item_separator';
 import { RelistenText } from '@/relisten/components/relisten_text';
 import { SoundIndicator } from '@/relisten/components/sound_indicator';
-import { SourceTrackOfflineIndicator } from '@/relisten/components/source/source_track_offline_indicator';
+import {
+  offlineIndicatorState,
+  SourceTrackOfflineIndicator,
+} from '@/relisten/components/source/source_track_offline_indicator';
 import { useRelistenPlayerPlaybackState } from '@/relisten/player/relisten_player_hooks';
 import { useRelistenPlayerCurrentTrack } from '@/relisten/player/relisten_player_queue_hooks';
 import type { PlayShow } from '@/relisten/player/ui/source_track_actions_menu';
@@ -93,7 +96,7 @@ export const SourceTrackComponent = ({
             <RelistenText className="shrink py-2 pr-2 text-lg">{sourceTrack.title}</RelistenText>
             <View className="flex-1" />
             <View className="shrink-0 flex-row items-center">
-              <SourceTrackOfflineIndicator offlineInfo={sourceTrack.offlineInfo} />
+              <SourceTrackOfflineIndicator state={offlineIndicatorState(sourceTrack.offlineInfo)} />
               <View className="ml-2">
                 <TrackDuration duration={sourceTrack.humanizedDuration} />
               </View>
