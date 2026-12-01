@@ -10,7 +10,7 @@ import {
   ViewInstance,
   ViewProps,
 } from 'react-native';
-import { List as ListContentLoader } from 'react-content-loader/native';
+import ContentLoader, { Rect } from 'react-content-loader/native';
 import Plur from './plur';
 import { ShowLink } from '@/relisten/util/push_show';
 import { PopularityIndicator } from '@/relisten/components/popularity_indicator';
@@ -220,6 +220,7 @@ export function ShowCardLoader({
   showArtist = true,
   showVenue = true,
   footer,
+  footerRows = 1,
   ...props
 }: {
   showArtist: boolean;
@@ -230,6 +231,8 @@ export function ShowCardLoader({
    * Defaults to a ShowCard's tape and popularity chips.
    */
   footer?: React.ReactNode;
+  /** How many lines `footer` takes, so the loader draws a bar for each. */
+  footerRows?: number;
 } & ViewProps) {
   const [contentsLayout, setContentsLayout] = useState<
     { width: number; height: number; left: number; top: number } | undefined
@@ -304,18 +307,73 @@ export function ShowCardLoader({
       />
       {contentsLayout && (
         <View
-          className={`absolute left-[${contentsLayout.left}px] top-[${contentsLayout.top}px] p-1 pl-3`}
+          className="absolute"
+          style={{ left: contentsLayout.left, top: contentsLayout.top }}
+          pointerEvents="none"
         >
-          <ListContentLoader
-            width={contentsLayout.width - 8}
-            height={contentsLayout.height - 8}
-            foregroundColor="rgb(160, 160, 160)"
-            backgroundColor="rgb(130, 130, 130)"
-            opacity={0.8}
+          <ShowCardLoaderLines
+            width={contentsLayout.width}
+            height={contentsLayout.height}
+            rows={1 + (showArtist ? 1 : 0) + (showVenue ? 2 : 1) + footerRows}
           />
         </View>
       )}
     </ShowCardContainer>
+  );
+}
+
+/** Bar widths, as fractions of the card's text width, for the rows after the title. */
+const LOADER_ROW_WIDTHS = [0.5, 0.8, 0.62, 0.7];
+/** The card's padding (p-2). */
+const LOADER_INSET = 8;
+
+/**
+ * One bar per line of the card it stands in for, drawn at the card's own size
+ * and top-aligned like its text: a wider title, the lines under it, and a pill
+ * where the chips go.
+ */
+function ShowCardLoaderLines({
+  width,
+  height,
+  rows,
+}: {
+  width: number;
+  height: number;
+  rows: number;
+}) {
+  const textWidth = width - LOADER_INSET * 2;
+  const pitch = (height - LOADER_INSET * 2) / rows;
+
+  const bars = Array.from({ length: rows }, (_, row) => {
+    const top = LOADER_INSET + row * pitch;
+
+    if (row === 0) {
+      return (
+        <Rect key={row} x={LOADER_INSET} y={top + 3} rx={4} width={textWidth * 0.6} height={12} />
+      );
+    }
+
+    if (row === rows - 1) {
+      return (
+        <Rect key={row} x={LOADER_INSET} y={top + 3} rx={7} width={textWidth * 0.28} height={14} />
+      );
+    }
+
+    const barWidth = textWidth * LOADER_ROW_WIDTHS[(row - 1) % LOADER_ROW_WIDTHS.length];
+    return <Rect key={row} x={LOADER_INSET} y={top + 5} rx={3} width={barWidth} height={8} />;
+  });
+
+  return (
+    <ContentLoader
+      width={width}
+      height={height}
+      viewBox={`0 0 ${width} ${height}`}
+      foregroundColor="rgb(160, 160, 160)"
+      backgroundColor="rgb(130, 130, 130)"
+      opacity={0.5}
+    >
+      {bars}
+    </ContentLoader>
   );
 }
 

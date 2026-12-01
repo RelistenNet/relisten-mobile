@@ -81,6 +81,7 @@ function PlaceholderSection(props: Pick<ComponentProps<typeof SectionHeader>, 't
         <ShowCardLoader
           showArtist
           showVenue
+          footerRows={2}
           footer={
             <ExploreShowCardFooter
               nowPlaying="Track loading"
