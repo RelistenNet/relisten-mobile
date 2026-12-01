@@ -42,6 +42,7 @@ import { FollowedPlaylistView } from '@/relisten/pages/playlists/followed_playli
 import { usePlaylistSyncService } from '@/relisten/realm/root_services';
 import { useFavorite } from '@/relisten/library/favorite_hooks';
 import { useShouldMakeNetworkRequests } from '@/relisten/util/netinfo';
+import { useRemovePlaylistDownloads } from '@/relisten/playlists/ui/playlist_download_actions';
 import { useGroupSegment } from '@/relisten/util/routes';
 
 export default function PlaylistDetailPage() {
@@ -52,6 +53,7 @@ export default function PlaylistDetailPage() {
   const playlist = usePlaylist(playlistId);
   const allGroups = usePlaylistGroups(playlistId);
   const layout = usePlaylistLayout(allGroups);
+  const downloads = useRemovePlaylistDownloads(allGroups);
   // What the name and description held when editing began; null when not editing.
   const [initialDraft, setInitialDraft] = useState<Draft | null>(null);
   const editing = initialDraft !== null;
@@ -222,6 +224,14 @@ export default function PlaylistDetailPage() {
             >
               Show Downloaded Only
             </Stack.Toolbar.MenuAction>
+            <Stack.Toolbar.MenuAction
+              destructive
+              disabled={!downloads.canRemove}
+              icon={nativeMenuIcons.delete}
+              onPress={downloads.confirmRemove}
+            >
+              {downloads.removing ? 'Removing Downloads…' : 'Remove All Downloads…'}
+            </Stack.Toolbar.MenuAction>
           </Stack.Toolbar.Menu>
           <Stack.Toolbar.Menu inline>
             <Stack.Toolbar.MenuAction
@@ -291,6 +301,7 @@ export default function PlaylistDetailPage() {
               byline={sharingLine(playlist)}
               description={playlist.description}
               audience={audience}
+              hasAudience={hasPublicPlaylistAudience(playlist)}
               trackCount={playlist.entryCount}
               groups={allGroups}
               notice={<PlaylistSyncNotice playlist={playlist} />}

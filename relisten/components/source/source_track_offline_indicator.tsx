@@ -12,6 +12,11 @@ import { useObject } from '@/relisten/realm/schema';
 import { accessibleControlScale } from '@/relisten/util/accessible_control_scale';
 
 const SIZE = 18;
+/**
+ * Material Community icons draw their circle in 20 of each 24 units, so a pie
+ * at the full size looks bigger than the downloaded icon that replaces it.
+ */
+const ICON_CIRCLE_SCALE = 20 / 24;
 
 /**
  * The mark for something on this phone: a downloaded track, or a show, artist
@@ -82,13 +87,24 @@ export function SourceTrackOfflineIndicator({
         <MaterialCommunityIcons name="progress-download" size={controlSize} color={color} />
       );
       break;
-    case SourceTrackOfflineInfoStatus.Downloading:
-      contents = observeProgress ? (
-        <ObservedDownloadPie offlineInfo={offlineInfo} size={controlSize} color={color} />
-      ) : (
-        <Progress.Pie size={controlSize} color={color} progress={offlineInfo.percent} />
+    case SourceTrackOfflineInfoStatus.Downloading: {
+      const pieSize = controlSize * ICON_CIRCLE_SCALE;
+      // The box keeps the icons' footprint, so the row doesn't move when the
+      // pie turns into the downloaded icon.
+      contents = (
+        <View
+          style={{ width: controlSize, height: controlSize }}
+          className="items-center justify-center"
+        >
+          {observeProgress ? (
+            <ObservedDownloadPie offlineInfo={offlineInfo} size={pieSize} color={color} />
+          ) : (
+            <Progress.Pie size={pieSize} color={color} progress={offlineInfo.percent} />
+          )}
+        </View>
       );
       break;
+    }
     case SourceTrackOfflineInfoStatus.Failed:
       contents = <MaterialCommunityIcons name="download-off" size={controlSize} color={color} />;
       break;

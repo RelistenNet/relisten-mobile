@@ -83,18 +83,36 @@ describe('searchedGroups', () => {
     expect(searchedGroups(groups, '#t=6')).toEqual([]);
     expect(searchedGroups(groups, '*classic*')).toEqual([]);
   });
+});
 
-  it('does not match an intro that Show Downloaded Only hides', () => {
-    const downloaded = groups.map((g) => ({
-      ...g,
-      entries: g.entries.map((row) => ({
+describe('downloadedGroups', () => {
+  it('keeps text and intros but drops tracks that are not downloaded', () => {
+    const downloaded = (row: PlaylistRowEntry) =>
+      ({
         ...row,
         sourceTrack: row.sourceTrack && {
           ...row.sourceTrack,
           offlineInfo: { isPlayableOffline: () => true },
         },
-      })) as PlaylistRowEntry[],
-    }));
-    expect(searchedGroups(downloadedGroups(downloaded), 'classic')).toEqual([]);
+      }) as PlaylistRowEntry;
+    const groups = [
+      group(
+        'a',
+        [downloaded(track('1', 'Scarlet', 'Barton Hall')), track('2', 'Fire', 'Barton')],
+        'Intro'
+      ),
+      group('b', [track('3', 'Morning Dew', 'Winterland')]),
+      group('c', [text('4', 'A quiet interlude')]),
+      group('d', [], 'Set two opens'),
+    ];
+
+    const kept = downloadedGroups(groups);
+
+    expect(entryIds(kept)).toEqual([
+      ['a', ['1']],
+      ['c', ['4']],
+      ['d', []],
+    ]);
+    expect(kept[0].descriptionMarkdown).toBe('Intro');
   });
 });

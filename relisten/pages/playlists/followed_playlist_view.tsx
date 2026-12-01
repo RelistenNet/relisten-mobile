@@ -1,4 +1,5 @@
 import { usePublicPlaylistAudience } from '@/relisten/playlists/ui/playlist_audience';
+import { useRemovePlaylistDownloads } from '@/relisten/playlists/ui/playlist_download_actions';
 import { Stack } from 'expo-router';
 import { useState } from 'react';
 import { Alert, View } from 'react-native';
@@ -37,6 +38,7 @@ export function FollowedPlaylistView({
   const reader = usePlaylistReaderActions();
   const [downloadedOnly, setDownloadedOnly] = useState(false);
   const search = usePlaylistSearch();
+  const downloads = useRemovePlaylistDownloads(groups);
   const { playlistId, publicCode, unavailable } = playlist;
   const audience = usePublicPlaylistAudience(unavailable ? null : publicCode);
   const name = playlistDisplayName(playlist);
@@ -71,6 +73,7 @@ export function FollowedPlaylistView({
           reader={reader}
           downloadedOnly={downloadedOnly}
           onToggleDownloadedOnly={() => setDownloadedOnly(!downloadedOnly)}
+          downloads={downloads}
           onSearch={search.open}
         />
       ) : null}
@@ -90,6 +93,7 @@ export function FollowedPlaylistView({
             byline={playlist.ownerUsername ? `by @${playlist.ownerUsername}` : undefined}
             description={playlist.description}
             audience={audience}
+            hasAudience
             trackCount={playlist.entryCount}
             groups={groups}
             actions={{

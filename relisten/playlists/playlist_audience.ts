@@ -49,6 +49,20 @@ export function playlistFollowerFact(audience?: PlaylistAudience | null): Playli
   };
 }
 
+/** Track plays in the last 30 days as a fact; undefined when there were none. */
+export function playlistPlaysFact(audience?: PlaylistAudience | null): PlaylistFact | undefined {
+  const plays = playlistTrackPlays30d(audience);
+  if (!plays) {
+    return undefined;
+  }
+
+  return {
+    icon: 'play',
+    label: `${plays.toLocaleString()} ${plays === 1 ? 'play' : 'plays'}`,
+    spoken: `${plays.toLocaleString()} track ${plays === 1 ? 'play' : 'plays'} in the last 30 days`,
+  };
+}
+
 /** Track plays in the last 30 days, or undefined when there were none. */
 export function playlistTrackPlays30d(audience?: PlaylistAudience | null): number | undefined {
   return audience?.popularity?.windows['30d'].plays || undefined;

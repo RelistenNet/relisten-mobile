@@ -21,6 +21,7 @@ import {
 } from '@/relisten/playlists/ui/playlist_reading_view';
 import { usePlaylistReaderActions } from '@/relisten/playlists/ui/playlist_reader_actions';
 import { ReaderPlaylistMenu } from '@/relisten/playlists/ui/reader_playlist_menu';
+import { useRemovePlaylistDownloads } from '@/relisten/playlists/ui/playlist_download_actions';
 import { sharePlaylistLink } from '@/relisten/playlists/ui/playlist_share_actions';
 import { UNAVAILABLE_PLAYLIST } from '@/relisten/playlists/ui/sharing_messages';
 import { usePlaylistSharingService } from '@/relisten/realm/root_services';
@@ -55,6 +56,7 @@ export default function PublicPlaylistPage() {
 
   const snapshot = load.state === 'ready' ? load.snapshot : undefined;
   const groups = useSnapshotRowGroups(snapshot?.segments ?? NO_SEGMENTS);
+  const downloads = useRemovePlaylistDownloads(groups);
   usePlaylistHydration(snapshot?.playlist_id ?? '', groups, online);
 
   // The listener's own copy of this playlist: by code when it is already
@@ -151,6 +153,7 @@ export default function PublicPlaylistPage() {
         reader={reader}
         downloadedOnly={downloadedOnly}
         onToggleDownloadedOnly={() => setDownloadedOnly(!downloadedOnly)}
+        downloads={downloads}
         onSearch={search.open}
       />
 

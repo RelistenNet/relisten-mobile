@@ -1,5 +1,12 @@
-import { playlistAudienceParts, type PlaylistAudience } from '../playlist_audience';
-import { MaterialIcons } from '@expo/vector-icons';
+import {
+  playlistFollowerFact,
+  playlistPlaysFact,
+  type PlaylistAudience,
+} from '../playlist_audience';
+import type { PlaylistFact } from '@/relisten/playlists/ui/playlist_row_layout';
+import plur from 'plur';
+import colors from 'tailwindcss/colors';
+import { MaterialCommunityIcons, MaterialIcons } from '@expo/vector-icons';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   ActivityIndicator,
@@ -18,7 +25,7 @@ import { RelistenText } from '@/relisten/components/relisten_text';
 import { DownloadManager } from '@/relisten/offline/download_manager';
 import { useRelistenPlayer } from '@/relisten/player/relisten_player_hooks';
 import { usePlayerBottomScrollViewProps } from '@/relisten/player/ui/player_bar_layout';
-import { humanDuration, playlistSizeLine } from '@/relisten/playlists/playlist_format';
+import { humanDuration } from '@/relisten/playlists/playlist_format';
 import { downloadedGroups, searchedGroups } from '@/relisten/playlists/playlist_group_filters';
 import {
   summarizePlaylist,
@@ -267,6 +274,7 @@ export function PlaylistViewHeader({
   name,
   byline,
   audience,
+  hasAudience = false,
   description,
   trackCount,
   groups,
@@ -278,6 +286,11 @@ export function PlaylistViewHeader({
   /** "by @username", for a playlist someone else made. */
   byline?: string;
   audience?: PlaylistAudience;
+  /**
+   * The playlist is public, so plays and followers may load after it. Their
+   * row is reserved so they don't push the buttons down when they arrive.
+   */
+  hasAudience?: boolean;
   description?: string;
   trackCount: number;
   groups: PlaylistRowGroup[];
@@ -335,17 +348,20 @@ export function PlaylistViewHeader({
           {description}
         </RelistenText>
       ) : null}
-      <RelistenText className="w-full pb-4 text-center italic text-gray-400">
-        {[
-          playlistSizeLine(trackCount, 0),
-          stats.durationSeconds > 0 ? humanDuration(stats.durationSeconds) : '',
-          // Counts join this line, not one of their own, so arriving after the
-          // playlist doesn't push the buttons down.
-          ...playlistAudienceParts(audience),
-        ]
-          .filter(Boolean)
-          .join(' • ')}
-      </RelistenText>
+      <PlaylistStatsGrid
+        facts={[
+          {
+            icon: 'music-note',
+            label: `${trackCount.toLocaleString()} ${plur('track', trackCount)}`,
+          },
+          stats.durationSeconds > 0
+            ? { icon: 'clock-outline', label: humanDuration(stats.durationSeconds) }
+            : undefined,
+          playlistPlaysFact(audience),
+          playlistFollowerFact(audience),
+        ].filter((fact): fact is PlaylistFact => fact !== undefined)}
+        reserveSecondRow={hasAudience}
+      />
 
       {notice}
       <View className="w-full flex-row pb-4" style={{ gap: 16 }}>
@@ -450,6 +466,45 @@ export function PlaylistScreenNotice({ children }: { children: React.ReactNode }
       style={{ gap: 16, paddingTop: headerHeight + 24 }}
     >
       {children}
+    </View>
+  );
+}
+
+const GRAY_400 = colors.gray['400'];
+
+/**
+ * The playlist's numbers, two to a row with an icon each, like the facts on a
+ * playlist row. With `reserveSecondRow`, an invisible row holds the place of
+ * numbers that haven't arrived, or that are zero, so the height never changes.
+ */
+function PlaylistStatsGrid({
+  facts,
+  reserveSecondRow,
+}: {
+  facts: ReadonlyArray<PlaylistFact>;
+  reserveSecondRow: boolean;
+}) {
+  const { fontScale } = useWindowDimensions();
+
+  return (
+    <View
+      className="w-full max-w-[320px] flex-row flex-wrap pb-4"
+      style={{ rowGap: 6 }}
+      accessible
+      accessibilityLabel={facts.map((fact) => fact.spoken ?? fact.label).join(', ')}
+    >
+      {facts.map((fact) => (
+        <View key={fact.icon} className="w-1/2 flex-row items-center pl-6">
+          <MaterialCommunityIcons name={fact.icon} size={15 * fontScale} color={GRAY_400} />
+          <RelistenText className="pl-1.5 text-gray-300">{fact.label}</RelistenText>
+        </View>
+      ))}
+      {reserveSecondRow && facts.length <= 2 && (
+        <View className="w-full flex-row items-center opacity-0" importantForAccessibility="no">
+          <MaterialCommunityIcons name="play" size={15 * fontScale} />
+          <RelistenText> </RelistenText>
+        </View>
+      )}
     </View>
   );
 }
