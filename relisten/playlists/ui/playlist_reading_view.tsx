@@ -300,11 +300,6 @@ export function PlaylistViewHeader({
   const tracksLoading =
     online && groups.some((g) => g.entries.some((row) => row.status === 'loading'));
   const fullyDownloaded = stats.allDownloaded;
-  const status = fullyDownloaded
-    ? 'Downloaded'
-    : stats.downloading > 0
-      ? `Downloading ${stats.downloaded} of ${stats.downloadable}`
-      : '';
   const iconSize = 20 * fontScale;
   const busy = actions.busy ?? false;
 
@@ -347,7 +342,6 @@ export function PlaylistViewHeader({
           // Counts join this line, not one of their own, so arriving after the
           // playlist doesn't push the buttons down.
           ...playlistAudienceParts(audience),
-          status,
         ]
           .filter(Boolean)
           .join(' • ')}
@@ -413,12 +407,6 @@ export function PlaylistViewHeader({
       {trackCount > 0 && !canPlay && !tracksLoading && (
         <RelistenText className="pb-3 text-center text-sm text-gray-400">
           {nothingPlayableMessage(canStream)}
-        </RelistenText>
-      )}
-      {!canStream && canPlay && queueable < trackCount && (
-        <RelistenText className="pb-3 text-center text-sm text-gray-400">
-          Playing {queueable} downloaded {queueable === 1 ? 'track' : 'tracks'}.
-          {online ? '' : ' The rest need internet.'}
         </RelistenText>
       )}
       <ItemSeparator />

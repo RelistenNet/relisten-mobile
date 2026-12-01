@@ -285,8 +285,11 @@ export const PlaylistTrackRow = memo(function PlaylistTrackRow({
   onTimestamp: TimestampHandler;
 }) {
   const { row, link } = viewRow;
-  // When it can't stream, a track that isn't downloaded is dimmed and can't be tapped.
+  // When it can't stream, a track that isn't downloaded is dimmed and can't be
+  // tapped. It keeps its details, as on a show page; a row still loading or
+  // gone has none to show.
   const canPlay = isQueueable(row, canStream);
+  const hasDetails = row.status === 'playable';
   const title = row.sourceTrack ? row.sourceTrack.title : 'Track';
   const subtitle = showLine(row);
   // A track and its note read as one unit, so the hairline goes below the note.
@@ -328,15 +331,18 @@ export const PlaylistTrackRow = memo(function PlaylistTrackRow({
             >
               {title}
             </RelistenText>
-            {subtitle !== '' && canPlay && (
-              <RelistenText className="text-sm text-gray-400" numberOfLines={1}>
+            {subtitle !== '' && hasDetails && (
+              <RelistenText
+                className={tw('text-sm text-gray-400', { 'opacity-60': !canPlay })}
+                numberOfLines={1}
+              >
                 {subtitle}
               </RelistenText>
             )}
             <StatusLine row={row} online={online} />
           </View>
-          {canPlay && (
-            <View className="ml-2 flex-row items-center">
+          {hasDetails && (
+            <View className={tw('ml-2 flex-row items-center', { 'opacity-60': !canPlay })}>
               <SourceTrackOfflineIndicator
                 offlineInfo={row.sourceTrack!.offlineInfo}
                 observeProgress
