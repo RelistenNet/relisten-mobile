@@ -1,12 +1,10 @@
 import { SectionHeader } from '@/relisten/components/section_header';
+import { ShowCardLoader } from '@/relisten/components/show_card';
 import { ExploreTray } from '@/relisten/pages/explore/explore_tray';
-import {
-  capPerArtist,
-  formatListeners,
-  type LiveListeners,
-} from '@/relisten/pages/explore/live_listeners';
+import { capPerArtist, formatListeners } from '@/relisten/pages/explore/live_listeners';
 import { LiveShowCard } from '@/relisten/pages/explore/live_show_card';
-import { Artist } from '@/relisten/realm/models/artist';
+import type { LiveListenersState } from '@/relisten/pages/explore/use_live_listeners';
+import type { ComponentProps } from 'react';
 import { View } from 'react-native';
 
 const TRAY_SIZE = 10;
@@ -17,7 +15,13 @@ const MAX_PER_ARTIST = 4;
  * The shows people are on right now, across artists. The header carries the
  * total; each card carries only its own show's count.
  */
-export function LiveSection({ live }: { live: LiveListeners<Artist> | undefined }) {
+export function LiveSection({ live, loading }: LiveListenersState) {
+  const seeAll = { pathname: '/relisten/tabs/(explore)/live' } as const;
+
+  if (loading) {
+    return <PlaceholderSection title="Live" seeAll={seeAll} />;
+  }
+
   if (!live || live.shows.length === 0) {
     return null;
   }
@@ -26,7 +30,7 @@ export function LiveSection({ live }: { live: LiveListeners<Artist> | undefined 
     <View>
       <SectionHeader
         title={`Live · ${formatListeners(live.listeners)} listening`}
-        seeAll={{ pathname: '/relisten/tabs/(explore)/live' }}
+        seeAll={seeAll}
       />
       <ExploreTray>
         {capPerArtist(live.shows, MAX_PER_ARTIST)
@@ -43,7 +47,11 @@ export function LiveSection({ live }: { live: LiveListeners<Artist> | undefined 
  * Shows people are on now that usually get few plays, furthest above their
  * usual rate first. They come from the same summary as Live.
  */
-export function DeepCutsSection({ live }: { live: LiveListeners<Artist> | undefined }) {
+export function DeepCutsSection({ live, loading }: LiveListenersState) {
+  if (loading) {
+    return <PlaceholderSection title="Deep Cuts" />;
+  }
+
   if (!live || live.deepCuts.length === 0) {
     return null;
   }
@@ -55,6 +63,18 @@ export function DeepCutsSection({ live }: { live: LiveListeners<Artist> | undefi
         {capPerArtist(live.deepCuts, MAX_PER_ARTIST).map((show) => (
           <LiveShowCard key={show.sourceUuid} show={show} showTimesUsual />
         ))}
+      </ExploreTray>
+    </View>
+  );
+}
+
+/** The section's header over a loading card, as Today in History shows while it loads. */
+function PlaceholderSection(props: Pick<ComponentProps<typeof SectionHeader>, 'title' | 'seeAll'>) {
+  return (
+    <View>
+      <SectionHeader {...props} />
+      <ExploreTray>
+        <ShowCardLoader showArtist showVenue />
       </ExploreTray>
     </View>
   );

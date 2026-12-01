@@ -14,14 +14,29 @@ import { useEffect, useMemo, useState } from 'react';
 const REFRESH_MS = 60_000;
 
 /**
- * Who is listening now, refreshed each minute while the screen is focused. Undefined until
- * the first successful response, so callers hide instead of showing an empty
- * count; a failed refresh keeps the last summary.
+ * The last summary any screen received. Explore and the Live screen each poll,
+ * so the Live screen opens on what Explore already showed instead of blank, and
+ * replaces it with its own first response.
  */
-export function useLiveListeners(): LiveListeners<Artist> | undefined {
+let lastSummary: LiveSummaryResource | undefined;
+
+export interface LiveListenersState {
+  /** Undefined until a summary arrives. */
+  live: LiveListeners<Artist> | undefined;
+  /** True until the first response, so sections can hold their space. */
+  loading: boolean;
+}
+
+/**
+ * Who is listening now, refreshed each minute while the screen is focused. A
+ * failed first request ends loading with no summary, so callers hide; a failed
+ * refresh keeps the last summary.
+ */
+export function useLiveListeners(): LiveListenersState {
   const { apiClient } = useRelistenApi();
   const artists = useArtists();
-  const [summary, setSummary] = useState<LiveSummaryResource>();
+  const [summary, setSummary] = useState(lastSummary);
+  const [failed, setFailed] = useState(false);
   // Tab roots stay mounted under pushed screens and other tabs, so polling
   // follows focus rather than mount.
   const focused = useIsFocused();
@@ -35,8 +50,15 @@ export function useLiveListeners(): LiveListeners<Artist> | undefined {
 
     const load = async () => {
       const response = await apiClient.liveSummary(monthDayOf());
-      if (active && response.data) {
+      if (!active) {
+        return;
+      }
+
+      if (response.data) {
+        lastSummary = response.data;
         setSummary(response.data);
+      } else {
+        setFailed(true);
       }
     };
 
@@ -49,7 +71,7 @@ export function useLiveListeners(): LiveListeners<Artist> | undefined {
     };
   }, [apiClient, focused]);
 
-  return useMemo(() => {
+  const live = useMemo(() => {
     if (!summary) {
       return undefined;
     }
@@ -57,4 +79,6 @@ export function useLiveListeners(): LiveListeners<Artist> | undefined {
     const artistByUuid = new Map([...artists.data].map((artist) => [artist.uuid, artist]));
     return summarizeLiveListeners(summary, artistByUuid);
   }, [summary, artists.data]);
+
+  return { live, loading: !summary && !failed };
 }

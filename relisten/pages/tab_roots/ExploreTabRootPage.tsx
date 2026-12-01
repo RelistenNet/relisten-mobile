@@ -28,8 +28,8 @@ export default function ExploreTabRootPage() {
         {online ? (
           <>
             <RandomShowSection />
-            <LiveSection live={live} />
-            <DeepCutsSection live={live} />
+            <LiveSection {...live} />
+            <DeepCutsSection {...live} />
             <TodayInHistorySection />
             <PopularPlaylistsSection />
           </>

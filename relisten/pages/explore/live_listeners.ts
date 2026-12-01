@@ -33,6 +33,11 @@ export interface LiveArtist<TArtist> {
 
 export interface LiveListeners<TArtist> {
   listeners: number;
+  /**
+   * Shows with a play in the window, summed over the artists in the response.
+   * Artists beyond the response's 50 aren't counted, so it can run a little low.
+   */
+  showCount: number;
   /** The busiest shows across every artist, most listeners first. */
   shows: LiveShow<TArtist>[];
   /** Artists by listeners, each with its shows. */
@@ -89,6 +94,7 @@ export function summarizeLiveListeners<TArtist>(
 
   return {
     listeners: estimateListeners(summary.listened_seconds, summary.window_minutes),
+    showCount: summary.artists.reduce((count, entry) => count + entry.show_count, 0),
     shows,
     artists,
     // Furthest above its usual rate first: that's what makes a deep cut notable.
@@ -158,6 +164,11 @@ function isPresent<T>(value: T | undefined): value is T {
 /** "~324": whole people, never "~0" while someone is listening. */
 export function formatListeners(listeners: number) {
   return `~${Math.max(1, Math.round(listeners)).toLocaleString()}`;
+}
+
+/** "~416 shows", approximate like the listener count it sits beside. */
+export function formatShowCount(showCount: number) {
+  return `~${showCount.toLocaleString()} ${showCount === 1 ? 'show' : 'shows'}`;
 }
 
 /** "6.6× usual", one decimal below 10, whole numbers above. */

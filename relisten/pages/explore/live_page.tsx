@@ -1,7 +1,11 @@
 import { RelistenText } from '@/relisten/components/relisten_text';
 import { SectionHeader } from '@/relisten/components/section_header';
 import { ExploreTray } from '@/relisten/pages/explore/explore_tray';
-import { formatListeners, type LiveArtist } from '@/relisten/pages/explore/live_listeners';
+import {
+  formatListeners,
+  formatShowCount,
+  type LiveArtist,
+} from '@/relisten/pages/explore/live_listeners';
 import { ItemSeparator } from '@/relisten/components/item_separator';
 import { ListRow } from '@/relisten/components/list_row';
 import { Artist } from '@/relisten/realm/models/artist';
@@ -11,7 +15,7 @@ import { Fragment } from 'react';
 import { LiveShowCard } from '@/relisten/pages/explore/live_show_card';
 import { useLiveListeners } from '@/relisten/pages/explore/use_live_listeners';
 import { usePlayerBottomScrollViewProps } from '@/relisten/player/ui/player_bar_layout';
-import { ScrollView, View } from 'react-native';
+import { ActivityIndicator, ScrollView, View } from 'react-native';
 
 /**
  * Everyone listening now, grouped by artist: each artist's total sits in its
@@ -19,16 +23,24 @@ import { ScrollView, View } from 'react-native';
  */
 export default function LivePage() {
   const scrollProps = usePlayerBottomScrollViewProps({});
-  const live = useLiveListeners();
+  const { live, loading } = useLiveListeners();
 
   return (
     <ScrollView {...scrollProps}>
+      {loading && (
+        <View className="py-8">
+          <ActivityIndicator color="white" />
+        </View>
+      )}
+
       {live && (
-        <View className="flex-row items-baseline px-4 py-4">
-          <RelistenText className="text-3xl font-bold">
+        <View className="flex-row flex-wrap items-baseline px-4 py-4">
+          <RelistenText className="pr-2 text-3xl font-bold">
             {formatListeners(live.listeners)}
           </RelistenText>
-          <RelistenText className="pl-2 text-lg text-gray-400">listening now</RelistenText>
+          <RelistenText className="text-lg text-gray-400">
+            listening to {formatShowCount(live.showCount)}
+          </RelistenText>
         </View>
       )}
 

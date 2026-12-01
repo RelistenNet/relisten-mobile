@@ -7,6 +7,7 @@ import { formatUuidTypedId } from '@/relisten/util/typed_uuid_id';
 import {
   capPerArtist,
   formatListeners,
+  formatShowCount,
   formatTimesUsual,
   summarizeLiveListeners,
 } from './live_listeners';
@@ -37,16 +38,17 @@ function show(artistUuid: string, listenedSeconds: number, extra: Record<string,
   };
 }
 
-const artist = (artistUuid: string, listenedSeconds: number) => ({
+const artist = (artistUuid: string, listenedSeconds: number, showCount = 1) => ({
   artist_id: formatUuidTypedId('artist', artistUuid),
   listened_seconds: listenedSeconds,
+  show_count: showCount,
 });
 
 function summary(windowMinutes = 15, extra: Partial<Record<string, unknown>> = {}) {
   return {
     window_minutes: windowMinutes,
     listened_seconds: 291_600,
-    artists: [artist(PHISH, 9_000), artist(UNKNOWN, 50_000), artist(GD, 18_000)],
+    artists: [artist(PHISH, 9_000, 3), artist(UNKNOWN, 50_000, 40), artist(GD, 18_000, 12)],
     shows: [show(PHISH, 9_000), show(UNKNOWN, 50_000), show(GD, 6_300), show(GD, 11_700)],
     deep_cuts: [],
     ...extra,
@@ -63,6 +65,8 @@ describe('live listeners', () => {
     const live = summarizeLiveListeners(summary(), known);
 
     expect(live.listeners).toBe(324);
+    // Every artist's shows count, including artists the app doesn't know.
+    expect(live.showCount).toBe(55);
     expect(live.artists.map((a) => [a.artist, a.listeners])).toEqual([
       ['Grateful Dead', 20],
       ['Phish', 10],
@@ -141,6 +145,8 @@ describe('live listeners', () => {
   it('formats counts and rates for display', () => {
     expect(formatListeners(323.6)).toBe('~324');
     expect(formatListeners(0.2)).toBe('~1');
+    expect(formatShowCount(416)).toBe('~416 shows');
+    expect(formatShowCount(1)).toBe('~1 show');
     expect(formatTimesUsual(6.62)).toBe('6.6× usual');
     expect(formatTimesUsual(14.4)).toBe('14× usual');
     expect(formatTimesUsual(9.96)).toBe('10× usual');
