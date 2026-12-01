@@ -121,27 +121,3 @@ export const ArtistListItem = React.forwardRef<TouchableOpacityRef, { artist: Ar
 );
 
 ArtistListItem.displayName = 'ArtistListItem';
-
-/**
- * An artist in Library › Downloads. The counts cover downloaded shows and
- * sources only, and the row opens that artist's downloaded shows rather than
- * the catalog artist page.
- */
-export const DownloadedArtistListItem = React.forwardRef<
-  TouchableOpacityRef,
-  { artist: Artist; metadata: ArtistMetadataSummary }
->(({ artist, metadata }, ref) => {
-  return (
-    <Link
-      href={{
-        pathname: '/relisten/tabs/(myLibrary)/downloaded/[artistUuid]',
-        params: { artistUuid: artist.uuid },
-      }}
-      asChild
-    >
-      <ArtistRow ref={ref} artist={artist} metadata={metadata} />
-    </Link>
-  );
-});
-
-DownloadedArtistListItem.displayName = 'DownloadedArtistListItem';

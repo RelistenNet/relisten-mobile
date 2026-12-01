@@ -104,7 +104,8 @@ export default function Page() {
   const { results, show, artist, sources, selectedSource } = useFullShowWithSelectedSource(
     String(showUuid),
     String(sourceUuid),
-    { exactSource: exactSource === '1' }
+    // Offline or opened from Downloaded mode: land on the recording on the phone.
+    { exactSource: exactSource === '1', preferDownloaded: downloadedOnly }
   );
   const selectedSourceFavorite = useShowPageFavorite(
     String(showUuid),

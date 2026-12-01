@@ -147,14 +147,22 @@ export function useFullShow(
 
 /**
  * A show and the source to show. `initial` picks a favorite source, else the
- * first. A named source that is missing falls back to the first too, unless
+ * first; with `preferDownloaded`, it picks among recordings that have a
+ * downloaded track first. A named source that is missing falls back to the first too, unless
  * `exactSource` is set: a search result names an exact recording, so a gone
  * one reads as unavailable instead of quietly opening another.
  */
 export function useFullShowWithSelectedSource(
   showUuid: string,
   selectedSourceUuid: string,
-  { exactSource = false }: { exactSource?: boolean } = {}
+  {
+    exactSource = false,
+    preferDownloaded = false,
+  }: {
+    exactSource?: boolean;
+    /** For `initial`, open a recording with downloaded tracks when there is one. */
+    preferDownloaded?: boolean;
+  } = {}
 ) {
   const results = useFullShow(String(showUuid));
   const show = results.data?.show;
@@ -176,8 +184,12 @@ export function useFullShowWithSelectedSource(
     return sortSources(sources, libraryIndex);
   }, [libraryIndex, libraryMembershipRevision, sources]);
 
+  const candidateSources = preferDownloaded
+    ? sortedSources.filter(sourceHasDownloadedTrack)
+    : sortedSources;
   const firstSource =
-    sortedSources.find((source) => libraryIndex.isFavorite('source', source.uuid)) ??
+    candidateSources.find((source) => libraryIndex.isFavorite('source', source.uuid)) ??
+    candidateSources[0] ??
     sortedSources[0];
   const namedSource = sortedSources.find((source) => source.uuid === selectedSourceUuid);
   const selectedSource =
@@ -198,4 +210,8 @@ export function useFullShowWithSelectedSource(
 export function upsertShowWithSources(realm: Realm, resource: ShowResource): Show {
   realm.write(() => applyFullShow(realm, resource));
   return realm.objectForPrimaryKey(Show, decodeUuidCatalogId(resource.id, 'show'))!;
+}
+
+function sourceHasDownloadedTrack(source: Source) {
+  return source.allSourceTracks().some((track) => track.offlineInfo?.isPlayableOffline() === true);
 }

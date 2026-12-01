@@ -40,7 +40,10 @@ import {
   usePlayingEntryId,
 } from '@/relisten/playlists/ui/playlist_rows';
 import { showToast } from '@/relisten/components/toast';
-import { useShouldMakeNetworkRequests } from '@/relisten/util/netinfo';
+import {
+  useShouldMakeNetworkRequests,
+  useShouldQueueOnlyDownloadedTracks,
+} from '@/relisten/util/netinfo';
 
 /**
  * A playlist as a listener reads and plays it: the header, then its rows.
@@ -75,6 +78,9 @@ export function PlaylistReadingList({
 }) {
   const player = useRelistenPlayer();
   const online = useShouldMakeNetworkRequests();
+  // False offline or on a playlist opened from Downloaded mode: play only
+  // downloaded tracks.
+  const canStream = !useShouldQueueOnlyDownloadedTracks();
   const layout = usePlaylistLayout(groups);
   const playingEntryId = usePlayingEntryId(playlistId);
   const scrollProps = usePlayerBottomScrollViewProps({});
@@ -100,15 +106,18 @@ export function PlaylistReadingList({
     ? layout.groups[layout.entryPositions.get(playingEntryId)?.groupIndex ?? -1]?.segment.segmentId
     : undefined;
 
-  // Playback queues every group, even when only downloaded tracks show.
+  // Playback queues every group, even when only downloaded tracks show,
+  // unless the screen can't stream.
   const play = (entryId: string) => {
-    if (!playPlaylist(player, playlistId, groups, online, entryId)) {
+    if (!playPlaylist(player, playlistId, groups, canStream, entryId)) {
       showToast('This track isn’t downloaded.');
     }
   };
   const playTimestamp = (entryId: string, seconds: number) => {
-    if (!playEntryAt(player, playlistId, groups, online, entryId, seconds)) {
-      showToast(online ? 'That part isn’t available right now.' : 'That track isn’t downloaded.');
+    if (!playEntryAt(player, playlistId, groups, canStream, entryId, seconds)) {
+      showToast(
+        canStream ? 'That part isn’t available right now.' : 'That track isn’t downloaded.'
+      );
     }
   };
 
@@ -176,6 +185,7 @@ export function PlaylistReadingList({
             viewRow={item}
             editable={editable}
             online={online}
+            canStream={canStream}
             isCurrent={item.row.entry.entryId === playingEntryId}
             linkPlaying={linkPlaying}
             onPlay={play}
@@ -277,11 +287,12 @@ export function PlaylistViewHeader({
   const { fontScale } = useWindowDimensions();
   const player = useRelistenPlayer();
   const online = useShouldMakeNetworkRequests();
+  const canStream = !useShouldQueueOnlyDownloadedTracks();
   const stats = useMemo(() => summarizePlaylist(groups), [groups]);
   const queueable = useMemo(
     () =>
-      groups.reduce((n, g) => n + g.entries.filter((row) => isQueueable(row, online)).length, 0),
-    [groups, online]
+      groups.reduce((n, g) => n + g.entries.filter((row) => isQueueable(row, canStream)).length, 0),
+    [groups, canStream]
   );
   const canPlay = queueable > 0;
   // Rows wait on the catalog before they can play. Until that answers, the
@@ -298,13 +309,13 @@ export function PlaylistViewHeader({
   const busy = actions.busy ?? false;
 
   const play = () => {
-    if (!playPlaylist(player, playlistId, groups, online)) {
-      showToast(nothingPlayableMessage(online));
+    if (!playPlaylist(player, playlistId, groups, canStream)) {
+      showToast(nothingPlayableMessage(canStream));
     }
   };
   const shuffle = () => {
-    if (!shufflePlaylist(player, playlistId, groups, online)) {
-      showToast(nothingPlayableMessage(online));
+    if (!shufflePlaylist(player, playlistId, groups, canStream)) {
+      showToast(nothingPlayableMessage(canStream));
     }
   };
   const download = () => {
@@ -401,13 +412,13 @@ export function PlaylistViewHeader({
       )}
       {trackCount > 0 && !canPlay && !tracksLoading && (
         <RelistenText className="pb-3 text-center text-sm text-gray-400">
-          {nothingPlayableMessage(online)}
+          {nothingPlayableMessage(canStream)}
         </RelistenText>
       )}
-      {!online && canPlay && queueable < trackCount && (
+      {!canStream && canPlay && queueable < trackCount && (
         <RelistenText className="pb-3 text-center text-sm text-gray-400">
-          Playing {queueable} downloaded {queueable === 1 ? 'track' : 'tracks'}. The rest need
-          internet.
+          Playing {queueable} downloaded {queueable === 1 ? 'track' : 'tracks'}.
+          {online ? '' : ' The rest need internet.'}
         </RelistenText>
       )}
       <ItemSeparator />
@@ -460,8 +471,8 @@ export function notLoadedText(online: boolean) {
   return online ? 'Loading…' : 'Connect to the internet to load this playlist.';
 }
 
-function nothingPlayableMessage(online: boolean) {
-  return online
+function nothingPlayableMessage(canStream: boolean) {
+  return canStream
     ? 'None of these recordings are available right now.'
     : 'None of these tracks are downloaded.';
 }

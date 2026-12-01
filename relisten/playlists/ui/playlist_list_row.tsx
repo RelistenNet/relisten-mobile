@@ -17,6 +17,9 @@ import {
 } from '@/relisten/playlists/playlist_format';
 import type { PlaylistSummary } from '@/relisten/playlists/playlist_hooks';
 import { useGroupSegment } from '@/relisten/util/routes';
+import { DOWNLOADED_ONLY_PARAM } from '@/relisten/util/netinfo';
+import { DownloadedOnlyLinksContext } from '@/relisten/util/push_show';
+import { useContext } from 'react';
 
 /**
  * One of your playlists in a list, in PlaylistRowLayout. A followed playlist
@@ -39,6 +42,7 @@ export function PlaylistListRow({
   audience?: PlaylistAudience;
 }) {
   const groupSegment = useGroupSegment();
+  const downloadedOnly = useContext(DownloadedOnlyLinksContext);
   const followed = playlist.access === 'follower';
   // Named once its details arrive: a new follow's head, or a new copy's snapshot.
   const name = playlistDisplayName(playlist);
@@ -60,7 +64,10 @@ export function PlaylistListRow({
     <Link
       href={{
         pathname: `/relisten/tabs/${groupSegment}/playlists/[playlistId]` as const,
-        params: { playlistId: playlist.playlistId },
+        params: {
+          playlistId: playlist.playlistId,
+          ...(downloadedOnly ? { [DOWNLOADED_ONLY_PARAM]: '1' } : {}),
+        },
       }}
       asChild
     >

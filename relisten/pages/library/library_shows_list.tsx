@@ -2,6 +2,8 @@ import { RefreshContextProvider } from '@/relisten/components/refresh_context';
 import { RelistenSectionData } from '@/relisten/components/relisten_section_list';
 import { ShowFilterKey, ShowListContainer, useShowFilters } from '@/relisten/components/shows_list';
 import { Show } from '@/relisten/realm/models/show';
+import { useDownloadedShows } from '@/relisten/realm/models/artist_repo';
+import type Realm from 'realm';
 import { useLibraryShowCatalogUuids } from '@/relisten/realm/root_services';
 import { useQuery } from '@/relisten/realm/schema';
 import { aggregateBy } from '@/relisten/util/group_by';
@@ -18,7 +20,6 @@ import { SectionHeader } from '@/relisten/components/section_header';
  * sections sit on top of the list.
  */
 export function LibraryShowsList({ header }: { header?: ReactElement }) {
-  const showFilters = useShowFilters();
   const libraryShowUuids = useLibraryShowCatalogUuids();
   // Look up only the library's shows by their indexed UUIDs; this root stays
   // mounted and re-renders on focus, so scanning every cached show is costly.
@@ -27,27 +28,83 @@ export function LibraryShowsList({ header }: { header?: ReactElement }) {
     (rows) => rows.filtered('uuid IN $0', [...libraryShowUuids]),
     [libraryShowUuids]
   );
-  const [focusRevision, refreshAfterFocus] = useReducer((revision: number) => revision + 1, 0);
+
+  return (
+    <ShowsByArtistList
+      results={libraryShows}
+      revision={libraryShowUuids}
+      header={header}
+      title={(count) => `${count} ${plur('Show', count)} in My Library`}
+      persistenceKey="myLibrary/shows"
+      nonIdealState={{
+        title: 'No Shows in Library',
+        description:
+          'After you tap the heart icon to add shows to your library, they will show up here.',
+      }}
+    />
+  );
+}
+
+/**
+ * Every show with a downloaded track, for My Library's Downloaded mode: what
+ * plays without a connection, whether or not it is saved to the library.
+ */
+export function DownloadedShowsList({ header }: { header?: ReactElement }) {
+  const downloadedShows = useDownloadedShows();
+
+  return (
+    <ShowsByArtistList
+      results={downloadedShows}
+      header={header}
+      title={(count) => `${count} Downloaded ${plur('Show', count)}`}
+      persistenceKey="myLibrary/downloaded"
+      nonIdealState={{
+        title: 'No Downloaded Shows',
+        description: 'Download a show from its page to play it without a connection.',
+      }}
+    />
+  );
+}
+
+/**
+ * Shows grouped by artist under a count header, with the show list's sorts and
+ * filters. `revision` is anything besides the results that changes which shows
+ * they hold, such as the library index.
+ */
+function ShowsByArtistList({
+  results,
+  revision,
+  header,
+  title,
+  persistenceKey,
+  nonIdealState,
+}: {
+  results: Realm.Results<Show>;
+  revision?: unknown;
+  header?: ReactElement;
+  title: (count: number) => string;
+  persistenceKey: string;
+  nonIdealState: { title: string; description: string };
+}) {
+  const showFilters = useShowFilters();
+  const [focusRevision, refreshAfterFocus] = useReducer((count: number) => count + 1, 0);
 
   useFocusEffect(
     useCallback(() => {
       // Tab roots are frozen while another tab or a pushed detail screen is
-      // active. Re-read the external index on focus because React can suppress
-      // the render that accompanied a Realm notification while this tree froze.
+      // active. Re-read on focus because React can suppress the render that
+      // accompanied a Realm notification while this tree froze.
       refreshAfterFocus();
     }, [])
   );
 
-  // Realm Results have a stable identity, so include the library set snapshot
-  // and focus revision explicitly. React Compiler can then see both reasons
-  // this derived array must be rebuilt.
-  const favoriteShows = useMemo(
-    () => [...libraryShows],
-    [libraryShows, focusRevision, libraryShowUuids]
-  );
+  // Realm Results have a stable identity, so the focus revision and `revision`
+  // are listed explicitly. React Compiler can then see why this array must be
+  // rebuilt.
+  const shows = useMemo(() => [...results], [results, focusRevision, revision]);
 
-  const favoriteShowsByArtist = useMemo<RelistenSectionData<Show>>(() => {
-    const showsByArtistUuid = aggregateBy(favoriteShows, (s) => s.artistUuid);
+  const showsByArtist = useMemo<RelistenSectionData<Show>>(() => {
+    const showsByArtistUuid = aggregateBy(shows, (s) => s.artistUuid);
 
     return Object.keys(showsByArtistUuid)
       .sort((a, b) => {
@@ -57,56 +114,40 @@ export function LibraryShowsList({ header }: { header?: ReactElement }) {
         return artistA.name.localeCompare(artistB.name);
       })
       .map((artistUuid) => {
-        const shows = showsByArtistUuid[artistUuid];
+        const artistShows = showsByArtistUuid[artistUuid];
         return {
-          sectionTitle: shows[0].artist.name,
-          data: shows,
+          sectionTitle: artistShows[0].artist.name,
+          data: artistShows,
         };
       });
-  }, [favoriteShows]);
-  const listExtraData = useMemo(
-    () => ({ focusRevision, libraryShowUuids }),
-    [focusRevision, libraryShowUuids]
-  );
-
-  const nonIdealState = {
-    noData: {
-      title: 'No Shows in Library',
-      description:
-        'After you tap the heart icon to add shows to your library, they will show up here.',
-    },
-  };
-  // TODO(alecgorge): if the user has a favorited source within that show, take them directly there
+  }, [shows]);
+  const listExtraData = useMemo(() => ({ focusRevision, revision }), [focusRevision, revision]);
 
   useEffect(() => {
-    logTabRootDebug('myLibrary.shows mount');
+    logTabRootDebug(`${persistenceKey} mount`);
 
     return () => {
-      logTabRootDebug('myLibrary.shows unmount');
+      logTabRootDebug(`${persistenceKey} unmount`);
     };
-  }, []);
+  }, [persistenceKey]);
 
   return (
     <RefreshContextProvider>
       <ShowListContainer
-        data={favoriteShowsByArtist}
+        data={showsByArtist}
         extraData={listExtraData}
         ListHeaderComponent={
           <View>
             {header}
             <View className="pt-4">
-              <SectionHeader
-                title={`${favoriteShows.length} ${plur('Show', favoriteShows.length)} in My Library`}
-              />
+              <SectionHeader title={title(shows.length)} />
             </View>
           </View>
         }
-        filterOptions={{
-          persistence: { key: ['myLibrary', 'shows'].join('/') },
-        }}
-        // hide "My Library" filter since it's enabled by default here
+        filterOptions={{ persistence: { key: persistenceKey } }}
+        // Hide the "My Library" filter: these lists already decide what's in them.
         filters={showFilters.filter((sf) => sf.persistenceKey !== ShowFilterKey.Library)}
-        nonIdealState={nonIdealState}
+        nonIdealState={{ noData: nonIdealState }}
       />
     </RefreshContextProvider>
   );

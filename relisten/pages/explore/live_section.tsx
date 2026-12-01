@@ -16,6 +16,7 @@ import { View } from 'react-native';
 const TRAY_SIZE = 10;
 /** The summary allows 10 per artist for the Live screen; these trays mix artists. */
 const MAX_PER_ARTIST = 4;
+const LOADING_CARDS = 3;
 
 /**
  * The shows people are on right now, across artists. The header carries the
@@ -83,8 +84,9 @@ export function DeepCutsSection({ live, loading }: LiveListenersState) {
 }
 
 /**
- * The section's header over a loading card, as Today in History shows while it
- * loads. The loader takes a live card's footer so the section keeps its height.
+ * The section's header over a tray of loading cards, enough to fill the
+ * screen's width. Each loader takes a live card's footer so the section keeps
+ * its height when the cards arrive.
  */
 function PlaceholderSection(
   props: Pick<ComponentProps<typeof SectionHeader>, 'title' | 'seeAll' | 'seeAllLabel'>
@@ -93,21 +95,24 @@ function PlaceholderSection(
     <View>
       <SectionHeader {...props} />
       <ExploreTray>
-        <ShowCardLoader
-          showArtist
-          showVenue
-          footerRows={2}
-          footer={
-            <ExploreShowCardFooter
-              nowPlaying="Track loading"
-              chips={
-                <ExploreChip tone="live" icon="headphones">
-                  ~0
-                </ExploreChip>
-              }
-            />
-          }
-        />
+        {Array.from({ length: LOADING_CARDS }, (_, index) => (
+          <ShowCardLoader
+            key={index}
+            showArtist
+            showVenue
+            footerRows={2}
+            footer={
+              <ExploreShowCardFooter
+                nowPlaying="Track loading"
+                chips={
+                  <ExploreChip tone="live" icon="headphones">
+                    ~0
+                  </ExploreChip>
+                }
+              />
+            }
+          />
+        ))}
       </ExploreTray>
     </View>
   );

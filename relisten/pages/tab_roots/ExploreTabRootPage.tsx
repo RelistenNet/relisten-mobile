@@ -1,8 +1,9 @@
 import { NonIdealState } from '@/relisten/components/non_ideal_state';
+import { showDownloadedMode } from '@/relisten/library/downloaded_mode';
 import { DeepCutsSection, LiveSection } from '@/relisten/pages/explore/live_section';
 import { useLiveListeners } from '@/relisten/pages/explore/use_live_listeners';
 import { PopularPlaylistsSection } from '@/relisten/pages/explore/popular_playlists_section';
-import { RandomShowSection } from '@/relisten/pages/explore/random_show_section';
+import { RandomShowMenu } from '@/relisten/pages/explore/random_show_menu';
 import { TodayInHistorySection } from '@/relisten/pages/explore/today_in_history_section';
 import { usePlayerBottomScrollViewProps } from '@/relisten/player/ui/player_bar_layout';
 import { useShouldMakeNetworkRequests } from '@/relisten/util/netinfo';
@@ -24,10 +25,10 @@ export default function ExploreTabRootPage() {
 
   return (
     <ScrollView {...scrollProps}>
+      {online && <RandomShowMenu />}
       <View className="pt-2">
         {online ? (
           <>
-            <RandomShowSection />
             <LiveSection {...live} />
             <DeepCutsSection {...live} />
             <TodayInHistorySection />
@@ -49,9 +50,12 @@ function ExploreOffline() {
     <NonIdealState
       icon="cloud-off"
       title="You're offline"
-      description="Explore needs a connection. Your downloaded shows are in Library."
+      description="Explore needs a connection. Your downloaded shows are in My Library."
       actionText="Open Downloads"
-      onAction={() => router.navigate('/relisten/tabs/(myLibrary)/downloaded')}
+      onAction={() => {
+        showDownloadedMode();
+        router.navigate('/relisten/tabs/(myLibrary)');
+      }}
     />
   );
 }

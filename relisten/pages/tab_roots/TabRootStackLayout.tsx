@@ -59,12 +59,6 @@ export default function TabRootStackLayout() {
         {groupSegment === '(myLibrary)' && (
           <Stack.Screen name="account/username" options={{ title: 'Username' }} />
         )}
-        {groupSegment === '(myLibrary)' && (
-          <Stack.Screen name="downloaded/index" options={{ title: 'Downloads' }} />
-        )}
-        {groupSegment === '(myLibrary)' && (
-          <Stack.Screen name="downloaded/[artistUuid]" options={{ title: '' }} />
-        )}
 
         {/* Explore's own screens. */}
         {groupSegment === '(explore)' && (

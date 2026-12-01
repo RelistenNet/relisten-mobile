@@ -18,7 +18,6 @@ import { RealmQueryValueStream, ValueStream } from '@/relisten/realm/value_strea
 import { useIncludesDeletedCatalog } from '@/relisten/util/routes';
 import { filterForUser } from '../realm_filters';
 import { Show } from './show';
-import { Source } from './source';
 
 export class ArtistsNetworkBackedBehavior extends NetworkBackedBehavior<
   Realm.Results<Artist>,
@@ -208,58 +207,11 @@ class ArtistBootstrapNetworkBackedBehavior extends NetworkBackedBehavior<
 }
 
 /**
- * The artists with at least one downloaded track, for Library › Downloads.
+ * Shows with at least one downloaded track, for My Library's Downloaded mode.
  * Deleted catalog rows stay so a downloaded copy of a dropped show still opens.
  */
-export function useDownloadedArtists(): Realm.Results<Artist> {
-  return useQuery(Artist, (artists) => filterForUser(artists, { isPlayableOffline: true }), []);
-}
-
-/**
- * Shows with at least one downloaded track, optionally for one artist. Like
- * the artists above, deleted catalog rows stay.
- */
-export function useDownloadedShows(artistUuid?: string): Realm.Results<Show> {
-  return useQuery(
-    Show,
-    (rows) =>
-      filterForUser(artistUuid ? rows.filtered('artistUuid == $0', artistUuid) : rows, {
-        isPlayableOffline: true,
-      }),
-    [artistUuid]
-  );
-}
-
-/** Per artist, how many of its shows and sources have a downloaded track. */
-export function useDownloadedArtistMetadataMap(
-  artists: ReadonlyArray<Artist>
-): ReadonlyMap<string, ArtistMetadataSummary> {
-  const shows = useDownloadedShows();
-  const sources = useQuery(Source, (rows) => filterForUser(rows, { isPlayableOffline: true }), []);
-
-  return useMemo(() => {
-    const metadataMap = new Map<string, ArtistMetadataSummary>();
-
-    for (const artist of artists) {
-      metadataMap.set(artist.uuid, { shows: 0, sources: 0 });
-    }
-
-    for (const show of shows) {
-      const existing = metadataMap.get(show.artistUuid);
-      if (existing) {
-        existing.shows = (existing.shows ?? 0) + 1;
-      }
-    }
-
-    for (const source of sources) {
-      const existing = metadataMap.get(source.artistUuid);
-      if (existing) {
-        existing.sources = (existing.sources ?? 0) + 1;
-      }
-    }
-
-    return metadataMap;
-  }, [artists, shows, sources]);
+export function useDownloadedShows(): Realm.Results<Show> {
+  return useQuery(Show, (rows) => filterForUser(rows, { isPlayableOffline: true }), []);
 }
 
 export function useArtist(

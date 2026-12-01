@@ -41,11 +41,15 @@ import { PlaylistSyncNotice } from '@/relisten/playlists/ui/playlist_sync_notice
 import { FollowedPlaylistView } from '@/relisten/pages/playlists/followed_playlist_view';
 import { usePlaylistSyncService } from '@/relisten/realm/root_services';
 import { useFavorite } from '@/relisten/library/favorite_hooks';
-import { useShouldMakeNetworkRequests } from '@/relisten/util/netinfo';
+import { DOWNLOADED_ONLY_PARAM, useShouldMakeNetworkRequests } from '@/relisten/util/netinfo';
 import { useGroupSegment } from '@/relisten/util/routes';
 
 export default function PlaylistDetailPage() {
-  const { playlistId } = useLocalSearchParams<{ playlistId: string }>();
+  const params = useLocalSearchParams<{
+    playlistId: string;
+    [DOWNLOADED_ONLY_PARAM]?: string;
+  }>();
+  const { playlistId } = params;
   const realm = useRealm();
   const router = useRouter();
   const online = useShouldMakeNetworkRequests();
@@ -60,7 +64,8 @@ export default function PlaylistDetailPage() {
   // never undoes another device's edit. The inputs are uncontrolled and this
   // is a ref, so typing doesn't re-render the page.
   const changedDetails = useRef<Partial<Draft>>({});
-  const [downloadedOnly, setDownloadedOnly] = useState(false);
+  // Opened from Downloaded mode, it starts showing only downloaded tracks.
+  const [downloadedOnly, setDownloadedOnly] = useState(params[DOWNLOADED_ONLY_PARAM] === '1');
   const search = usePlaylistSearch();
   const nameInput = useRef<TextInputInstance>(null);
   const [focusName, setFocusName] = useState(false);

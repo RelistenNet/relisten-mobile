@@ -4,6 +4,8 @@ import { RelistenTabGroupSegment, useGroupSegment } from '@/relisten/util/routes
 import { AutoselectPrimarySource, UserSettings } from '@/relisten/realm/models/user_settings';
 import { NavigationOptions } from 'expo-router/build/global-state/routing';
 import { Artist } from '@/relisten/realm/models/artist';
+import { DOWNLOADED_ONLY_PARAM } from '@/relisten/util/netinfo';
+import { createContext, useContext } from 'react';
 
 export interface PushShowOptions {
   artist: Artist;
@@ -14,7 +16,20 @@ export interface PushShowOptions {
   focusTrackUuid?: string;
 
   overrideGroupSegment?: RelistenTabGroupSegment;
+
+  /**
+   * Opens the show's downloaded recording with only its downloaded tracks
+   * playable, even online. Skips the recordings list, since Downloaded mode
+   * means the recording on this device.
+   */
+  downloadedOnly?: boolean;
 }
+
+/**
+ * True inside My Library's Downloaded mode, so the shows and playlists listed
+ * there open downloaded-only without each list passing it down.
+ */
+export const DownloadedOnlyLinksContext = createContext(false);
 
 function showHref(
   userSettings: UserSettings,
@@ -27,9 +42,22 @@ function showHref(
     playTrackUuid,
     focusTrackUuid,
     overrideGroupSegment,
+    downloadedOnly,
   }: PushShowOptions
 ): Href {
   const effectiveGroupSegement = overrideGroupSegment ?? groupSegment;
+
+  if (downloadedOnly) {
+    return {
+      pathname: `/relisten/tabs/${effectiveGroupSegement}/[artistUuid]/show/[showUuid]/source/[sourceUuid]/`,
+      params: {
+        artistUuid: artist.uuid,
+        showUuid,
+        sourceUuid: sourceUuid ?? 'initial',
+        [DOWNLOADED_ONLY_PARAM]: '1',
+      },
+    };
+  }
 
   // if a specific source is specified, go right to it
   if (sourceUuid && sourceUuid !== 'initial') {
@@ -71,10 +99,14 @@ function showHref(
 export function ShowLink({ show, ...props }: { show: PushShowOptions } & Omit<LinkProps, 'href'>) {
   const userSettings = useUserSettings();
   const groupSegment = useGroupSegment();
+  const downloadedOnly = useContext(DownloadedOnlyLinksContext);
 
   return (
     <Link
-      href={showHref(userSettings, groupSegment, show.artist.features().multiple_sources, show)}
+      href={showHref(userSettings, groupSegment, show.artist.features().multiple_sources, {
+        downloadedOnly,
+        ...show,
+      })}
       {...props}
     />
   );

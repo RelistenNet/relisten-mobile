@@ -1,7 +1,6 @@
 import { ListRow } from '@/relisten/components/list_row';
 import { SubtitleText } from '@/relisten/components/row_subtitle';
 import { SectionHeader } from '@/relisten/components/section_header';
-import { Show } from '@/relisten/realm/models/show';
 import plur from 'plur';
 import { useAccount, useAccountScope } from '@/relisten/accounts/account_context';
 import { AccountEntryCard } from '@/relisten/accounts/ui/account_entry_card';
@@ -11,9 +10,10 @@ import { nativeMenuIcons } from '@/relisten/components/menus/native_menu_icons';
 import Plur from '@/relisten/components/plur';
 import { RelistenText } from '@/relisten/components/relisten_text';
 import { ShowCard } from '@/relisten/components/show_card';
-import { LibraryShowsList } from '@/relisten/pages/library/library_shows_list';
+import { DownloadedShowsList, LibraryShowsList } from '@/relisten/pages/library/library_shows_list';
+import { useDownloadedMode } from '@/relisten/library/downloaded_mode';
+import { DownloadedOnlyLinksContext } from '@/relisten/util/push_show';
 import { MyPlaylistsSection } from '@/relisten/playlists/ui/my_playlists_section';
-import { useDownloadedShows } from '@/relisten/realm/models/artist_repo';
 import { useHistoryRecentlyPlayedShows } from '@/relisten/realm/models/history/playback_history_entry_repo';
 import {
   useFavoriteCatalogUuids,
@@ -26,10 +26,11 @@ import { useCallback, useEffect } from 'react';
 import { TouchableOpacity, View } from 'react-native';
 
 /**
- * My Library answers three questions: what's mine (playlists, saved venues,
- * and at the bottom every saved show with the show list's filters), what's on
- * this device, and what have I been listening to. The account is a button in
- * the header rather than a row in the content.
+ * My Library answers what's mine (playlists, saved venues, and at the bottom
+ * every saved show with the show list's filters) and what have I been
+ * listening to. The download button in the header switches it to Downloaded
+ * mode: only playlists and shows with downloaded tracks, which open with only
+ * those tracks playable. The account is a header button rather than a row.
  */
 export default function MyLibraryTabRootPage() {
   useEffect(() => {
@@ -43,27 +44,49 @@ export default function MyLibraryTabRootPage() {
     }, [])
   );
 
+  const [downloadedMode, toggleDownloadedMode] = useDownloadedMode();
+
   return (
-    <>
-      <AccountHeaderButton />
-      <LibraryShowsList
-        header={
-          <View className="pt-2">
-            <AccountEntryCard />
-            <ActiveDownloads />
-            <MyPlaylistsSection />
-            <FavoriteVenues />
-            <Downloads />
-            <RecentListening />
-          </View>
-        }
-      />
-    </>
+    <DownloadedOnlyLinksContext.Provider value={downloadedMode}>
+      <LibraryHeaderButtons downloadedMode={downloadedMode} onToggle={toggleDownloadedMode} />
+      {downloadedMode ? (
+        <DownloadedShowsList
+          header={
+            <View className="pt-2">
+              <ActiveDownloads />
+              <MyPlaylistsSection downloadedOnly />
+            </View>
+          }
+        />
+      ) : (
+        <LibraryShowsList
+          header={
+            <View className="pt-2">
+              <AccountEntryCard />
+              <ActiveDownloads />
+              <MyPlaylistsSection />
+              <FavoriteVenues />
+              <RecentListening />
+            </View>
+          }
+        />
+      )}
+    </DownloadedOnlyLinksContext.Provider>
   );
 }
 
-/** Outlined when signed out, filled when signed in, badged when sync needs attention. */
-function AccountHeaderButton() {
+/**
+ * Downloaded mode, then the account. The download icon fills while Downloaded
+ * mode is on. The account icon is outlined when signed out, filled when signed
+ * in, and badged when sync needs attention.
+ */
+function LibraryHeaderButtons({
+  downloadedMode,
+  onToggle,
+}: {
+  downloadedMode: boolean;
+  onToggle: () => void;
+}) {
   const router = useRouter();
   const { status } = useAccount();
   const { isAuthenticated } = useAccountScope();
@@ -73,6 +96,11 @@ function AccountHeaderButton() {
 
   return (
     <Stack.Toolbar placement="right">
+      <Stack.Toolbar.Button
+        accessibilityLabel={downloadedMode ? 'Show all of My Library' : 'Show downloaded only'}
+        icon={downloadedMode ? nativeMenuIcons.downloadedModeOn : nativeMenuIcons.downloadedModeOff}
+        onPress={onToggle}
+      />
       <Stack.Toolbar.Button
         accessibilityLabel={
           needsAttention ? 'Account, needs attention' : signedIn ? 'Account' : 'Sign in'
@@ -124,33 +152,6 @@ function FavoriteVenues() {
       </Link>
     </View>
   );
-}
-
-/** Everything downloaded to this device: artists first, then each artist's shows. */
-function Downloads() {
-  const shows = useDownloadedShows();
-
-  return (
-    <View>
-      <SectionHeader title="Downloads" />
-      <Link href={{ pathname: '/relisten/tabs/(myLibrary)/downloaded' }} asChild>
-        <ListRow title="Shows" subtitle={showAndArtistCount(shows)} />
-      </Link>
-    </View>
-  );
-}
-
-/** "12 shows · 3 artists", or "0 shows" when there are none. */
-function showAndArtistCount(shows: Iterable<Show>) {
-  const showList = [...shows];
-  const artistCount = new Set(showList.map((show) => show.artistUuid)).size;
-
-  return [
-    `${showList.length} ${plur('show', showList.length)}`,
-    artistCount > 0 ? `${artistCount} ${plur('artist', artistCount)}` : '',
-  ]
-    .filter(Boolean)
-    .join(' · ');
 }
 
 const RECENT_SHOWS = 4;

@@ -262,6 +262,7 @@ export const PlaylistTrackRow = memo(function PlaylistTrackRow({
   viewRow,
   editable,
   online,
+  canStream,
   isCurrent,
   linkPlaying,
   onPlay,
@@ -272,7 +273,10 @@ export const PlaylistTrackRow = memo(function PlaylistTrackRow({
   layout: PlaylistLayout;
   viewRow: Extract<PlaylistViewRow, { kind: 'entry' }>;
   editable: boolean;
+  /** Whether track details can load. */
   online: boolean;
+  /** False offline or in Downloaded mode, where only downloaded tracks play. */
+  canStream: boolean;
   /** This entry is the one playing. */
   isCurrent: boolean;
   /** True when a track in this row's card is playing; the card brightens. */
@@ -281,8 +285,8 @@ export const PlaylistTrackRow = memo(function PlaylistTrackRow({
   onTimestamp: TimestampHandler;
 }) {
   const { row, link } = viewRow;
-  // Offline, a track that isn't downloaded is dimmed and can't be tapped.
-  const canPlay = isQueueable(row, online);
+  // When it can't stream, a track that isn't downloaded is dimmed and can't be tapped.
+  const canPlay = isQueueable(row, canStream);
   const title = row.sourceTrack ? row.sourceTrack.title : 'Track';
   const subtitle = showLine(row);
   // A track and its note read as one unit, so the hairline goes below the note.
