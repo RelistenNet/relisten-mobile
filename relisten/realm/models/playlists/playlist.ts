@@ -177,10 +177,15 @@ export class PlaylistEntry extends Realm.Object<PlaylistEntry> {
 }
 
 /**
- * What the catalog last said about a playlist track that isn't simply available:
- * `unavailable` (gone or retired) or `redirected` to another track. Stored on the
- * playlist side because `SourceTrack.deletedAt` belongs to catalog sync and catalog
- * redirects only cover songs and venues. The entry keeps its original `trackId`.
+ * What the catalog last said about a playlist track, and when: `available`,
+ * `unavailable` (gone or retired), or `redirected` to another track. `checkedAt`
+ * drives the daily re-check (see playlist_hydration.ts), which picks up catalog
+ * fixes to metadata and URLs. Stored on the playlist side because
+ * `SourceTrack.deletedAt` belongs to catalog sync and catalog redirects only cover
+ * songs and venues. The entry keeps its original `trackId`.
+ *
+ * Rows stored before `available` was recorded only exist for gone or redirected
+ * tracks; a track with no row counts as never checked.
  */
 export class PlaylistTrackAvailability extends Realm.Object<PlaylistTrackAvailability> {
   static schema: Realm.ObjectSchema = {
@@ -195,7 +200,7 @@ export class PlaylistTrackAvailability extends Realm.Object<PlaylistTrackAvailab
   };
 
   trackId!: string;
-  status!: 'unavailable' | 'redirected';
+  status!: 'available' | 'unavailable' | 'redirected';
   redirectTrackId?: string;
   checkedAt!: Date;
 }

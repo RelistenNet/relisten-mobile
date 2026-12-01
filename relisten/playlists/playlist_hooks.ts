@@ -362,7 +362,10 @@ export function readPlaylistRowGroups(realm: Realm, playlistId: string): Playlis
     realm.objects(PlaylistSegment).filtered('playlistId == $0 AND live == true', playlistId),
     realm.objects(PlaylistEntry).filtered('playlistId == $0 AND live == true', playlistId),
     {
-      unavailable: unavailableIds(realm.objects(PlaylistTrackAvailability)),
+      // The table holds a row for every checked track, so only read the gone ones.
+      unavailable: unavailableIds(
+        realm.objects(PlaylistTrackAvailability).filtered("status == 'unavailable'")
+      ),
       trackFor: (trackId) => sourceTrackFor(realm, trackId),
     }
   );
