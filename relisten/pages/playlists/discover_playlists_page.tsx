@@ -1,4 +1,4 @@
-import { Stack } from 'expo-router';
+import { Stack, useLocalSearchParams } from 'expo-router';
 import { useEffect, useState } from 'react';
 import { FlatList, ScrollView, View } from 'react-native';
 import { NonSearchFilterBar } from '@/relisten/components/filtering/filter_bar';
@@ -18,17 +18,25 @@ import {
 } from '@/relisten/playlists/public_playlists';
 import { useShouldMakeNetworkRequests } from '@/relisten/util/netinfo';
 
+const EMPTY_ROWS: PublicPlaylistCard[] = [];
+
 const sorts: Record<PublicPlaylistSort, string> = {
   recent: 'Updated',
   followers: 'Followers',
   plays: 'Popular',
 };
 
+function isPublicPlaylistSort(value: unknown): value is PublicPlaylistSort {
+  return typeof value === 'string' && value in sorts;
+}
+
+/** Public playlists, opened on the `sort` route parameter when a link sets one. */
 export default function DiscoverPlaylistsPage() {
   const api = useAccountsApiClient();
   const online = useShouldMakeNetworkRequests();
+  const { sort: initialSort } = useLocalSearchParams<{ sort?: string }>();
   const [request, setRequest] = useState<{ sort: PublicPlaylistSort; cursor?: string }>({
-    sort: 'recent',
+    sort: isPublicPlaylistSort(initialSort) ? initialSort : 'recent',
   });
   const [page, setPage] = useState<{
     sort: PublicPlaylistSort;
@@ -37,7 +45,6 @@ export default function DiscoverPlaylistsPage() {
   }>();
   const [error, setError] = useState(false);
   const [loading, setLoading] = useState(true);
-  const artistNames = useArtistNames();
   const scrollProps = usePlayerBottomScrollViewProps({});
 
   useEffect(() => {
@@ -82,6 +89,7 @@ export default function DiscoverPlaylistsPage() {
   }, [api, online, request]);
 
   const current = page?.sort === request.sort ? page : undefined;
+  const artistNames = useArtistNames(current?.rows ?? EMPTY_ROWS);
 
   // The same chip bar as every show list. Sorting runs on the server, so the
   // chips only report the choice; the list refetches in that order.

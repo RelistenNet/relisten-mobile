@@ -75,12 +75,7 @@ function ArtistShowsByMomentumTrayContent({
             <ShowCardLoader showArtist={artists.length > 1} showVenue={showVenue} />
           ) : (
             topMomentumShows.map((show) => (
-              <ShowCard
-                show={show}
-                key={show.uuid}
-                root="artists"
-                showArtist={artists.length > 1}
-              />
+              <ShowCard show={show} key={show.uuid} showArtist={artists.length > 1} />
             ))
           )}
         </Flex>

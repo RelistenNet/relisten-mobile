@@ -1,9 +1,11 @@
+import { NonIdealState } from '@/relisten/components/non_ideal_state';
 import { RelistenText } from '@/relisten/components/relisten_text';
 import { SectionHeader } from '@/relisten/components/section_header';
 import { ExploreTray } from '@/relisten/pages/explore/explore_tray';
 import {
   formatListeners,
   formatShowCount,
+  spokenListeners,
   type LiveArtist,
 } from '@/relisten/pages/explore/live_listeners';
 import { ItemSeparator } from '@/relisten/components/item_separator';
@@ -23,7 +25,29 @@ import { ActivityIndicator, ScrollView, View } from 'react-native';
  */
 export default function LivePage() {
   const scrollProps = usePlayerBottomScrollViewProps({});
-  const { live, loading } = useLiveListeners();
+  const { live, loading, failed, offline, retry } = useLiveListeners('full');
+
+  if (!live && offline) {
+    return (
+      <NonIdealState
+        icon="cloud-off"
+        title="You're offline"
+        description="Live listening needs a connection."
+      />
+    );
+  }
+
+  if (failed) {
+    return (
+      <NonIdealState
+        icon="error-outline"
+        title="Couldn't load who's listening"
+        description="Check your connection and try again."
+        actionText="Try Again"
+        onAction={retry}
+      />
+    );
+  }
 
   return (
     <ScrollView {...scrollProps}>
@@ -34,7 +58,11 @@ export default function LivePage() {
       )}
 
       {live && (
-        <View className="flex-row flex-wrap items-baseline px-4 py-4">
+        <View
+          className="flex-row flex-wrap items-baseline px-4 py-4"
+          accessible
+          accessibilityLabel={`${spokenListeners(live.listeners)} to about ${live.showCount.toLocaleString()} shows`}
+        >
           <RelistenText className="pr-2 text-3xl font-bold">
             {formatListeners(live.listeners)}
           </RelistenText>
@@ -48,7 +76,12 @@ export default function LivePage() {
         .filter(({ shows }) => shows.length > 0)
         .map(({ artist, listeners, shows }) => (
           <View key={artist.uuid}>
-            <SectionHeader className="flex-row items-center justify-between">
+            <SectionHeader
+              className="flex-row items-center justify-between"
+              accessible
+              accessibilityRole="header"
+              accessibilityLabel={`${artist.name}, ${spokenListeners(listeners)}`}
+            >
               <RelistenText className="flex-1 text-m font-bold" numberOfLines={1}>
                 {artist.name}
               </RelistenText>
@@ -93,7 +126,11 @@ function MoreArtists({ artists }: { artists: LiveArtist<Artist>[] }) {
             }}
             asChild
           >
-            <ListRow title={artist.name} subtitle={`${formatListeners(listeners)} listening`} />
+            <ListRow
+              title={artist.name}
+              subtitle={`${formatListeners(listeners)} listening`}
+              accessibilityLabel={`${artist.name}, ${spokenListeners(listeners)}`}
+            />
           </Link>
         </Fragment>
       ))}

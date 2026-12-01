@@ -31,6 +31,7 @@ function show(artistUuid: string, listenedSeconds: number, extra: Record<string,
     source: { id: sourceId },
     listened_seconds: listenedSeconds,
     surprise: 1,
+    is_anniversary: false,
     latest_play: {
       track: { id: formatUuidTypedId('track', uuid()), source_id: sourceId, title: 'Black Peter' },
     },
@@ -88,17 +89,6 @@ describe('live listeners', () => {
     ]);
   });
 
-  it('treats a response without shows or deep cuts as having none', () => {
-    const live = summarizeLiveListeners(
-      summary(15, { shows: undefined, deep_cuts: undefined }),
-      known
-    );
-
-    expect(live.shows).toEqual([]);
-    expect(live.deepCuts).toEqual([]);
-    expect(live.artists).toHaveLength(2);
-  });
-
   it('uses the window the server reports, not a fixed 15 minutes', () => {
     expect(summarizeLiveListeners(summary(30), known).listeners).toBe(162);
   });
@@ -140,6 +130,15 @@ describe('live listeners', () => {
       'Grateful Dead',
       'Phish',
     ]);
+  });
+
+  it('shows an anniversary deep cut at its real rate, not the damped ranking score', () => {
+    const live = summarizeLiveListeners(
+      summary(15, { deep_cuts: [show(GD, 900, { surprise: 2, is_anniversary: true })] }),
+      known
+    );
+
+    expect(live.deepCuts[0].timesUsual).toBe(8);
   });
 
   it('formats counts and rates for display', () => {

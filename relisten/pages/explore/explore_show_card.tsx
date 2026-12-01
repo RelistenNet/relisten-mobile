@@ -77,7 +77,11 @@ export function ExploreShowCardFooter({
       {nowPlaying && (
         <View className="flex-row items-center pt-1">
           <MaterialCommunityIcons name="play" size={13} color="white" />
-          <RelistenText className="flex-1 pl-0.5 text-xs text-white" numberOfLines={1}>
+          <RelistenText
+            className="flex-1 pl-0.5 text-xs text-white"
+            numberOfLines={1}
+            accessibilityLabel={`Listening to ${nowPlaying}`}
+          >
             {nowPlaying}
           </RelistenText>
         </View>

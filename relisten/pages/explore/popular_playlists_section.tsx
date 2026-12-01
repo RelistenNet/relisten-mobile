@@ -11,7 +11,8 @@ import {
 } from '@/relisten/playlists/public_playlists';
 import { useListenerArtistUuids } from '@/relisten/pages/explore/use_listener_artists';
 import { parseUuidTypedId } from '@/relisten/util/typed_uuid_id';
-import { Fragment, useEffect, useMemo, useState } from 'react';
+import { useFocusEffect } from 'expo-router';
+import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { View } from 'react-native';
 
 const SECTION_SIZE = 5;
@@ -24,17 +25,17 @@ const topArtistUuid = (playlist: PublicPlaylistCard) =>
 /**
  * The most-played public playlists this month. Playlists whose top artist the
  * listener has favorited or played come first; the rest keep the server's
- * order. The section hides until the page loads, and stays hidden if it fails.
+ * order. The section hides until the page loads; after a failure it tries
+ * again the next time Explore is focused.
  */
 export function PopularPlaylistsSection() {
   const playlists = usePopularPlaylists();
   const listenerArtistUuids = useListenerArtistUuids();
-  const artistNames = useArtistNames();
-
   const shown = useMemo(
     () => prioritizePlaylists(playlists, listenerArtistUuids, topArtistUuid, SECTION_SIZE),
     [playlists, listenerArtistUuids]
   );
+  const artistNames = useArtistNames(shown);
 
   if (shown.length === 0) {
     return null;
@@ -44,7 +45,10 @@ export function PopularPlaylistsSection() {
     <View>
       <SectionHeader
         title="Playlists"
-        seeAll={{ pathname: '/relisten/tabs/(explore)/playlists/discover' }}
+        seeAll={{
+          pathname: '/relisten/tabs/(explore)/playlists/discover',
+          params: { sort: 'plays' },
+        }}
       />
       {shown.map((playlist, index) => (
         <Fragment key={playlist.playlist_id}>
@@ -56,10 +60,27 @@ export function PopularPlaylistsSection() {
   );
 }
 
-/** One anonymous page of public playlists by 30-day plays; empty until it loads or if it fails. */
+/**
+ * One anonymous page of public playlists by 30-day plays; empty until it loads
+ * or if it fails. A failed request is retried when Explore is next focused,
+ * since the tab root stays mounted for the whole session.
+ */
 function usePopularPlaylists(): PublicPlaylistCard[] {
   const api = useAccountsApiClient();
   const [playlists, setPlaylists] = useState<PublicPlaylistCard[]>([]);
+  const [attempt, setAttempt] = useState(0);
+  // A ref, not state: the focus callback must stay stable, or a failure while
+  // focused would re-run it and retry immediately, in a loop.
+  const failedRef = useRef(false);
+
+  useFocusEffect(
+    useCallback(() => {
+      if (failedRef.current) {
+        failedRef.current = false;
+        setAttempt((count) => count + 1);
+      }
+    }, [])
+  );
 
   useEffect(() => {
     const controller = new AbortController();
@@ -75,12 +96,14 @@ function usePopularPlaylists(): PublicPlaylistCard[] {
           }
         },
         () => {
-          // Explore sections hide on failure; Discover Playlists shows the retry.
+          if (!controller.signal.aborted) {
+            failedRef.current = true;
+          }
         }
       );
 
     return () => controller.abort();
-  }, [api]);
+  }, [api, attempt]);
 
   return playlists;
 }

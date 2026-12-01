@@ -116,7 +116,7 @@ export interface PopularitySnapshot {
 }
 
 /** The windows `displayedPlays` reads; a stored `Popularity` and a snapshot both have them. */
-interface PlaysWindows {
+export interface PlaysWindows {
   windows?: {
     days1y?: { plays: number } | null;
     days30d?: { plays: number } | null;

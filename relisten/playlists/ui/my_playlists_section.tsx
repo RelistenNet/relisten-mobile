@@ -35,7 +35,9 @@ export function MyPlaylistsSection() {
       {/* The + keeps the header's standard height; hitSlop gives it a full-size
           tap target without growing the row. */}
       <SectionHeader className="flex-row items-center">
-        <RelistenText className="flex-1 text-m font-bold">Playlists</RelistenText>
+        <RelistenText accessibilityRole="header" className="flex-1 text-m font-bold">
+          Playlists
+        </RelistenText>
         <TouchableOpacity
           accessibilityLabel="New Playlist"
           accessibilityRole="button"

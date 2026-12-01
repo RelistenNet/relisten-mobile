@@ -115,19 +115,15 @@ function ShowCardMetaChip({
   );
 }
 
-const ROOT_TABS = { artists: '(artists)', myLibrary: '(myLibrary)' } as const;
-
+/** A show in a tray. It opens in the current tab's stack. */
 export function ShowCard({
   show,
   sourceUuid,
-  root,
   showArtist = true,
   ...props
 }: {
   show: Show;
   sourceUuid?: string;
-  /** Opens the show in another tab's stack; the current tab when omitted. */
-  root?: 'artists' | 'myLibrary';
   showArtist?: boolean;
 } & ViewProps) {
   const details: string[] = [];
@@ -151,7 +147,6 @@ export function ShowCard({
           artist: show.artist,
           showUuid: show.uuid,
           sourceUuid: sourceUuid,
-          overrideGroupSegment: root && ROOT_TABS[root],
         }}
         asChild
       >
@@ -262,7 +257,8 @@ export function ShowCardLoader({
   };
 
   return (
-    <ShowCardContainer {...props}>
+    // One "Loading" element, so VoiceOver doesn't read the invisible sample text.
+    <ShowCardContainer accessible accessibilityLabel="Loading" {...props}>
       <ShowCardContents
         title={
           <View className="flex flex-row items-center justify-between">

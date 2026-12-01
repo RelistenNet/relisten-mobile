@@ -21,19 +21,34 @@ export function monthDayOf(date = new Date()) {
   return `${month}-${day}`;
 }
 
+/**
+ * The day and artist sets whose shows were downloaded since launch. Today's
+ * shows barely change within a day, and every Explore open and Artists tab
+ * mount would otherwise download and store them again (hundreds of shows for
+ * all artists). A new day misses the set, so it fetches.
+ */
+const fetchedTodayKeys = new Set<string>();
+
 export class TodayShowsNetworkBackedBehavior extends ShowsWithVenueNetworkBackedBehavior {
   private asOf = new Date();
 
   constructor(
     public realm: Realm.Realm,
     public artistUuids?: string[],
-    options?: NetworkBackedBehaviorOptions
+    options?: NetworkBackedBehaviorOptions,
+    private readonly fetchedKey?: string
   ) {
     super(realm, options);
   }
 
-  fetchShows(api: RelistenApiClient): Promise<RelistenApiResponse<ApiShow[] | undefined>> {
-    return api.todayShows(this.asOf);
+  async fetchShows(api: RelistenApiClient): Promise<RelistenApiResponse<ApiShow[] | undefined>> {
+    const response = await api.todayShows(this.asOf);
+
+    if (response.data && this.fetchedKey) {
+      fetchedTodayKeys.add(this.fetchedKey);
+    }
+
+    return response;
   }
 
   override createLocalUpdatingResults(): RealmQueryValueStream<Show> {
@@ -57,15 +72,25 @@ export const useTodayShows = (artistUuids?: readonly string[]) => {
   // A string key keeps the behavior stable across renders that pass a new
   // array with the same artists. Undefined still means every artist.
   const artistUuidsKey = artistUuids && [...new Set(artistUuids)].sort().join(',');
+  // In the key, so a render after midnight builds a behavior for the new day.
+  const monthDay = monthDayOf();
 
   const behavior = useMemo(() => {
     const normalizedArtistUuids =
       artistUuidsKey === undefined ? undefined : artistUuidsKey.split(',').filter(Boolean);
+    const fetchedKey = `${monthDay}|${artistUuidsKey ?? '*'}`;
 
-    return new TodayShowsNetworkBackedBehavior(realm, normalizedArtistUuids, {
-      fetchStrategy: NetworkBackedBehaviorFetchStrategy.NetworkAlwaysFirst,
-    });
-  }, [realm, artistUuidsKey]);
+    return new TodayShowsNetworkBackedBehavior(
+      realm,
+      normalizedArtistUuids,
+      {
+        fetchStrategy: fetchedTodayKeys.has(fetchedKey)
+          ? NetworkBackedBehaviorFetchStrategy.NetworkOnlyIfLocalIsNotShowable
+          : NetworkBackedBehaviorFetchStrategy.NetworkAlwaysFirst,
+      },
+      fetchedKey
+    );
+  }, [realm, artistUuidsKey, monthDay]);
 
   return useNetworkBackedBehavior(behavior);
 };

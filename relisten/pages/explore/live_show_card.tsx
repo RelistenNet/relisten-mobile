@@ -2,6 +2,7 @@ import { ExploreChip, ExploreShowCard } from '@/relisten/pages/explore/explore_s
 import {
   formatListeners,
   formatTimesUsual,
+  spokenListeners,
   type LiveShow,
 } from '@/relisten/pages/explore/live_listeners';
 import { Artist } from '@/relisten/realm/models/artist';
@@ -37,7 +38,7 @@ export function LiveShowCard({
           <ExploreChip
             tone="live"
             icon="headphones"
-            accessibilityLabel={`${formatListeners(show.listeners)} listening`}
+            accessibilityLabel={spokenListeners(show.listeners)}
           >
             {formatListeners(show.listeners)}
           </ExploreChip>

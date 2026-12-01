@@ -65,8 +65,7 @@ export function summarizeLiveListeners<TArtist>(
 ): LiveListeners<TArtist> {
   const toShow = (entry: LiveSummaryShowResource) =>
     liveShow(entry, summary.window_minutes, artistByUuid);
-  // Older cached responses lack these fields; a missing list means no shows.
-  const shows = (summary.shows ?? []).map(toShow).filter(isPresent);
+  const shows = summary.shows.map(toShow).filter(isPresent);
   shows.sort((a, b) => b.listeners - a.listeners);
 
   const showsByArtist = new Map<TArtist, LiveShow<TArtist>[]>();
@@ -98,12 +97,18 @@ export function summarizeLiveListeners<TArtist>(
     shows,
     artists,
     // Furthest above its usual rate first: that's what makes a deep cut notable.
-    deepCuts: (summary.deep_cuts ?? [])
+    deepCuts: summary.deep_cuts
       .map(toShow)
       .filter(isPresent)
       .sort((a, b) => b.timesUsual - a.timesUsual),
   };
 }
+
+/**
+ * The server's AnniversarySurpriseMultiplier (LiveSummaryRanking.cs). It damps
+ * an anniversary show's `surprise` for ranking; the card shows the real rate.
+ */
+const ANNIVERSARY_SURPRISE_MULTIPLIER = 0.25;
 
 function liveShow<TArtist>(
   entry: LiveSummaryShowResource,
@@ -136,7 +141,9 @@ function liveShow<TArtist>(
     listeners: estimateListeners(entry.listened_seconds, windowMinutes),
     nowPlaying:
       track && trackUuid && trackSourceUuid ? { title: track.title, trackUuid } : undefined,
-    timesUsual: entry.surprise,
+    timesUsual: entry.is_anniversary
+      ? entry.surprise / ANNIVERSARY_SURPRISE_MULTIPLIER
+      : entry.surprise,
   };
 }
 
@@ -164,6 +171,11 @@ function isPresent<T>(value: T | undefined): value is T {
 /** "~324": whole people, never "~0" while someone is listening. */
 export function formatListeners(listeners: number) {
   return `~${Math.max(1, Math.round(listeners)).toLocaleString()}`;
+}
+
+/** What VoiceOver reads for a listener count: "about 324 listening", not "tilde 324". */
+export function spokenListeners(listeners: number) {
+  return `about ${Math.max(1, Math.round(listeners)).toLocaleString()} listening`;
 }
 
 /** "~416 shows", approximate like the listener count it sits beside. */

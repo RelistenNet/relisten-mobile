@@ -53,8 +53,13 @@ export interface LiveSummaryShowResource {
   show: ShowSummaryResource;
   source: SourceSummaryResource;
   listened_seconds: number;
-  /** Plays in the window against the show's usual rate, smoothed: 6.6 is 6.6× usual. */
+  /**
+   * Plays in the window against the show's usual rate, smoothed: 6.6 is 6.6×
+   * usual. For a past year's show on its anniversary the server multiplies it
+   * by 0.25 so anniversaries don't crowd its ranking; see `is_anniversary`.
+   */
   surprise: number;
+  is_anniversary: boolean;
   /** The track someone started most recently; it may come from another source. */
   latest_play: { track: TrackResource; played_at: string };
 }

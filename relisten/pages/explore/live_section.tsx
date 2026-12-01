@@ -2,7 +2,12 @@ import { SectionHeader } from '@/relisten/components/section_header';
 import { ShowCardLoader } from '@/relisten/components/show_card';
 import { ExploreChip, ExploreShowCardFooter } from '@/relisten/pages/explore/explore_show_card';
 import { ExploreTray } from '@/relisten/pages/explore/explore_tray';
-import { capPerArtist, formatListeners } from '@/relisten/pages/explore/live_listeners';
+import {
+  capPerArtist,
+  formatListeners,
+  spokenListeners,
+} from '@/relisten/pages/explore/live_listeners';
+import { RelistenText } from '@/relisten/components/relisten_text';
 import { LiveShowCard } from '@/relisten/pages/explore/live_show_card';
 import type { LiveListenersState } from '@/relisten/pages/explore/use_live_listeners';
 import type { ComponentProps } from 'react';
@@ -20,7 +25,7 @@ export function LiveSection({ live, loading }: LiveListenersState) {
   const seeAll = { pathname: '/relisten/tabs/(explore)/live' } as const;
 
   if (loading) {
-    return <PlaceholderSection title="Live" seeAll={seeAll} />;
+    return <PlaceholderSection title="Live" seeAll={seeAll} seeAllLabel="See all live shows" />;
   }
 
   if (!live || live.shows.length === 0) {
@@ -29,10 +34,15 @@ export function LiveSection({ live, loading }: LiveListenersState) {
 
   return (
     <View>
-      <SectionHeader
-        title={`Live · ${formatListeners(live.listeners)} listening`}
-        seeAll={seeAll}
-      />
+      <SectionHeader seeAll={seeAll} seeAllLabel="See all live shows">
+        <RelistenText
+          accessibilityRole="header"
+          accessibilityLabel={`Live, ${spokenListeners(live.listeners)}`}
+          className="text-m font-bold"
+        >
+          Live · {formatListeners(live.listeners)} listening
+        </RelistenText>
+      </SectionHeader>
       <ExploreTray>
         {capPerArtist(live.shows, MAX_PER_ARTIST)
           .slice(0, TRAY_SIZE)
@@ -73,7 +83,9 @@ export function DeepCutsSection({ live, loading }: LiveListenersState) {
  * The section's header over a loading card, as Today in History shows while it
  * loads. The loader takes a live card's footer so the section keeps its height.
  */
-function PlaceholderSection(props: Pick<ComponentProps<typeof SectionHeader>, 'title' | 'seeAll'>) {
+function PlaceholderSection(
+  props: Pick<ComponentProps<typeof SectionHeader>, 'title' | 'seeAll' | 'seeAllLabel'>
+) {
   return (
     <View>
       <SectionHeader {...props} />

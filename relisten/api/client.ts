@@ -29,6 +29,9 @@ export enum RelistenApiResponseType {
   OnlineRequestCompleted = 3,
 }
 
+/** How much of the live summary to fetch; see `liveSummary`. */
+export type LiveSummaryDetail = 'preview' | 'full';
+
 export interface RelistenApiResponse<T> {
   type: RelistenApiResponseType;
   data?: T;
@@ -221,17 +224,20 @@ export class RelistenApiClient {
   }
 
   /**
-   * Listening over the last 15 minutes: every artist, the 50 busiest shows
-   * (the server's limit) with at most 10 per artist, and the deep cuts. The
-   * Live screen shows each artist's 10; Explore's trays cap them lower.
+   * Listening over the last 15 minutes. `full` is the Live screen: up to 50
+   * artists and the 50 busiest shows, at most 10 per artist. `preview` is
+   * Explore's trays: the total, 20 shows at most 4 per artist, and the deep
+   * cuts. Explore polls it every minute, and it is about a third the size.
    */
-  liveSummary(monthDay: string) {
+  liveSummary(monthDay: string, detail: LiveSummaryDetail) {
+    const limits =
+      detail === 'full'
+        ? { artists_limit: '50', shows_limit: '50', max_per_artist: '10' }
+        : { artists_limit: '1', shows_limit: '20', max_per_artist: '4' };
     const params = new URLSearchParams({
       minutes: '15',
       sort: 'plays',
-      artists_limit: '50',
-      shows_limit: '50',
-      max_per_artist: '10',
+      ...limits,
       month_day: monthDay,
     });
     return this.request<LiveSummaryResource>(`/live/summary?${params}`);

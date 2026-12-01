@@ -87,9 +87,27 @@ export function PublicPlaylistRow({
   );
 }
 
-/** Artist names by UUID, for rows built from API responses that carry only IDs. */
-export function useArtistNames(): ReadonlyMap<string, string> {
-  const artists = useQuery(Artist);
+/**
+ * Names of the artists these playlists list, by UUID. Only those artists are
+ * looked up, rather than mapping the whole artist table on every change.
+ */
+export function useArtistNames(
+  playlists: ReadonlyArray<PublicPlaylistCard>
+): ReadonlyMap<string, string> {
+  // A string key keeps the query stable across renders with the same artists.
+  const uuidsKey = [
+    ...new Set(
+      playlists.flatMap((playlist) =>
+        (playlist.artist_ids ?? []).map((id) => parseUuidTypedId(id, 'artist') ?? '')
+      )
+    ),
+  ]
+    .filter(Boolean)
+    .sort()
+    .join(',');
+  const uuids = useMemo(() => uuidsKey.split(',').filter(Boolean), [uuidsKey]);
+  const artists = useQuery(Artist, (rows) => rows.filtered('uuid IN $0', uuids), [uuids]);
+
   return useMemo(
     () => new Map([...artists].map((artist) => [artist.uuid, artist.name])),
     [artists]

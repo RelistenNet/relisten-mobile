@@ -19,8 +19,14 @@ import { SectionHeader } from '@/relisten/components/section_header';
  */
 export function LibraryShowsList({ header }: { header?: ReactElement }) {
   const showFilters = useShowFilters();
-  const allShows = useQuery(Show);
   const libraryShowUuids = useLibraryShowCatalogUuids();
+  // Look up only the library's shows by their indexed UUIDs; this root stays
+  // mounted and re-renders on focus, so scanning every cached show is costly.
+  const libraryShows = useQuery(
+    Show,
+    (rows) => rows.filtered('uuid IN $0', [...libraryShowUuids]),
+    [libraryShowUuids]
+  );
   const [focusRevision, refreshAfterFocus] = useReducer((revision: number) => revision + 1, 0);
 
   useFocusEffect(
@@ -36,8 +42,8 @@ export function LibraryShowsList({ header }: { header?: ReactElement }) {
   // and focus revision explicitly. React Compiler can then see both reasons
   // this derived array must be rebuilt.
   const favoriteShows = useMemo(
-    () => [...allShows].filter((show) => libraryShowUuids.has(show.uuid)),
-    [allShows, focusRevision, libraryShowUuids]
+    () => [...libraryShows],
+    [libraryShows, focusRevision, libraryShowUuids]
   );
 
   const favoriteShowsByArtist = useMemo<RelistenSectionData<Show>>(() => {

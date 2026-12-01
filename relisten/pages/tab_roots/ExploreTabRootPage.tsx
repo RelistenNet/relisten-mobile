@@ -20,7 +20,7 @@ export default function ExploreTabRootPage() {
   const scrollProps = usePlayerBottomScrollViewProps({});
   const online = useShouldMakeNetworkRequests();
   // Live and Deep Cuts read the same summary, so it's fetched once here.
-  const live = useLiveListeners();
+  const live = useLiveListeners('preview');
 
   return (
     <ScrollView {...scrollProps}>
