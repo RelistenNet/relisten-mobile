@@ -4,12 +4,12 @@ import {
   type PlaylistAudience,
 } from '../playlist_audience';
 import { PlaylistRowLayout, type PlaylistFact } from './playlist_row_layout';
-import { Ionicons, MaterialCommunityIcons } from '@expo/vector-icons';
+import { MaterialCommunityIcons } from '@expo/vector-icons';
 import { View } from 'react-native';
 import colors from 'tailwindcss/colors';
 import { Link } from 'expo-router';
 import { Playlist } from '@/relisten/realm/models/playlists/playlist';
-import { RelistenBlue } from '@/relisten/relisten_blue';
+import { SourceTrackSucceededIndicator } from '@/relisten/components/source/source_track_offline_indicator';
 import {
   artistLine,
   playlistDisplayName,
@@ -44,6 +44,9 @@ export function PlaylistListRow({
   const groupSegment = useGroupSegment();
   const downloadedOnly = useContext(DownloadedOnlyLinksContext);
   const followed = playlist.access === 'follower';
+  // Like a show, a playlist is marked once any of its tracks is on the phone;
+  // its own screen says how many.
+  const hasDownloads = summary.downloaded > 0;
   // Named once its details arrive: a new follow's head, or a new copy's snapshot.
   const name = playlistDisplayName(playlist);
   const facts: PlaylistFact[] = playlist.unavailable
@@ -77,19 +80,16 @@ export function PlaylistListRow({
         facts={facts}
         trackPlays30d={compact ? undefined : playlistTrackPlays30d(audience)}
         durationSeconds={playlist.unavailable ? undefined : summary.durationSeconds}
-        accessoryLabels={[
-          favorite ? 'Favorite' : '',
-          summary.allDownloaded ? 'Downloaded' : '',
-        ].filter(Boolean)}
+        accessoryLabels={[favorite ? 'Favorite' : '', hasDownloads ? 'Downloaded' : ''].filter(
+          Boolean
+        )}
         accessory={
-          favorite || summary.allDownloaded ? (
+          favorite || hasDownloads ? (
             <View className="flex-row items-center" style={{ gap: 6 }}>
               {favorite && (
                 <MaterialCommunityIcons name="cards-heart" size={14} color={colors.blue['200']} />
               )}
-              {summary.allDownloaded && (
-                <Ionicons name="checkmark-circle-outline" size={18} color={RelistenBlue[400]} />
-              )}
+              {hasDownloads && <SourceTrackSucceededIndicator size={14} />}
             </View>
           ) : undefined
         }

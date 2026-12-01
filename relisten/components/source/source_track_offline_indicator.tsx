@@ -2,7 +2,7 @@ import {
   SourceTrackOfflineInfo,
   SourceTrackOfflineInfoStatus,
 } from '@/relisten/realm/models/source_track_offline_info';
-import { MaterialCommunityIcons, MaterialIcons } from '@expo/vector-icons';
+import { MaterialCommunityIcons } from '@expo/vector-icons';
 import { ComponentProps } from 'react';
 import { useWindowDimensions, View } from 'react-native';
 import colors from 'tailwindcss/colors';
@@ -13,11 +13,23 @@ import { accessibleControlScale } from '@/relisten/util/accessible_control_scale
 
 const SIZE = 18;
 
+/**
+ * The mark for something on this phone: a downloaded track, or a show, artist
+ * or playlist with one. It matches the Downloaded mode button in My Library.
+ */
 export function SourceTrackSucceededIndicator({
   size = 12,
   ...props
-}: Omit<ComponentProps<typeof MaterialIcons>, 'name' | 'color'>) {
-  return <MaterialIcons name="check-circle" size={size} color={colors.blue['200']} {...props} />;
+}: Omit<ComponentProps<typeof MaterialCommunityIcons>, 'name' | 'color'>) {
+  return (
+    <MaterialCommunityIcons
+      name="arrow-down-circle"
+      size={size}
+      color={colors.blue['200']}
+      accessibilityLabel="Downloaded"
+      {...props}
+    />
+  );
 }
 
 /**

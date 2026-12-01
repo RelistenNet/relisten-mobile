@@ -63,11 +63,11 @@ export const nativeMenuIcons = {
   // My Library's Downloaded mode: outlined when off, filled when on.
   downloadedModeOff: Icon.select({
     ios: 'arrow.down.circle',
-    android: import('@expo/material-symbols/download_for_offline.xml'),
+    android: import('@expo/material-symbols/arrow_circle_down.xml'),
   }),
   downloadedModeOn: Icon.select({
     ios: 'arrow.down.circle.fill',
-    android: import('@expo/material-symbols/download_done.xml'),
+    android: import('@expo/material-symbols/download_for_offline.xml'),
   }),
   randomShow: Icon.select({
     ios: 'dice',
