@@ -167,9 +167,9 @@ export default function TabLayout() {
         {/* A plain tab, not role="search": iOS always draws the search role at
             the trailing edge, and Relisten is the last tab. */}
         <NativeTabs.Trigger name="(search)">
-          <NativeTabs.Trigger.Icon
-            src={<NativeTabs.Trigger.VectorIcon family={MaterialIcons} name="search" />}
-          />
+          {/* The system magnifier, as the search role drew it. Material's search
+              glyph fills less of its box and looks small beside the others. */}
+          <NativeTabs.Trigger.Icon sf="magnifyingglass" />
           <NativeTabs.Trigger.Label>Search</NativeTabs.Trigger.Label>
         </NativeTabs.Trigger>
 
