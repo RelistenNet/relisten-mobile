@@ -1,6 +1,6 @@
 # Play history across devices
 
-Status (2026-12-02): the server route is deployed (RelistenApi `codex/play-history-sync`). Mobile steps 2–4 are built on `fix/resolver-unplayable-tracks`, uncommitted. Step 5's Rewind half waits for Rewind itself, and downloaded Sonos plays get `routeAtQualification` once Rewind step 1 adds the field.
+Status (2026-12-02): the server route is deployed (RelistenApi `codex/play-history-sync`). Mobile steps 2–4 are built and committed on `fix/resolver-unplayable-tracks`, along with Rewind step 1's `routeAtQualification` field, which the history work's schema 30 already needed. Step 5's Rewind half waits for Rewind itself.
 
 A signed-in listener's history should be the same on every device they sign in to: plays from this phone, from their other phones, and from Sonos. This plan adds the missing half of history sync. Each device downloads the account's plays into the Realm table it already reads. On sign-in, the device's signed-out history is saved to the account without asking, the way playlists are. Recent Listening and Rewind then read one table and need no merge logic.
 

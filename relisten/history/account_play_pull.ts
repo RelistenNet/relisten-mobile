@@ -21,6 +21,7 @@ import type { Artist } from '@/relisten/realm/models/artist';
 import type { Show } from '@/relisten/realm/models/show';
 import type { Source } from '@/relisten/realm/models/source';
 import { parseUuidTypedId } from '@/relisten/util/typed_uuid_id';
+import { accountPlayRoute } from '@/relisten/history/playback_route';
 
 /**
  * Downloads the account's plays from `GET /v1/history/plays` into ordinary
@@ -220,6 +221,7 @@ export class AccountPlayPull {
       catalogDurationMs: play.catalog_duration_ms ?? undefined,
       createdAt: new Date(play.qualified_at),
       playbackStartedAt: new Date(play.started_at),
+      routeAtQualification: accountPlayRoute(play.app_type),
       sourceTrack: track,
       ...parents,
     });

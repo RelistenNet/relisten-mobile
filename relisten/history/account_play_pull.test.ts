@@ -164,6 +164,7 @@ describe('AccountPlayPull', () => {
       playbackStartedAt: new Date(fromSonos.started_at),
     });
     expect(downloaded.publishedAt).toBeInstanceOf(Date);
+    expect(downloaded.routeAtQualification).toBe('sonos');
     expect(syncState()).toMatchObject({ cursor: 'cursor-1' });
     expect(syncState()?.completedAt).toBeInstanceOf(Date);
     expect(resolveCatalogBatch).not.toHaveBeenCalled();

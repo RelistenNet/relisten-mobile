@@ -18,6 +18,7 @@ import type { Show } from '@/relisten/realm/models/show';
 import type { Source } from '@/relisten/realm/models/source';
 import { createUuidV7TypedId } from '@/relisten/util/typed_uuid_id';
 import { adoptUnownedPlays, waitingImports } from '@/relisten/history/play_history_rows';
+import type { PlaybackRoute } from '@/relisten/history/playback_route';
 import {
   MAX_PLAYS_PER_BATCH,
   type PlayBatchResponse,
@@ -34,6 +35,8 @@ export interface PlaybackHistoryReportable {
   sourceTrack: SourceTrack;
   /** Set when the track was queued from a playlist. */
   playlistContext?: { playlistId: string; entryId: string };
+  /** Where it was heard when it qualified. */
+  route?: PlaybackRoute;
 }
 
 /** The signed-in account plays are saved to, if any. */
@@ -141,6 +144,7 @@ export class PlaybackHistoryReporter {
           destinationUserId: userId,
           playId: userId ? createUuidV7TypedId('play') : undefined,
           intendedOwnerUserId,
+          routeAtQualification: playback.route,
           playlistId: playback.playlistContext?.playlistId,
           playlistEntryId: playback.playlistContext?.entryId,
           catalogDurationMs:

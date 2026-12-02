@@ -4,6 +4,7 @@ import { Artist } from '@/relisten/realm/models/artist';
 import { Show } from '@/relisten/realm/models/show';
 import { Source } from '@/relisten/realm/models/source';
 import dayjs from 'dayjs';
+import type { PlaybackRoute } from '@/relisten/history/playback_route';
 
 export enum PlaybackFlags {
   None = 0,
@@ -50,6 +51,9 @@ export class PlaybackHistoryEntry extends Realm.Object<PlaybackHistoryEntry> {
       importBlocked: { type: 'bool', default: false },
       // Downloaded from the account rather than recorded on this device.
       fromAccount: { type: 'bool', default: false },
+      // A `PlaybackRoute`: where the play was heard when it qualified. Unset for
+      // plays recorded before schema 30, and for other devices' non-Sonos plays.
+      routeAtQualification: 'string?',
       // Where the play came from, when it was queued from a playlist.
       playlistId: 'string?',
       playlistEntryId: 'string?',
@@ -76,6 +80,7 @@ export class PlaybackHistoryEntry extends Realm.Object<PlaybackHistoryEntry> {
   importedAt?: Date;
   importBlocked!: boolean;
   fromAccount!: boolean;
+  routeAtQualification?: PlaybackRoute;
   playlistId?: string;
   playlistEntryId?: string;
   catalogDurationMs?: number;
