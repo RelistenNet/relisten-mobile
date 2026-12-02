@@ -10,6 +10,7 @@ import {
   PlaybackHistoryEntry,
 } from '@/relisten/realm/models/history/playback_history_entry';
 import { log } from '@/relisten/util/logging';
+import { CatalogHttpError } from '@/relisten/api/catalog/transport';
 import { randomUUID } from 'expo-crypto';
 import type { SourceTrack } from '@/relisten/realm/models/source_track';
 import type { Artist } from '@/relisten/realm/models/artist';
@@ -350,9 +351,11 @@ export class PlaybackHistoryReporter {
         continue;
       }
       const response = await this.apiClient.recordPlayback(trackUuid);
-      if (response.error) {
+      if (response.error && !isPermanentRefusal(response.error.error)) {
         throw new Error(`Reporting play ${uuid} failed.`);
       }
+      // A play `/live/play` will never take (a track the catalog dropped) is done
+      // too, like a `rejected` account play, so it can't hold back the plays behind it.
       this.markPublished([uuid]);
     }
   }
@@ -386,4 +389,9 @@ export class PlaybackHistoryReporter {
       }
     });
   }
+}
+
+/** `/live/play` refused the play itself (404 unknown track, 422 malformed); retrying can't help. */
+function isPermanentRefusal(error: Error | undefined) {
+  return error instanceof CatalogHttpError && (error.status === 404 || error.status === 422);
 }

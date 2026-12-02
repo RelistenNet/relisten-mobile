@@ -27,6 +27,7 @@ vi.mock('expo-crypto', () => ({
 }));
 
 import { PlaybackHistoryReporter } from '@/relisten/playback_history_reporter';
+import { CatalogHttpError } from '@/relisten/api/catalog/transport';
 import { discardUnreportedPlays } from '@/relisten/history/play_history_rows';
 import { AccountsApiError } from '@/relisten/accounts/api/accounts_api_client';
 import { StaleAccountScopeError } from '@/relisten/accounts/account_scope_store';
@@ -389,5 +390,21 @@ describe('PlaybackHistoryReporter', () => {
       expect(entry.importBlocked).toBe(true);
       expect(accounts.request).toHaveBeenCalledTimes(1);
     });
+  });
+
+  it('moves past a play /live/play refuses for good, and retries one it fails to reach', async () => {
+    const reporter = reporterFor(fakeAccounts(null));
+    const refused = play(reporter);
+    const unreachable = play(reporter);
+    const queued = play(reporter);
+    recordAnonymously
+      .mockResolvedValueOnce({ error: { error: new CatalogHttpError('/live/play', 404, '') } })
+      .mockResolvedValueOnce({ error: { error: new Error('offline') } });
+
+    await reporter.report();
+
+    expect(refused.publishedAt).toBeInstanceOf(Date);
+    expect(unreachable.publishedAt).toBeNull();
+    expect(queued.publishedAt).toBeNull();
   });
 });
