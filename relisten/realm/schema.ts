@@ -42,6 +42,8 @@ import {
 } from '@/relisten/realm/account_identity_upgrade';
 import { CATALOG_REALM_MODELS } from '@/relisten/realm/models/catalog';
 import { PLAYLIST_REALM_MODELS } from '@/relisten/realm/models/playlists/playlist';
+import { ACCOUNT_PLAY_REALM_MODELS } from '@/relisten/realm/models/history/account_play_sync';
+import { migratePlayHistoryOwners } from '@/relisten/realm/migrations/play_history_owner_migration';
 
 if (isVerboseProfileLoggingEnabled()) {
   Realm.setLogger(({ category, level, message }) => {
@@ -53,7 +55,7 @@ if (isVerboseProfileLoggingEnabled()) {
   Realm.setLogLevel('debug', 'Realm.Storage.Notification');
 }
 
-export const REALM_SCHEMA_VERSION = 29;
+export const REALM_SCHEMA_VERSION = 30;
 
 export const REALM_SCHEMA = [
   Artist,
@@ -83,6 +85,7 @@ export const REALM_SCHEMA = [
   ...FAVORITE_REALM_MODELS,
   ...CATALOG_REALM_MODELS,
   ...PLAYLIST_REALM_MODELS,
+  ...ACCOUNT_PLAY_REALM_MODELS,
 ];
 
 export const realmConfig: Realm.Configuration = {
@@ -94,6 +97,7 @@ export const realmConfig: Realm.Configuration = {
     stageLegacyAccountIdentityFields(oldRealm, newRealm);
     migrateLegacyFavoritesToAnonymous(oldRealm, newRealm);
     migratePlaylistLibraryUsers(oldRealm, newRealm);
+    migratePlayHistoryOwners(oldRealm, newRealm);
   },
   // As to not conflict with the prior versions default.realm that isn't readable with this version of the SDK
   path: './relisten.realm',

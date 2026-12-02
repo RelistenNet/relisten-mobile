@@ -1,6 +1,7 @@
 import {
   PlaybackFlags,
   type PlaybackHistoryEntry,
+  type PlayUploadOrigin,
 } from '@/relisten/realm/models/history/playback_history_entry';
 import { formatUuidTypedId } from '@/relisten/util/typed_uuid_id';
 
@@ -22,7 +23,7 @@ export interface PlayUpload {
   /** The same values as anonymous play counts: 1 iOS, 4 Android. */
   app_type: 1 | 4;
   offline: boolean;
-  origin: 'live';
+  origin: PlayUploadOrigin;
   playlist_id?: string;
   playlist_entry_id?: string;
   catalog_duration_ms?: number;
@@ -47,7 +48,7 @@ export function playUploadOf(entry: PlaybackHistoryEntry, platform: string): Pla
     started_at: entry.playbackStartedAt.toISOString(),
     app_type: platform === 'android' ? 4 : 1,
     offline: (entry.playbackFlags & PlaybackFlags.Offline) !== 0,
-    origin: 'live',
+    origin: entry.uploadOrigin ?? 'live',
   };
   if (entry.playlistId) {
     upload.playlist_id = entry.playlistId;

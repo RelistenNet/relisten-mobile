@@ -5,6 +5,7 @@ import { FavoriteMetadataHydrator } from '@/relisten/library/favorite_metadata_h
 import { FavoriteRepository } from '@/relisten/library/favorite_repository';
 import { FavoriteSyncAdapter } from '@/relisten/library/favorite_sync_adapter';
 import { FavoriteSyncService } from '@/relisten/library/favorite_sync_service';
+import { AccountPlayPull } from '@/relisten/history/account_play_pull';
 import { PlaylistSyncService } from '@/relisten/playlists/sync/playlist_sync_service';
 import { PlaylistSharingService } from '@/relisten/playlists/sharing/playlist_sharing_service';
 import { DownloadManager } from '@/relisten/offline/download_manager';
@@ -52,7 +53,8 @@ export function RootServicesProvider({ children }: PropsWithChildren) {
     const favoriteSyncService = new FavoriteSyncService(
       favoriteRepository,
       favoriteSyncAdapter,
-      accountsApi
+      accountsApi,
+      new AccountPlayPull(realm, accountsApi, new RelistenApiClient())
     );
     const playlistSyncService = new PlaylistSyncService(realm, accountsApi, accountScopeSource);
     return {

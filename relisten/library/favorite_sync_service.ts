@@ -27,6 +27,7 @@ import {
   FavoriteSyncRunStatus,
 } from '@/relisten/realm/models/library';
 import { log } from '@/relisten/util/logging';
+import type { AccountPlayPull } from '@/relisten/history/account_play_pull';
 
 const logger = log.extend('favorite-sync');
 const RETRY_DELAY_MS = 30_000;
@@ -50,9 +51,15 @@ const INITIAL_ENVIRONMENT: FavoriteSyncEnvironment = {
 };
 
 /**
- * Serializes the favorites pull-push-pull loop independently of React renders.
- * The durable outbox and retry deadline survive a Strict Mode effect restart;
- * captured account generations fence every response write in the adapter.
+ * Serializes the library sync loop independently of React renders: the
+ * favorites pull-push-pull, then the play history pull. The durable outbox and
+ * retry deadlines survive a Strict Mode effect restart; captured account
+ * generations fence every response write.
+ *
+ * Each step keeps its own failure state and retry deadline. A run does the
+ * steps that are due, so a favorites failure doesn't hold back play history
+ * and a play history failure never marks favorites as needing attention. The
+ * retry timer fires at the earliest deadline.
  */
 export class FavoriteSyncService {
   private readonly mutations;
@@ -62,13 +69,16 @@ export class FavoriteSyncService {
   private rerunRequested = false;
   private runScheduled = false;
   private retryAt: number | undefined;
+  private playsRetryAt: number | undefined;
   private retryTimer: ReturnType<typeof setTimeout> | undefined;
+  private retryTimerAt: number | undefined;
   private readonly runState: FavoriteSyncRunStateStore;
 
   constructor(
     private readonly repository: FavoriteRepository,
     private readonly adapter: FavoriteSyncAdapter,
-    private readonly accountsApi: AuthorizedAccountsApiClient
+    private readonly accountsApi: AuthorizedAccountsApiClient,
+    private readonly playPull?: AccountPlayPull
   ) {
     this.mutations = repository.realm.objects(FavoriteMutation);
     this.runState = new FavoriteSyncRunStateStore(repository);
@@ -103,6 +113,7 @@ export class FavoriteSyncService {
 
     if (accountChanged || becameRunnable) {
       this.retryAt = undefined;
+      this.playsRetryAt = undefined;
       this.clearRetryTimer();
     }
     if (accountChanged && environment.account.isAuthenticated) {
@@ -113,10 +124,17 @@ export class FavoriteSyncService {
 
   retryNow() {
     this.retryAt = undefined;
+    this.playsRetryAt = undefined;
     this.clearRetryTimer();
     if (this.environment.account.isAuthenticated) {
       this.runState.update(this.environment.account, FavoriteSyncRunStatus.Waiting);
     }
+    this.requestRun();
+  }
+
+  /** Pulls the account's play history now, as when Recent Listening opens. */
+  requestPlayHistoryPull() {
+    this.playsRetryAt = undefined;
     this.requestRun();
   }
 
@@ -128,7 +146,7 @@ export class FavoriteSyncService {
     if (!this.started || !this.canRun(this.environment)) {
       return;
     }
-    if (this.retryAt && this.retryAt > Date.now()) {
+    if (!this.anyStepDue()) {
       this.scheduleRetryTimer();
       return;
     }
@@ -146,7 +164,7 @@ export class FavoriteSyncService {
       if (!this.started || !this.canRun(this.environment)) {
         return;
       }
-      if (this.retryAt && this.retryAt > Date.now()) {
+      if (!this.anyStepDue()) {
         this.scheduleRetryTimer();
         return;
       }
@@ -160,70 +178,99 @@ export class FavoriteSyncService {
 
   private async run() {
     this.running = true;
-    let activeCapture: FavoriteAccountScopeCapture | null = null;
-    let retryableFailure = false;
     try {
       do {
         this.rerunRequested = false;
         const capture = this.repository.captureScope();
-        activeCapture = capture;
         if (!this.captureMatchesEnvironment(capture)) {
           return;
         }
 
-        this.runState.update(capture, FavoriteSyncRunStatus.Syncing);
-        // Switching away can strand an in-flight operation because its response
-        // is correctly fenced. Reset only the newly active generation's rows.
-        this.repository.resetInterruptedMutations(capture);
-        await this.pullLibrary(capture);
-        while (
-          this.captureMatchesEnvironment(capture) &&
-          (await this.adapter.syncNextBatch(this.transport, capture))
-        ) {
-          // Keep draining bounded batches while this generation remains current.
+        if (this.isDue(this.retryAt)) {
+          await this.syncFavorites(capture);
         }
-        if (!this.captureMatchesEnvironment(capture)) {
-          return;
+        if (this.playPull && this.isDue(this.playsRetryAt)) {
+          await this.pullPlayHistory(capture, this.playPull);
         }
-        await this.pullLibrary(capture);
-        this.runState.update(capture, FavoriteSyncRunStatus.Saved);
-        this.retryAt = this.nextPersistedRetryAt(capture.scopeId);
-        this.scheduleRetryTimer();
-      } while (this.rerunRequested && this.canRun(this.environment));
+      } while (this.rerunRequested && this.canRun(this.environment) && this.anyStepDue());
+    } finally {
+      this.running = false;
+      this.scheduleRetryTimer();
+      if (this.rerunRequested) {
+        this.requestRun();
+      }
+    }
+  }
+
+  /** Favorites pull, push, pull. A failure is shown as the library's sync state. */
+  private async syncFavorites(capture: FavoriteAccountScopeCapture) {
+    try {
+      this.runState.update(capture, FavoriteSyncRunStatus.Syncing);
+      // Switching away can strand an in-flight operation because its response
+      // is correctly fenced. Reset only the newly active generation's rows.
+      this.repository.resetInterruptedMutations(capture);
+      await this.pullLibrary(capture);
+      while (
+        this.captureMatchesEnvironment(capture) &&
+        (await this.adapter.syncNextBatch(this.transport, capture))
+      ) {
+        // Keep draining bounded batches while this generation remains current.
+      }
+      if (!this.captureMatchesEnvironment(capture)) {
+        return;
+      }
+      await this.pullLibrary(capture);
+      this.runState.update(capture, FavoriteSyncRunStatus.Saved);
+      this.retryAt = this.nextPersistedRetryAt(capture.scopeId);
     } catch (error) {
       const staleScope = isStaleScopeError(error);
       // A stale scope is the account fence working: the launch restore and
       // account switches start a new generation, and the run for it follows.
-      if (!staleScope) {
-        logger.warn(`favorite sync paused: ${errorName(error)}`);
+      // Don't let that account's future mutation deadline delay its initial pull.
+      if (staleScope) {
+        return;
       }
-      if (activeCapture && !staleScope) {
-        const hasLocalSnapshot = !!this.runState.current(activeCapture.scopeId)
-          ?.lastSuccessfulSyncAt;
-        const failure = favoriteSyncFailure(error, hasLocalSnapshot);
-        retryableFailure = failure.retryable;
-        this.runState.update(
-          activeCapture,
-          FavoriteSyncRunStatus.NeedsAttention,
-          failure.code,
-          failure.message,
-          failure.retryable
-        );
+
+      logger.warn(`favorite sync paused: ${errorName(error)}`);
+      const hasLocalSnapshot = !!this.runState.current(capture.scopeId)?.lastSuccessfulSyncAt;
+      const failure = favoriteSyncFailure(error, hasLocalSnapshot);
+      this.runState.update(
+        capture,
+        FavoriteSyncRunStatus.NeedsAttention,
+        failure.code,
+        failure.message,
+        failure.retryable
+      );
+      if (failure.retryable) {
+        this.retryAt =
+          this.nextPersistedRetryAt(this.environment.account.scopeId) ??
+          Date.now() + RETRY_DELAY_MS;
       }
-      // A scope switch already requested a fresh run for the new account. Do
-      // not let that account's future mutation deadline delay its initial pull.
-      const persistedRetryAt = staleScope
-        ? undefined
-        : this.nextPersistedRetryAt(this.environment.account.scopeId);
-      if (retryableFailure) {
-        this.retryAt = persistedRetryAt ?? Date.now() + RETRY_DELAY_MS;
-        this.scheduleRetryTimer();
+    }
+  }
+
+  /**
+   * The account's play history, after favorites. It stops at a page boundary
+   * when other work is waiting, and the next loop iteration picks it up again,
+   * so a long first download doesn't hold favorites. A failure is logged and
+   * retried after 30 seconds; favorites never see it.
+   */
+  private async pullPlayHistory(capture: FavoriteAccountScopeCapture, playPull: AccountPlayPull) {
+    if (!capture.userId || !this.captureMatchesEnvironment(capture)) {
+      return;
+    }
+
+    try {
+      const isCurrent = () =>
+        this.repository.isCaptureCurrent(capture) && this.captureMatchesEnvironment(capture);
+      await playPull.pull(capture.userId, isCurrent, () => this.rerunRequested);
+      this.playsRetryAt = undefined;
+    } catch (error) {
+      if (isStaleScopeError(error)) {
+        return;
       }
-    } finally {
-      this.running = false;
-      if (this.rerunRequested) {
-        this.requestRun();
-      }
+      logger.warn(`play history pull paused: ${errorName(error)}`);
+      this.playsRetryAt = Date.now() + RETRY_DELAY_MS;
     }
   }
 
@@ -310,24 +357,43 @@ export class FavoriteSyncService {
     );
   }
 
+  private isDue(deadline: number | undefined) {
+    return !deadline || deadline <= Date.now();
+  }
+
+  private anyStepDue() {
+    return this.isDue(this.retryAt) || (!!this.playPull && this.isDue(this.playsRetryAt));
+  }
+
+  /** Arms the timer for the earliest future step deadline, moving an armed timer earlier. */
   private scheduleRetryTimer() {
-    if (!this.started || !this.retryAt || this.retryTimer) {
+    const deadlines = [this.retryAt, this.playPull ? this.playsRetryAt : undefined].filter(
+      (deadline): deadline is number => deadline !== undefined && deadline > Date.now()
+    );
+    if (!this.started || deadlines.length === 0) {
+      return;
+    }
+    const at = Math.min(...deadlines);
+    if (this.retryTimer && this.retryTimerAt !== undefined && this.retryTimerAt <= at) {
       return;
     }
 
+    this.clearRetryTimer();
+    this.retryTimerAt = at;
     this.retryTimer = setTimeout(
       () => {
         this.retryTimer = undefined;
-        this.retryAt = undefined;
+        this.retryTimerAt = undefined;
         this.requestRun();
       },
-      Math.max(0, this.retryAt - Date.now())
+      Math.max(0, at - Date.now())
     );
   }
 
   private clearRetryTimer() {
     clearTimeout(this.retryTimer);
     this.retryTimer = undefined;
+    this.retryTimerAt = undefined;
   }
 }
 

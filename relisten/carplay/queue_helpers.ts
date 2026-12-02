@@ -1,3 +1,5 @@
+import { isHistoryEntryVisible } from '@/relisten/history/visible_history';
+import { lastSignedInUserId } from '@/relisten/accounts/visible_account';
 import { carplay_logger } from '@/relisten/carplay/carplay_logger';
 import { RelistenCarPlayContext } from '@/relisten/carplay/relisten_car_play_context';
 import { CarPlayScope } from '@/relisten/carplay/scope';
@@ -52,7 +54,7 @@ export function queueTracksFromSelection({
 
 function resolvePlaybackHistorySelection(ctx: RelistenCarPlayContext, entryUuid: string) {
   const entry = ctx.realm.objectForPrimaryKey(PlaybackHistoryEntry, entryUuid);
-  if (!entry) {
+  if (!entry || !isHistoryEntryVisible(entry, lastSignedInUserId(ctx.realm))) {
     return;
   }
 

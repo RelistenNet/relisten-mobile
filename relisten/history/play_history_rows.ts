@@ -1,27 +1,121 @@
 import Realm from 'realm';
 import { PlaybackHistoryEntry } from '@/relisten/realm/models/history/playback_history_entry';
+import {
+  AccountPlaySyncState,
+  PendingAccountPlay,
+} from '@/relisten/realm/models/history/account_play_sync';
+import { visibleHistory } from '@/relisten/history/visible_history';
 
 /**
  * Turning history off discards every play that hasn't been reported, so
  * nothing recorded before the change is sent later. Reported plays stay in
- * the device's history.
+ * the device's history; one waiting to be imported into an account stays too,
+ * but is never sent.
  */
 export function discardUnreportedPlays(realm: Realm) {
   const unreported = realm.objects(PlaybackHistoryEntry).filtered('publishedAt == null');
-  if (unreported.length > 0) {
-    realm.write(() => realm.delete(unreported));
+  const waitingImports = realm
+    .objects(PlaybackHistoryEntry)
+    .filtered(
+      "uploadOrigin == 'anonymous_import' AND importedAt == null AND importBlocked == false"
+    );
+  if (unreported.length === 0 && waitingImports.length === 0) {
+    return;
+  }
+
+  realm.write(() => {
+    realm.delete(unreported);
+    for (const entry of [...waitingImports]) {
+      entry.importBlocked = true;
+    }
+  });
+}
+
+/**
+ * Signed-out plays recorded when no account had signed in on this device
+ * belong to the first account that does. Runs in a write owned by the caller.
+ */
+export function adoptUnownedPlays(realm: Realm, userId: string) {
+  const unowned = realm
+    .objects(PlaybackHistoryEntry)
+    .filtered(
+      'destinationUserId == null AND intendedOwnerUserId == null AND importBlocked == false ' +
+        'AND fromAccount == false'
+    );
+  for (const entry of [...unowned]) {
+    entry.intendedOwnerUserId = userId;
   }
 }
 
 /**
- * The account was deleted: its plays not yet uploaded never will be. Runs in
- * a write owned by the caller. Plays already uploaded stay in the device's
- * history, which was never the account's.
+ * The account was deleted. Runs in a write owned by the caller.
+ *
+ * - Plays downloaded from it, plays not yet uploaded to it, and its sync state go.
+ * - Plays recorded on this device that it had, or would have imported, stay as
+ *   device history with no owner, and never upload to another account.
  */
 export function forgetAccountPlays(realm: Realm, userId: string) {
   realm.delete(
     realm
       .objects(PlaybackHistoryEntry)
-      .filtered('publishedAt == null AND destinationUserId == $0', userId)
+      .filtered('destinationUserId == $0 AND (fromAccount == true OR publishedAt == null)', userId)
   );
+  realm.delete(realm.objects(PendingAccountPlay).filtered('userId == $0', userId));
+  const syncState = realm.objectForPrimaryKey(AccountPlaySyncState, userId);
+  if (syncState) {
+    realm.delete(syncState);
+  }
+
+  const kept = realm
+    .objects(PlaybackHistoryEntry)
+    .filtered('destinationUserId == $0 OR intendedOwnerUserId == $0', userId);
+  for (const entry of [...kept]) {
+    entry.destinationUserId = undefined;
+    entry.intendedOwnerUserId = undefined;
+    entry.playId = undefined;
+    entry.uploadOrigin = undefined;
+    entry.importedAt = undefined;
+    entry.importBlocked = true;
+  }
+}
+
+/**
+ * Startup repair is deleting these rows. Rows owned by an account are on the
+ * account too, so its feed restarts and the next pull brings back the ones it
+ * can. Dedup by play ID keeps the replay from duplicating the rest. Runs in a
+ * write owned by the caller.
+ */
+export function replayAccountPlayFeeds(realm: Realm, deleted: Iterable<PlaybackHistoryEntry>) {
+  const userIds = new Set<string>();
+  for (const entry of deleted) {
+    if (entry.destinationUserId) {
+      userIds.add(entry.destinationUserId);
+    }
+  }
+  for (const userId of userIds) {
+    const state = realm.objectForPrimaryKey(AccountPlaySyncState, userId);
+    if (state) {
+      state.cursor = undefined;
+      state.completedAt = undefined;
+    }
+  }
+}
+
+/**
+ * Clear History: deletes the plays `owner` sees on this device and keeps them
+ * from coming back here. The account keeps them, so another device still has
+ * them. Plays qualified at or before now are never downloaded here again.
+ */
+export function clearVisibleHistory(realm: Realm, owner: string | null, now = new Date()) {
+  realm.write(() => {
+    realm.delete(visibleHistory(realm, owner));
+    if (!owner) {
+      return;
+    }
+    realm.delete(realm.objects(PendingAccountPlay).filtered('userId == $0', owner));
+    const state =
+      realm.objectForPrimaryKey(AccountPlaySyncState, owner) ??
+      realm.create(AccountPlaySyncState, { userId: owner });
+    state.clearedBefore = now;
+  });
 }

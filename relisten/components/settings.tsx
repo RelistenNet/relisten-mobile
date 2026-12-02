@@ -66,7 +66,8 @@ type Settings = BoolSettingsEntry | IntSettingsEntry | EnumSettingsEntry;
 const SETTINGS: Array<Settings> = [
   {
     label: 'Track Listening History',
-    subtitle: "If you turn this off, you won't be able to see recently played shows.",
+    subtitle:
+      "If you turn this off, this device stops recording what you play and you won't see recently played shows. Sonos still saves plays to your account.",
     type: 'bool',
     newSettings: (newValue: boolean): Partial<UserSettingsProps> => {
       return {

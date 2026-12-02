@@ -1,13 +1,17 @@
 import { useQuery, useRealm } from '@/relisten/realm/schema';
 import { PlaybackHistoryEntry } from '@/relisten/realm/models/history/playback_history_entry';
 import { useEffect, useMemo, useRef, useState } from 'react';
+import { useLastSignedInUserId } from '@/relisten/accounts/visible_account';
+import { filterVisibleHistory, visibleHistory } from '@/relisten/history/visible_history';
 
 export function useTotalListeningTime(): number {
+  const owner = useLastSignedInUserId();
   const allEntries = useQuery(
     {
       type: PlaybackHistoryEntry,
+      query: (query) => filterVisibleHistory(query, owner),
     },
-    []
+    [owner]
   );
 
   const totalSeconds = useMemo(() => {
@@ -34,11 +38,13 @@ export interface ArtistListeningTime {
 }
 
 export function useListeningTimeByArtist(): ArtistListeningTime[] {
+  const owner = useLastSignedInUserId();
   const allEntries = useQuery(
     {
       type: PlaybackHistoryEntry,
+      query: (query) => filterVisibleHistory(query, owner),
     },
-    []
+    [owner]
   );
 
   return useMemo(() => {
@@ -82,12 +88,14 @@ export function useListeningTimeByArtist(): ArtistListeningTime[] {
 export function useHistoryRecentlyPlayedShows(
   limit: number = 6
 ): ReadonlyArray<PlaybackHistoryEntry> {
+  const owner = useLastSignedInUserId();
   const recentlyPlayed = useQuery(
     {
       type: PlaybackHistoryEntry,
-      query: (query) => query.sorted('playbackStartedAt', /* reverse= */ true),
+      query: (query) =>
+        filterVisibleHistory(query, owner).sorted('playbackStartedAt', /* reverse= */ true),
     },
-    []
+    [owner]
   );
 
   const recentlyPlayedShows = useMemo(() => {
@@ -116,7 +124,12 @@ const EARLY_EXIT_UNIQUE_ARTISTS = 3;
 const EARLY_EXIT_DAYS_MS = 30 * 24 * 60 * 60 * 1000;
 const SCAN_CHUNK_SIZE = 200;
 
-let cachedTopPlayedArtistUuids: ReadonlyArray<string> | null = null;
+// Computed once per app run for each visible owner: an account switch shows that account's artists.
+let cachedTopPlayed: { owner: string | null; uuids: ReadonlyArray<string> } | null = null;
+
+function cachedTopPlayedFor(owner: string | null) {
+  return cachedTopPlayed?.owner === owner ? cachedTopPlayed.uuids : null;
+}
 
 function rankTopPlayedArtistUuids(
   counts: Map<string, number>,
@@ -144,26 +157,28 @@ export function useTopPlayedArtistUuidsOnce(
   enabled: boolean = true
 ): ReadonlyArray<string> {
   const realm = useRealm();
+  const owner = useLastSignedInUserId();
   const [topPlayed, setTopPlayed] = useState<ReadonlyArray<string>>(
-    cachedTopPlayedArtistUuids ?? []
+    cachedTopPlayedFor(owner) ?? []
   );
-  const scheduledRef = useRef(false);
+  const scheduledRef = useRef<string | null | undefined>(undefined);
 
   useEffect(() => {
     if (!enabled) {
       return;
     }
 
-    if (cachedTopPlayedArtistUuids !== null) {
-      setTopPlayed(cachedTopPlayedArtistUuids);
+    const cached = cachedTopPlayedFor(owner);
+    if (cached !== null) {
+      setTopPlayed(cached);
       return;
     }
 
-    if (scheduledRef.current) {
+    if (scheduledRef.current === owner) {
       return;
     }
 
-    scheduledRef.current = true;
+    scheduledRef.current = owner;
     let cancelled = false;
 
     const task = requestIdleCallback(() => {
@@ -171,13 +186,13 @@ export function useTopPlayedArtistUuidsOnce(
         return;
       }
 
-      if (cachedTopPlayedArtistUuids !== null) {
-        setTopPlayed(cachedTopPlayedArtistUuids);
+      const cachedNow = cachedTopPlayedFor(owner);
+      if (cachedNow !== null) {
+        setTopPlayed(cachedNow);
         return;
       }
 
-      const entries = realm
-        .objects(PlaybackHistoryEntry)
+      const entries = visibleHistory(realm, owner)
         .sorted('playbackStartedAt', /* reverse= */ true)
         .snapshot();
       const cutoffTime = Date.now() - EARLY_EXIT_DAYS_MS;
@@ -189,7 +204,7 @@ export function useTopPlayedArtistUuidsOnce(
 
       const finish = () => {
         const computed = rankTopPlayedArtistUuids(counts, sortNames, limit);
-        cachedTopPlayedArtistUuids = computed;
+        cachedTopPlayed = { owner, uuids: computed };
         if (!cancelled) {
           setTopPlayed(computed);
         }
@@ -256,8 +271,12 @@ export function useTopPlayedArtistUuidsOnce(
     return () => {
       cancelled = true;
       cancelIdleCallback(task);
+      // A cancelled scan didn't finish, so the next run for this owner has to start one.
+      if (cachedTopPlayedFor(owner) === null) {
+        scheduledRef.current = undefined;
+      }
     };
-  }, [enabled, limit, realm]);
+  }, [enabled, limit, owner, realm]);
 
   return topPlayed;
 }

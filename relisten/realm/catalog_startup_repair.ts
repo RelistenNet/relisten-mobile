@@ -11,6 +11,7 @@ import {
   SourceTrackOfflineInfo,
   SourceTrackOfflineInfoStatus,
 } from '@/relisten/realm/models/source_track_offline_info';
+import { replayAccountPlayFeeds } from '@/relisten/history/play_history_rows';
 import { PlaybackHistoryEntry } from '@/relisten/realm/models/history/playback_history_entry';
 import { PlayerState } from '@/relisten/realm/models/player_state';
 import { catalogStartupRepairEvent, sharedStatsigClient } from '@/relisten/events';
@@ -245,6 +246,9 @@ export function repairCatalogAtStartup(realm: Realm): CatalogRepairSummary {
         .objects(PlaybackHistoryEntry)
         .filtered('uuid IN $0', [...historyUuidsToDelete]);
       summary.deletedLeafRows += historyToDelete.length;
+      // The accounts still have these plays; replaying their feeds restores
+      // the ones whose tracks the catalog can supply again.
+      replayAccountPlayFeeds(realm, historyToDelete);
       realm.delete(historyToDelete);
     }
 

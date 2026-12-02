@@ -1,4 +1,5 @@
 /// <reference types="node" />
+import { ACCOUNT_PLAY_REALM_MODELS } from '@/relisten/realm/models/history/account_play_sync';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import Realm from 'realm';
 import { mkdtempSync, rmSync } from 'node:fs';
@@ -51,6 +52,7 @@ describe('account local data', () => {
         ...FAVORITE_REALM_MODELS,
         ...PLAYLIST_REALM_MODELS,
         PlaybackHistoryEntry,
+        ...ACCOUNT_PLAY_REALM_MODELS,
         ...HISTORY_LINK_STUBS,
       ],
     });

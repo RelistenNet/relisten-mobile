@@ -16,6 +16,7 @@ import type { Artist } from '@/relisten/realm/models/artist';
 import type { Show } from '@/relisten/realm/models/show';
 import type { Source } from '@/relisten/realm/models/source';
 import { createUuidV7TypedId } from '@/relisten/util/typed_uuid_id';
+import { adoptUnownedPlays } from '@/relisten/history/play_history_rows';
 import {
   MAX_PLAYS_PER_BATCH,
   type PlayBatchResponse,
@@ -38,6 +39,8 @@ export interface PlaybackHistoryReportable {
 export interface PlayHistoryAccounts {
   scopes: AccountScopeSource;
   api: AuthorizedAccountsApiClient;
+  /** The account most recently signed in on this device, which owns plays made signed out. */
+  lastSignedInUserId: () => string | null;
 }
 
 /**
@@ -45,9 +48,10 @@ export interface PlayHistoryAccounts {
  * in belongs to that account and is uploaded to it, in order, only while it is
  * the signed-in account; the account also counts it toward popularity. A play
  * recorded signed out is reported anonymously to `/live/play`, as before
- * accounts. Rows wait on the device until their destination has them, and a
- * transient failure is retried after 30 seconds while the network is up. A
- * failure in one destination doesn't hold back the other.
+ * accounts, and then imported into the account it belongs to (see `claimAcknowledgedPlays`).
+ * Rows wait on the device until their destination has them, and a transient
+ * failure is retried after 30 seconds while the network is up. A failure in
+ * one destination doesn't hold back the other.
  */
 export class PlaybackHistoryReporter {
   constructor(
@@ -78,8 +82,17 @@ export class PlaybackHistoryReporter {
     this.networkAvailable = false;
   }
 
-  /** The signed-in account changed: its waiting plays can go now. */
+  /**
+   * The signed-in account changed: signed-out plays with no owner yet become
+   * its plays, and its waiting plays can go now. Rows only lack an owner when
+   * no account was signed in on this device when they were recorded, so the
+   * first account to sign in gets the device's earlier history.
+   */
   onAccountChanged() {
+    const userId = this.signedInUserId();
+    if (userId) {
+      this.realm.write(() => adoptUnownedPlays(this.realm, userId));
+    }
     if (this.networkAvailable) {
       void this.report();
     }
@@ -104,6 +117,10 @@ export class PlaybackHistoryReporter {
     // The destination is fixed now; signing in or out later doesn't move the play.
     const capture = this.accounts?.scopes.capture();
     const userId = capture?.isAuthenticated ? (capture.userId ?? undefined) : undefined;
+    // Signed out, the play still belongs to the account last signed in here.
+    const intendedOwnerUserId = userId
+      ? undefined
+      : (this.accounts?.lastSignedInUserId() ?? undefined);
     const entry = this.realm.write(
       () =>
         new PlaybackHistoryEntry(this.realm, {
@@ -122,6 +139,7 @@ export class PlaybackHistoryReporter {
           source,
           destinationUserId: userId,
           playId: userId ? createUuidV7TypedId('play') : undefined,
+          intendedOwnerUserId,
           playlistId: playback.playlistContext?.playlistId,
           playlistEntryId: playback.playlistContext?.entryId,
           catalogDurationMs:
@@ -155,10 +173,12 @@ export class PlaybackHistoryReporter {
         this.discardTracklessPlays();
 
         // Both destinations run every pass, so a failing account can't hold back anonymous plays.
-        const accountFinished = await this.attempt('account', () => this.uploadAccountPlays());
+        // Anonymous goes first so that plays it acknowledges are claimed and imported in this pass.
         const anonymousFinished = await this.attempt('anonymous', () =>
           this.reportAnonymousPlays()
         );
+        this.claimAcknowledgedPlays();
+        const accountFinished = await this.attempt('account', () => this.uploadAccountPlays());
         lastPassLeftWork = !accountFinished || !anonymousFinished;
       } while (this.reportAgain);
     } finally {
@@ -202,6 +222,38 @@ export class PlaybackHistoryReporter {
     }
   }
 
+  /**
+   * Gives the signed-in account the signed-out plays that belong to it, once
+   * `/live/play` has them (so the import never adds a second popularity count).
+   * A claimed row keeps `publishedAt`: every cleanup of unsent plays keys on its
+   * absence, and a claimed play is history this device already reported.
+   */
+  private claimAcknowledgedPlays() {
+    const userId = this.signedInUserId();
+    if (!userId) {
+      return;
+    }
+
+    this.realm.write(() => {
+      // The account may have changed since the passes before this one.
+      if (this.signedInUserId() !== userId) {
+        return;
+      }
+      const acknowledged = this.realm
+        .objects(PlaybackHistoryEntry)
+        .filtered(
+          'destinationUserId == null AND intendedOwnerUserId == $0 AND publishedAt != null ' +
+            'AND sourceTrack != null AND importBlocked == false AND fromAccount == false',
+          userId
+        );
+      for (const entry of [...acknowledged]) {
+        entry.destinationUserId = userId;
+        entry.playId = createUuidV7TypedId('play');
+        entry.uploadOrigin = 'anonymous_import';
+      }
+    });
+  }
+
   /** Uploads the signed-in account's waiting plays, oldest first, in bounded batches. */
   private async uploadAccountPlays() {
     if (!this.accounts) {
@@ -213,10 +265,15 @@ export class PlaybackHistoryReporter {
       return;
     }
 
+    this.blockTracklessImports(capture.userId);
     for (;;) {
       const batch = this.realm
         .objects(PlaybackHistoryEntry)
-        .filtered('publishedAt == null AND destinationUserId == $0', capture.userId)
+        .filtered(
+          'destinationUserId == $0 AND (publishedAt == null OR ' +
+            "(uploadOrigin == 'anonymous_import' AND importedAt == null AND importBlocked == false))",
+          capture.userId
+        )
         .sorted('createdAt')
         .slice(0, MAX_PLAYS_PER_BATCH);
       if (batch.length === 0) {
@@ -252,8 +309,31 @@ export class PlaybackHistoryReporter {
       }
 
       // Every result status means the account is done with that play.
-      this.markPublished(rowIds);
+      this.markUploaded(rowIds);
     }
+  }
+
+  /** A claimed play whose track left the catalog can't be built into an upload; it stays local. */
+  private blockTracklessImports(userId: string) {
+    const trackless = this.realm
+      .objects(PlaybackHistoryEntry)
+      .filtered(
+        "destinationUserId == $0 AND uploadOrigin == 'anonymous_import' AND importedAt == null " +
+          'AND importBlocked == false AND sourceTrack == null',
+        userId
+      );
+    if (trackless.length > 0) {
+      this.realm.write(() => {
+        for (const entry of [...trackless]) {
+          entry.importBlocked = true;
+        }
+      });
+    }
+  }
+
+  private signedInUserId(): string | null {
+    const capture = this.accounts?.scopes.capture();
+    return capture?.isAuthenticated ? (capture.userId ?? null) : null;
   }
 
   /** Reports plays recorded signed out, one at a time, as before accounts. */
@@ -283,6 +363,24 @@ export class PlaybackHistoryReporter {
       for (const id of rowIds) {
         const entry = this.realm.objectForPrimaryKey(PlaybackHistoryEntry, id);
         if (entry) {
+          entry.publishedAt = now;
+        }
+      }
+    });
+  }
+
+  /** The account has these plays: a live play is now published, an imported one imported. */
+  private markUploaded(rowIds: string[]) {
+    const now = new Date();
+    this.realm.write(() => {
+      for (const id of rowIds) {
+        const entry = this.realm.objectForPrimaryKey(PlaybackHistoryEntry, id);
+        if (!entry) {
+          continue;
+        }
+        if (entry.publishedAt) {
+          entry.importedAt = now;
+        } else {
           entry.publishedAt = now;
         }
       }

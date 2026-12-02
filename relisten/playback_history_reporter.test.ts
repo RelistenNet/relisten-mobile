@@ -27,6 +27,7 @@ vi.mock('expo-crypto', () => ({
 }));
 
 import { PlaybackHistoryReporter } from '@/relisten/playback_history_reporter';
+import { discardUnreportedPlays } from '@/relisten/history/play_history_rows';
 import { AccountsApiError } from '@/relisten/accounts/api/accounts_api_client';
 import { StaleAccountScopeError } from '@/relisten/accounts/account_scope_store';
 import {
@@ -74,18 +75,22 @@ const config: Realm.Configuration = {
 /** A signed-in account that can change between a request and its response. */
 function fakeAccounts(initial: string | null) {
   let userId = initial;
+  // Signing in makes an account the one that owns plays made signed out, as playlists do.
+  let lastSignedIn: string | null = initial;
   const request = vi.fn();
   return {
     request,
     currentUserId: () => userId,
     signInAs(next: string | null) {
       userId = next;
+      lastSignedIn = next ?? lastSignedIn;
     },
     accounts: {
       scopes: {
         capture: () => ({ isAuthenticated: userId !== null, userId }),
       },
       api: { request },
+      lastSignedInUserId: () => lastSignedIn,
     } as never,
   };
 }
@@ -295,5 +300,94 @@ describe('PlaybackHistoryReporter', () => {
     expect(entry.isValid()).toBe(false);
     expect(recordAnonymously).toHaveBeenCalledTimes(1);
     expect(recordAnonymously).toHaveBeenCalledWith(trackUuid);
+  });
+
+  describe('signed-out history', () => {
+    const sentPlays = (accounts: ReturnType<typeof fakeAccounts>) =>
+      accounts.request.mock.calls.flatMap(([, init]) => JSON.parse(init.body).plays);
+
+    it('reports to /live/play first, then imports into the account it belongs to', async () => {
+      const accounts = fakeAccounts(null);
+      accounts.request.mockImplementation(acceptAll);
+      const reporter = reporterFor(accounts);
+      const entry = play(reporter);
+      accounts.signInAs(accountA);
+      reporter.onAccountChanged();
+
+      await reporter.report();
+
+      expect(recordAnonymously).toHaveBeenCalledTimes(1);
+      expect(sentPlays(accounts)).toEqual([
+        expect.objectContaining({
+          play_id: entry.playId,
+          origin: 'anonymous_import',
+          qualified_at: entry.createdAt.toISOString(),
+        }),
+      ]);
+      expect(entry.destinationUserId).toBe(accountA);
+      expect(entry.importedAt).toBeInstanceOf(Date);
+      // Still the play /live/play acknowledged, so no cleanup of unsent plays can remove it.
+      expect(entry.publishedAt).toBeInstanceOf(Date);
+
+      await reporter.report();
+      expect(accounts.request).toHaveBeenCalledTimes(1);
+    });
+
+    it('gives history recorded before any sign-in to the first account, even if another signs in next', async () => {
+      const accounts = fakeAccounts(null);
+      accounts.request.mockImplementation(acceptAll);
+      const reporter = reporterFor(accounts);
+      const entry = play(reporter);
+      accounts.signInAs(accountA);
+      reporter.onAccountChanged();
+      accounts.signInAs(accountB);
+      reporter.onAccountChanged();
+
+      await reporter.report();
+
+      expect(entry.intendedOwnerUserId).toBe(accountA);
+      expect(entry.destinationUserId).toBeNull();
+      expect(accounts.request).not.toHaveBeenCalled();
+    });
+
+    it('keeps a play made signed out after A for A while B is signed in', async () => {
+      const accounts = fakeAccounts(accountA);
+      accounts.request.mockImplementation(acceptAll);
+      const reporter = reporterFor(accounts);
+      accounts.signInAs(null);
+      const entry = play(reporter);
+      accounts.signInAs(accountB);
+
+      await reporter.report();
+      expect(recordAnonymously).toHaveBeenCalledTimes(1);
+      expect(entry.destinationUserId).toBeNull();
+      expect(accounts.request).not.toHaveBeenCalled();
+
+      accounts.signInAs(accountA);
+      await reporter.report();
+      expect(entry.destinationUserId).toBe(accountA);
+      expect(sentPlays(accounts)).toEqual([
+        expect.objectContaining({ origin: 'anonymous_import' }),
+      ]);
+    });
+
+    it('never imports a claimed play after history is turned off, and keeps it', async () => {
+      const accounts = fakeAccounts(null);
+      accounts.request.mockRejectedValue(new Error('offline'));
+      const reporter = reporterFor(accounts);
+      const entry = play(reporter);
+      accounts.signInAs(accountA);
+      reporter.onAccountChanged();
+      await reporter.report();
+      expect(entry.uploadOrigin).toBe('anonymous_import');
+
+      discardUnreportedPlays(realm);
+      accounts.request.mockImplementation(acceptAll);
+      await reporter.report();
+
+      expect(entry.isValid()).toBe(true);
+      expect(entry.importBlocked).toBe(true);
+      expect(accounts.request).toHaveBeenCalledTimes(1);
+    });
   });
 });

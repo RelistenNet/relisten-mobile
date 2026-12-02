@@ -5,6 +5,7 @@ import { useShouldMakeNetworkRequests } from '@/relisten/util/netinfo';
 import React, { PropsWithChildren, useContext, useEffect, useMemo } from 'react';
 import { RelistenApiClient } from './client';
 import { Platform } from 'react-native';
+import { lastSignedInUserId } from '@/relisten/accounts/visible_account';
 import {
   useAccountScope,
   useAccountScopeSource,
@@ -25,7 +26,12 @@ export const RelistenApiProvider: React.FC<PropsWithChildren> = ({ children }) =
   const { userId } = useAccountScope();
 
   const playbackHistoryReporter = useMemo(() => {
-    return new PlaybackHistoryReporter(apiClient, realm, { scopes, api: accountsApi }, Platform.OS);
+    return new PlaybackHistoryReporter(
+      apiClient,
+      realm,
+      { scopes, api: accountsApi, lastSignedInUserId: () => lastSignedInUserId(realm) },
+      Platform.OS
+    );
   }, [realm, apiClient, scopes, accountsApi]);
 
   // Plays saved for an account wait until it is signed in.

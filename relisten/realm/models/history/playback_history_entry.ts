@@ -15,13 +15,24 @@ export enum PlaybackFlags {
 }
 
 /**
- * One play that crossed the listening threshold. Each row is bound when it is
- * created to where it reports: the account signed in at that moment
- * (`destinationUserId`, with a `play_` ID the account deduplicates by), or no
- * account, which reports anonymously to `/live/play`. A row never changes
- * destination, so a retry goes where the first attempt went. `publishedAt` is
- * set once the destination has the play.
+ * One play that crossed the listening threshold, recorded here or downloaded
+ * from the account (`fromAccount`).
+ *
+ * A row recorded here is bound when it is created to where it reports: the
+ * account signed in at that moment (`destinationUserId`, with a `play_` ID the
+ * account deduplicates by), or no account, which reports anonymously to
+ * `/live/play`. A send never changes destination, so a retry goes where the
+ * first attempt went. `publishedAt` is set once that destination has the play.
+ *
+ * A signed-out row also names the account it belongs to (`intendedOwnerUserId`).
+ * After `/live/play` acknowledges it, the reporter claims it for that account:
+ * it gets `destinationUserId` and a `play_` ID, keeps `publishedAt`, and uploads
+ * once more as `anonymous_import` until `importedAt` is set. See
+ * `docs/plans/active/2026-12-02-play-history-sync.md`.
  */
+/** How an account received the play. Unset means `live`. */
+export type PlayUploadOrigin = 'live' | 'anonymous_import';
+
 export class PlaybackHistoryEntry extends Realm.Object<PlaybackHistoryEntry> {
   static schema: Realm.ObjectSchema = {
     name: 'PlaybackHistoryEntry',
@@ -31,7 +42,14 @@ export class PlaybackHistoryEntry extends Realm.Object<PlaybackHistoryEntry> {
       playbackFlags: 'int',
       publishedAt: { type: 'date', optional: true, indexed: true },
       destinationUserId: { type: 'string', optional: true, indexed: true },
-      playId: 'string?',
+      playId: { type: 'string', optional: true, indexed: true },
+      // Signed-out history: the account it belongs to, and its import to that account.
+      intendedOwnerUserId: { type: 'string', optional: true, indexed: true },
+      uploadOrigin: 'string?',
+      importedAt: 'date?',
+      importBlocked: { type: 'bool', default: false },
+      // Downloaded from the account rather than recorded on this device.
+      fromAccount: { type: 'bool', default: false },
       // Where the play came from, when it was queued from a playlist.
       playlistId: 'string?',
       playlistEntryId: 'string?',
@@ -53,6 +71,11 @@ export class PlaybackHistoryEntry extends Realm.Object<PlaybackHistoryEntry> {
   publishedAt?: Date;
   destinationUserId?: string;
   playId?: string;
+  intendedOwnerUserId?: string;
+  uploadOrigin?: PlayUploadOrigin;
+  importedAt?: Date;
+  importBlocked!: boolean;
+  fromAccount!: boolean;
   playlistId?: string;
   playlistEntryId?: string;
   catalogDurationMs?: number;

@@ -15,6 +15,8 @@ import { PlaybackHistoryEntry } from '@/relisten/realm/models/history/playback_h
 import { queuePlaybackHistoryEntry } from '@/relisten/carplay/queue_helpers';
 import NetInfo from '@react-native-community/netinfo';
 import { Playlist, PlaylistDeviceState } from '@/relisten/realm/models/playlists/playlist';
+import { filterVisibleHistory, isHistoryEntryVisible } from '@/relisten/history/visible_history';
+import { lastSignedInUserId } from '@/relisten/accounts/visible_account';
 import { readPlaylistRowGroups, visiblePlaylists } from '@/relisten/playlists/playlist_hooks';
 import { playPlaylist } from '@/relisten/playlists/playlist_playback';
 import { resolvePlaylistTracks } from '@/relisten/playlists/playlist_hydration';
@@ -210,7 +212,7 @@ export function createRecentTemplate(ctx: RelistenCarPlayContext): ListTemplate 
     tabSystemImageName: 'clock.arrow.circlepath',
     async onItemSelect({ id }: { templateId: string; index: number; id: string }) {
       const entry = ctx.realm.objectForPrimaryKey(PlaybackHistoryEntry, String(id));
-      if (!entry) return;
+      if (!entry || !isHistoryEntryVisible(entry, lastSignedInUserId(ctx.realm))) return;
 
       const track = entry.sourceTrack;
       const offlineMode = ctx.userSettings.offlineModeWithDefault();
@@ -230,7 +232,15 @@ export function createRecentTemplate(ctx: RelistenCarPlayContext): ListTemplate 
   });
 
   const updateSections = () => {
-    const entries = Array.from(historyStream.currentValue || []).slice(0, 50);
+    const history = historyStream.currentValue;
+    const entries = history
+      ? Array.from(
+          filterVisibleHistory(history, lastSignedInUserId(ctx.realm)).sorted(
+            'playbackStartedAt',
+            true
+          )
+        ).slice(0, 50)
+      : [];
 
     const items = entries.map((entry) => {
       const show = entry.show;
@@ -260,6 +270,10 @@ export function createRecentTemplate(ctx: RelistenCarPlayContext): ListTemplate 
   };
 
   historyStream.addListener(updateSections);
+  // Signing in as another account changes whose history is shown.
+  const historyDeviceStates = ctx.realm.objects(PlaylistDeviceState);
+  historyDeviceStates.addListener(updateSections);
+  ctx.addTeardown(() => historyDeviceStates.removeListener(updateSections));
 
   return template;
 }
