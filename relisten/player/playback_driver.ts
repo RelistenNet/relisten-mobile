@@ -49,6 +49,13 @@ export interface PlaybackDriver {
    * it has. Otherwise the player stops and the occurrence is removed.
    */
   moveOnFromSelected?(identifier: string): boolean;
+  /**
+   * Whether a system command (lock screen, Control Center, headset) carrying
+   * `generation` was meant for this remote player. Only a remote player the
+   * lock screen shows (`setRemoteOutput`) sends commands with a generation;
+   * a driver without this drops them.
+   */
+  acceptsRemoteCommand?(generation: number): boolean;
 }
 
 export class NativePlaybackDriver implements PlaybackDriver {

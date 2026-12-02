@@ -9,6 +9,8 @@ import type { PlayerQueueTrack } from '@/relisten/player/relisten_player_queue';
 import { currentTrackIdentifier, PlaybackSource, progress } from '@/relisten/player/shared_state';
 import { log } from '@/relisten/util/logging';
 import { SonosPlaybackDriver } from './sonos_driver';
+import { SonosRemoteOutput } from './sonos_remote_output';
+import { playThresholdMillis, STALE_READING_MS } from './sonos_room_reads';
 import type { SonosHandoffRequest } from './sonos_api';
 import {
   HANDOFF_UNCONFIRMED_MESSAGE,
@@ -192,6 +194,16 @@ export class SonosSession {
   private saveFailureShown = false;
   private previousRoom: SonosRoomState = { kind: 'none' };
   private progressTimer: ReturnType<typeof setInterval> | undefined;
+  /** When the room was last read successfully, on this phone's clock. */
+  private lastReadAt = 0;
+  /** Whether the lock screen shows the room's last reading as stale (`STALE_READING_MS`). */
+  private staleShown = false;
+  /**
+   * The occurrence of the last reading and whether it was past the play
+   * threshold. A play counts when the next reading of the same occurrence
+   * is past it, so each crossing counts once (`countPlayFromReading`).
+   */
+  private playPass: { occurrenceId: string; past: boolean } | undefined;
   private buildRoomQueue: BuildRoomQueue | undefined;
 
   /** The question `whereToPlay` is waiting on, shared by Plays made meanwhile. */
@@ -200,8 +212,23 @@ export class SonosSession {
   constructor(
     private readonly player: RelistenPlayer,
     private readonly store: SonosRoomStore,
-    private readonly ask: (roomName: string) => Promise<PlayDestination> = askWhereToPlay
+    private readonly ask: (roomName: string) => Promise<PlayDestination> = askWhereToPlay,
+    private readonly remoteOutput: SonosRemoteOutput = new SonosRemoteOutput()
   ) {}
+
+  /**
+   * Whether the app keeps following the room in the background, with the
+   * room on the lock screen (`SonosRemoteOutput`). The coordinator keeps
+   * reading the room then.
+   */
+  get followsInBackground(): boolean {
+    return this.remoteOutput.active;
+  }
+
+  /** Whether a lock-screen command carrying `generation` was meant for the room shown now. */
+  acceptsRemoteCommand(generation: number): boolean {
+    return this.remoteOutput.accepts(generation);
+  }
 
   /** Follows the store and the phone's queue until the returned function is called. */
   start(buildRoomQueue: BuildRoomQueue): () => void {
@@ -540,6 +567,9 @@ export class SonosSession {
       return;
     }
 
+    if (previous.kind !== 'active' || previous.playback !== room.playback) {
+      this.noteReading(room.playback);
+    }
     this.followListenerIntent(room.playback);
     if (room.commandError && room.commandError !== commandErrorOf(previous)) {
       showToast(room.commandError, { tone: 'warning' });
@@ -564,7 +594,9 @@ export class SonosSession {
   /** Routes the player to the room. The phone never plays alongside it. */
   private routeToRoom() {
     this.active = true;
+    this.playPass = undefined;
     this.player.routeToRemote(this.driver, PlaybackSource.Sonos);
+    this.remoteOutput.begin();
     this.progressTimer = setInterval(this.advanceProgress, PROGRESS_INTERVAL_MS);
   }
 
@@ -581,6 +613,9 @@ export class SonosSession {
     this.notFollowing = undefined;
     clearInterval(this.progressTimer);
     this.progressTimer = undefined;
+    this.playPass = undefined;
+    // Before the phone plays, so its stream takes the lock screen back from the room.
+    this.remoteOutput.end();
     if (!this.player.isDrivenBy(this.driver)) {
       return false;
     }
@@ -610,6 +645,11 @@ export class SonosSession {
    * for an occurrence the phone doesn't hold yet (`reconcileQueue` adds it).
    */
   private publishRoom(playback: SonosPlayback) {
+    if (!this.player.isDrivenBy(this.driver)) {
+      // Another output, such as a Chromecast, took the player; it owns the lock screen too.
+      this.remoteOutput.end();
+      return;
+    }
     const identifier = playback.occurrence?.occurrenceId;
     if (this.commandsInFlight > 0 || !this.phoneHas(identifier)) {
       return;
@@ -623,6 +663,93 @@ export class SonosSession {
       currentTrackIdentifier.setState(identifier);
     }
     this.publishProgress(playback);
+    this.showOnLockScreen(playback);
+  }
+
+  /**
+   * Sends the room's track and state to the lock screen, after every read
+   * and every command (`publishLatestRoom`). A reading older than
+   * `STALE_READING_MS` shows as paused at its position, so the lock screen's
+   * playhead stops rather than run on after the room may have stopped.
+   */
+  private showOnLockScreen(playback: SonosPlayback) {
+    const identifier = playback.occurrence?.occurrenceId;
+    const track = this.player.queue.orderedTracks.find((entry) => entry.identifier === identifier);
+    if (!track) {
+      return;
+    }
+
+    const now = Date.now();
+    this.staleShown = this.readingIsStale(now);
+    const durationMillis =
+      playback.occurrence?.durationMillis ?? (track.sourceTrack.duration ?? 0) * 1000;
+    this.remoteOutput.show({
+      playing: isSonosPlaying(playback) && !this.staleShown,
+      title: track.title,
+      artist: track.artist,
+      albumTitle: `Playing on ${playback.groupName}`,
+      albumArt: track.albumArt,
+      durationSeconds: durationMillis ? durationMillis / 1000 : undefined,
+      elapsedSeconds:
+        (this.staleShown
+          ? (playback.positionMillis ?? 0)
+          : estimatedPositionMillis(playback, now)) / 1000,
+      observedAtMs: now,
+    });
+  }
+
+  private readingIsStale(now: number): boolean {
+    return now - this.lastReadAt > STALE_READING_MS;
+  }
+
+  /** A new reading of the room arrived. */
+  private noteReading(playback: SonosPlayback) {
+    this.lastReadAt = Date.now();
+    this.countPlayFromReading(playback);
+  }
+
+  /**
+   * Reports a Sonos play when a reading shows the room past the play
+   * threshold, and the previous reading of the same occurrence was before
+   * it. Readings, not the extrapolated playhead, decide: the playhead keeps
+   * running after a failed read or across a seek. Readings come every few
+   * seconds, plus one timed just after the threshold in the background
+   * (`isRoomReadDue`), so most plays are seen crossing. A track shorter
+   * than the gap between readings can pass unreported, which undercounts
+   * rather than inventing a play. The first reading of an occurrence never
+   * counts: the room may have been past the threshold before this phone
+   * took control. A paused reading past the threshold waits for the room to
+   * play on, as a paused scrub on the phone does.
+   *
+   * The event goes to Last.fm and Statsig only; history gets Sonos plays
+   * from the account, which records them from Sonos's own reports.
+   * Only while the room is on the lock screen (`sonos_background_session`).
+   */
+  private countPlayFromReading(playback: SonosPlayback) {
+    const occurrenceId = playback.occurrence?.occurrenceId;
+    if (!this.remoteOutput.active || !occurrenceId || playback.positionMillis === null) {
+      this.playPass = undefined;
+      return;
+    }
+
+    const past =
+      playback.positionMillis >= playThresholdMillis(playback.occurrence?.durationMillis);
+    const previous = this.playPass?.occurrenceId === occurrenceId ? this.playPass : undefined;
+    if (past && !isSonosPlaying(playback) && previous) {
+      return;
+    }
+    this.playPass = { occurrenceId, past };
+
+    const track = this.player.queue.orderedTracks.find(
+      (entry) => entry.identifier === occurrenceId
+    );
+    if (past && previous && !previous.past && track) {
+      this.player.onShouldReportTrack.dispatch({
+        playerQueueTrack: track,
+        playbackStartedAt: new Date(this.lastReadAt - playback.positionMillis),
+        output: 'sonos',
+      });
+    }
   }
 
   private publishLatestRoom() {
@@ -638,8 +765,13 @@ export class SonosSession {
    */
   private advanceProgress = () => {
     const room = this.store.getState();
+    if (this.remoteOutput.active && !this.staleShown && this.readingIsStale(Date.now())) {
+      // Reads have been failing; stop the lock screen's playhead.
+      this.publishLatestRoom();
+    }
     if (
       AppState.currentState === 'active' &&
+      !this.readingIsStale(Date.now()) &&
       room.kind === 'active' &&
       !room.pending &&
       this.commandsInFlight === 0 &&

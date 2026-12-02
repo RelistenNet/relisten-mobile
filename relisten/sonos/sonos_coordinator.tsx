@@ -15,9 +15,11 @@ import { useRealm } from '@/relisten/realm/schema';
 import { useShouldMakeNetworkRequests } from '@/relisten/util/netinfo';
 import { queueTracksForRoom } from './sonos_queue_tracks';
 import { sonosRoom, useSonosRoomName } from './sonos_room_store';
+import { isRoomReadDue } from './sonos_room_reads';
 import { NETWORK_LOSS_GRACE_MS, sonosSession } from './sonos_session';
 
-const POLL_INTERVAL_MS = 4000;
+/** How often the coordinator checks whether a read is due (`isRoomReadDue`). */
+const READ_CHECK_INTERVAL_MS = 1000;
 /** A remembered room is restored only when nothing else is playing. */
 const canRestoreRoom = () =>
   !isRemotePlayback() && RelistenPlayer.DEFAULT_INSTANCE.state !== RelistenPlaybackState.Playing;
@@ -32,7 +34,9 @@ const playingHandle = () => {
  * Keeps Sonos playback in step with the account and the room. Signed in, it
  * restores the room this device was playing on at launch and re-reads it
  * whenever the app returns, and re-reads it every few seconds while a room
- * plays and the app is in front. It reads a newly playing room's volume
+ * plays and the app is in front. While the room is on the lock screen, the
+ * app keeps running in the background and reads it less often
+ * (`isRoomReadDue`). It reads a newly playing room's volume
  * straight away, so Play On shows it on opening. Signing out ends remote
  * control. In offline mode, or without a network, it reads nothing, and
  * playback moves back to the phone: at once for offline mode, the listener's
@@ -100,11 +104,22 @@ export function SonosCoordinator() {
     if (!active || !online) {
       return;
     }
+    let lastReadAt = Date.now();
     const timer = setInterval(() => {
-      if (AppState.currentState === 'active') {
+      const now = Date.now();
+      const room = sonosRoom.getState();
+      const due = isRoomReadDue({
+        appActive: AppState.currentState === 'active',
+        followingInBackground: sonosSession.followsInBackground,
+        playback: room.kind === 'active' ? room.playback : undefined,
+        lastReadAt,
+        now,
+      });
+      if (due) {
+        lastReadAt = now;
         void sonosRoom.refresh();
       }
-    }, POLL_INTERVAL_MS);
+    }, READ_CHECK_INTERVAL_MS);
     return () => clearInterval(timer);
   }, [active, online]);
 

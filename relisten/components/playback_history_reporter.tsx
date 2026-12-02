@@ -35,7 +35,9 @@ export function PlaybackHistoryReporterComponent() {
         const sourceTrack = event.playerQueueTrack.sourceTrack;
         sharedStatsigClient().logEvent(trackPlaybackEvent(sourceTrack));
 
+        // The account records Sonos plays from Sonos's own reports, and history sync downloads them.
         if (
+          event.output === 'sonos' ||
           userSettings.trackListeningHistoryWithDefault() !== TrackListeningHistorySetting.Always
         ) {
           return;

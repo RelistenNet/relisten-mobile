@@ -58,6 +58,12 @@ interface QueuedPlayRequest {
 export interface RelistenPlayerReportTrackEvent {
   playbackStartedAt: Date;
   playerQueueTrack: PlayerQueueTrack;
+  /**
+   * Set for a play heard on a Sonos room. The account records those itself
+   * from Sonos's reports, so the phone sends the event to Last.fm and
+   * Statsig but writes no history row.
+   */
+  output?: 'sonos';
 }
 
 // Coordinates queue selection and native playback requests. Track and timing events
@@ -1081,7 +1087,18 @@ ${indentString(this.queue.debugState(true))}
   private onRemoteControlEvent = (event: RelistenRemoteControlEvent) => {
     logger.debug('onRemoteControlEvent', event.method);
 
-    if (event.method === 'pause') {
+    if (
+      event.generation !== undefined &&
+      !this.playbackDriver.acceptsRemoteCommand?.(event.generation)
+    ) {
+      // Pressed on a lock screen that showed an earlier remote player.
+      logger.debug(`dropping remote command for generation ${event.generation}`);
+      return;
+    }
+
+    if (event.method === 'seek' && event.positionSeconds !== undefined) {
+      void this.seekToTime(event.positionSeconds);
+    } else if (event.method === 'pause') {
       this.pause();
     } else if (event.method === 'resume' || event.method === 'play') {
       this.resume();

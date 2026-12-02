@@ -120,8 +120,51 @@ export interface RelistenTrackChangedEvent {
   currentIdentifier?: string;
 }
 
+/**
+ * A command from the lock screen, Control Center, a headset, CarPlay or the
+ * Android notification. Outside remote mode, `method` is `play`, `resume`,
+ * `pause`, `nextTrack` or `prevTrack`. In remote mode (`setRemoteOutput`) the
+ * native player acts on none of them itself: every command arrives here as
+ * `play`, `pause`, `nextTrack`, `prevTrack` or `seek` (with
+ * `positionSeconds`), carrying the `generation` of the state the system
+ * showed when the listener pressed it.
+ */
 export interface RelistenRemoteControlEvent {
   method?: string;
+  /** Remote mode only: the generation of the remote output state the command was meant for. */
+  generation?: number;
+  /** For `seek`: the position the listener chose, in seconds. */
+  positionSeconds?: number;
+}
+
+/**
+ * What a remote output, a Sonos room, is playing, shown on the lock screen,
+ * in Control Center and in the Android notification as the app's own.
+ *
+ * The first state starts remote mode and `null` ends it. While remote mode
+ * lasts, system controls go to JavaScript only (`RelistenRemoteControlEvent`)
+ * and never start the phone's own stream. On iOS, while `playing` is true,
+ * the phone also plays silence so the app keeps running and can follow the
+ * room; it continues for a minute after the room pauses. On Android, the
+ * playback service holds a wake lock while `playing` is true.
+ *
+ * Send the state again after every command, even when nothing changed: a
+ * command's effect on the system's play button is shown at once and undone
+ * if no state confirms it within a few seconds.
+ */
+export interface RelistenRemoteOutputState {
+  /** Increases each time a room takes over; commands carry it back. */
+  generation: number;
+  playing: boolean;
+  title: string;
+  artist: string;
+  /** The line iOS shows under the artist. It names the room, the only place iOS lets the app say where the music plays. */
+  albumTitle: string;
+  albumArt?: string;
+  durationSeconds?: number;
+  elapsedSeconds?: number;
+  /** When `elapsedSeconds` was observed, as `Date.now()`. Native code advances the playhead from it while `playing`. */
+  observedAtMs: number;
 }
 
 export interface RelistenTrackStreamingCacheCompleteEvent {
@@ -297,6 +340,19 @@ class RelistenGaplessPlayer {
   seekTo(pct: number): Promise<void> {
     logger.debug('seekTo called');
     return RelistenAudioPlayerModule.seekTo(pct);
+  }
+
+  /** Whether this binary has remote mode. JavaScript delivered over the air can run on older binaries. */
+  get supportsRemoteOutput(): boolean {
+    return typeof RelistenAudioPlayerModule.setRemoteOutput === 'function';
+  }
+
+  /** Shows a remote output's state as the app's own, or ends remote mode with `null`. See `RelistenRemoteOutputState`. */
+  setRemoteOutput(state: RelistenRemoteOutputState | null) {
+    if (!this.supportsRemoteOutput) {
+      return;
+    }
+    RelistenAudioPlayerModule.setRemoteOutput(state);
   }
 
   seekToTime(timeMs: number): Promise<void> {

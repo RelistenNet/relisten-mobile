@@ -50,4 +50,8 @@ export class SonosPlaybackDriver implements PlaybackDriver {
   moveOnFromSelected(identifier: string): boolean {
     return this.session.moveOnFromSelected(identifier);
   }
+
+  acceptsRemoteCommand(generation: number): boolean {
+    return this.session.acceptsRemoteCommand(generation);
+  }
 }

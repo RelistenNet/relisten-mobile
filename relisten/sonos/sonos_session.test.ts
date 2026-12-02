@@ -54,10 +54,12 @@ import { RelistenPlaybackState } from '@/modules/relisten-audio-player';
 import type { PlaybackDriver } from '@/relisten/player/playback_driver';
 import { RelistenPlayer } from '@/relisten/player/relisten_player';
 import { PlayerQueueTrack, PlayerShuffleState } from '@/relisten/player/relisten_player_queue';
+import type { RelistenPlayerReportTrackEvent } from '@/relisten/player/relisten_player';
 import {
   currentTrackIdentifier,
   PlaybackSource,
   playbackSource,
+  remoteControlEvent,
   state,
 } from '@/relisten/player/shared_state';
 import type { SourceTrack } from '@/relisten/realm/models/source_track';
@@ -67,6 +69,7 @@ import type { SonosHandoffOutcome } from './sonos_handoff';
 import type { SonosPlayback, SonosQueueEntry, SonosTransport } from './sonos_playback';
 import type { RoomQueueTracks } from './sonos_queue_tracks';
 import type { RoomLeftBehind, SonosRoomChoice, SonosRoomState } from './sonos_room_store';
+import { SonosRemoteOutput } from './sonos_remote_output';
 import { NETWORK_LOSS_GRACE_MS, SonosSession } from './sonos_session';
 import { STALE_ROOM_MS } from './sonos_where_to_play';
 
@@ -334,6 +337,147 @@ describe('SonosSession', () => {
     catalog.push(added);
     return added;
   }
+
+  describe('on the lock screen', () => {
+    const lockScreen = { supportsRemoteOutput: true, setRemoteOutput: vi.fn() };
+    let gateOn: boolean;
+    let reported: RelistenPlayerReportTrackEvent[];
+
+    const lastShown = () => lockScreen.setRemoteOutput.mock.calls.at(-1)?.[0];
+
+    beforeEach(() => {
+      gateOn = true;
+      reported = [];
+      stop();
+      session = new SonosSession(
+        player,
+        room as never,
+        ask,
+        new SonosRemoteOutput(lockScreen, () => gateOn)
+      );
+      stop = session.start(buildRoomQueue);
+      player.onShouldReportTrack.addListener((event) => reported.push(event));
+    });
+
+    it('shows the room’s track and clears it when control ends', async () => {
+      room.plays(tracks[1].identifier, { positionMillis: 42000 });
+      await settle();
+
+      expect(session.followsInBackground).toBe(true);
+      expect(lastShown()).toMatchObject({
+        generation: 1,
+        playing: true,
+        title: 'Loser',
+        albumTitle: 'Playing on Office',
+        durationSeconds: 400,
+        elapsedSeconds: 42,
+      });
+
+      room.end('stopped');
+      await settle();
+
+      expect(lastShown()).toBeNull();
+      expect(session.followsInBackground).toBe(false);
+    });
+
+    it('stays clear with the gate off', async () => {
+      gateOn = false;
+      room.plays(tracks[1].identifier);
+      await settle();
+
+      expect(lockScreen.setRemoteOutput).not.toHaveBeenCalled();
+      expect(session.followsInBackground).toBe(false);
+    });
+
+    it('sends a lock-screen command to the room, and drops one meant for an earlier room', async () => {
+      room.plays(tracks[1].identifier);
+      await settle();
+
+      remoteControlEvent.setState({ method: 'pause', generation: 99 });
+      await settle();
+      expect(room.command).not.toHaveBeenCalled();
+
+      remoteControlEvent.setState({ method: 'pause', generation: 1 });
+      await settle();
+      expect(room.command).toHaveBeenCalledWith({ action: 'pause' });
+      // The state goes back to the lock screen after the command, confirming or undoing its optimistic Pause.
+      expect(lastShown()).toMatchObject({ generation: 1, playing: false });
+    });
+
+    it('sends a lock-screen seek to the room', async () => {
+      room.plays(tracks[1].identifier);
+      await settle();
+
+      remoteControlEvent.setState({ method: 'seek', positionSeconds: 90, generation: 1 });
+      await settle();
+
+      expect(room.command).toHaveBeenCalledWith({ action: 'seek', positionMillis: 90000 });
+    });
+
+    it('stops the lock screen’s playhead when reads have failed for 30 seconds', async () => {
+      room.plays(tracks[1].identifier, { positionMillis: 42000 });
+      await settle();
+
+      await vi.advanceTimersByTimeAsync(31_000);
+
+      expect(lastShown()).toMatchObject({ playing: false, elapsedSeconds: 42 });
+    });
+
+    it('reports a play once when a reading crosses the threshold', async () => {
+      room.plays(tracks[1].identifier, { positionMillis: 150_000 });
+      await settle();
+      room.plays(tracks[1].identifier, { positionMillis: 205_000 });
+      await settle();
+      room.plays(tracks[1].identifier, { positionMillis: 220_000 });
+      await settle();
+
+      expect(reported).toHaveLength(1);
+      expect(reported[0]).toMatchObject({ playerQueueTrack: tracks[1], output: 'sonos' });
+    });
+
+    it('reports again after a seek back below the threshold', async () => {
+      room.plays(tracks[1].identifier, { positionMillis: 150_000 });
+      await settle();
+      room.plays(tracks[1].identifier, { positionMillis: 205_000 });
+      await settle();
+      room.plays(tracks[1].identifier, { positionMillis: 10_000 });
+      await settle();
+      room.plays(tracks[1].identifier, { positionMillis: 201_000 });
+      await settle();
+
+      expect(reported).toHaveLength(2);
+    });
+
+    it('doesn’t report a track first read past the threshold', async () => {
+      room.plays(tracks[1].identifier, { positionMillis: 300_000 });
+      await settle();
+      room.plays(tracks[1].identifier, { positionMillis: 310_000 });
+      await settle();
+
+      expect(reported).toHaveLength(0);
+    });
+
+    it('reports nothing with the gate off', async () => {
+      gateOn = false;
+      room.plays(tracks[1].identifier, { positionMillis: 150_000 });
+      await settle();
+      room.plays(tracks[1].identifier, { positionMillis: 205_000 });
+      await settle();
+
+      expect(reported).toHaveLength(0);
+    });
+
+    it('leaves the lock screen to a Chromecast that took over', async () => {
+      room.plays(tracks[1].identifier);
+      await settle();
+      player.routeToRemote({ name: 'cast' } as unknown as PlaybackDriver, PlaybackSource.Cast);
+
+      room.publish();
+      await settle();
+
+      expect(lastShown()).toBeNull();
+    });
+  });
 
   describe('following the room', () => {
     it('routes the player to the room and follows its track', async () => {
