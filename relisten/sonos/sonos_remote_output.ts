@@ -6,9 +6,27 @@ const logger = log.extend('sonos-remote-output');
 
 /**
  * Statsig gate for showing the room on the lock screen and keeping the app
- * running while it plays. It reads as off until Statsig has a value.
+ * running while it plays. It is a kill switch: the feature is on unless
+ * Statsig knows the gate and it fails (`isSonosBackgroundSessionOn`).
  */
 export const SONOS_BACKGROUND_SESSION_GATE = 'sonos_background_session';
+
+/** The part of a Statsig gate evaluation the kill switch reads. */
+export interface GateEvaluation {
+  value: boolean;
+  /** `Uninitialized`, `NoValues`, or `<source>:Recognized` / `<source>:Unrecognized`. */
+  details: { reason: string };
+}
+
+/**
+ * Whether the room goes on the lock screen. On by default: before Statsig
+ * has values, without a network on the first launch, or when the gate
+ * doesn't exist in Statsig. Only a gate Statsig recognizes, set to fail,
+ * turns it off. A change reaches a running app at its next launch.
+ */
+export function isSonosBackgroundSessionOn(gate: GateEvaluation): boolean {
+  return gate.value || !gate.details.reason.endsWith(':Recognized');
+}
 
 /** The room's track as the lock screen shows it. */
 export type SonosRemoteOutputShown = Omit<RelistenRemoteOutputState, 'generation'>;
@@ -38,7 +56,9 @@ export class SonosRemoteOutput {
   constructor(
     private readonly native: SonosRemoteOutputNative = nativePlayer,
     private readonly gateOn: () => boolean = () =>
-      sharedStatsigClient().checkGate(SONOS_BACKGROUND_SESSION_GATE)
+      isSonosBackgroundSessionOn(
+        sharedStatsigClient().getFeatureGate(SONOS_BACKGROUND_SESSION_GATE)
+      )
   ) {}
 
   /** Whether the room is on the lock screen, and the app follows it in the background. */
