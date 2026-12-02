@@ -5,7 +5,7 @@ import type {
   CatalogReferenceResolution,
   CatalogResolveResponse,
 } from '@/relisten/api/catalog/resolve';
-import { applyResolvedEntities } from '@/relisten/realm/catalog_apply';
+import { applyResolvedEntities, trackHasAudio } from '@/relisten/realm/catalog_apply';
 import { applyCatalogResolutions } from '@/relisten/realm/catalog_identity';
 import { ensureResolverArtists } from '@/relisten/realm/resolver_artists';
 
@@ -16,6 +16,10 @@ export const MAX_REFERENCES_PER_REQUEST = 500;
  * Resolves one batch of catalog references (at most `MAX_REFERENCES_PER_REQUEST`)
  * and stores what the catalog returned: entity metadata and identity redirects,
  * plus whatever `applyAlso` records, all in one write.
+ *
+ * A track the catalog reports `available` but without audio is not stored, and
+ * its reference reaches `applyAlso` and the caller as `unavailable`, so one
+ * such track can't fail the batch. See `withoutSilentTracks`.
  *
  * The reply must answer exactly the requested references, in order, or nothing
  * is written. `checkBeforeApply` sees the validated reply before anything
@@ -41,7 +45,7 @@ export async function resolveCatalogBatch(
   validateResolverResponse(batch, response.data);
   options.checkBeforeApply?.(response.data);
 
-  const { entities, references } = response.data;
+  const { entities, references } = withoutSilentTracks(response.data);
   await ensureResolverArtists(realm, catalogApi, entities);
   if (realm.isClosed || (options.isCurrent && !options.isCurrent())) {
     return undefined;
@@ -53,6 +57,36 @@ export async function resolveCatalogBatch(
     options.applyAlso?.(references);
   });
   return references;
+}
+
+/**
+ * The catalog can answer `available` for a track with neither an MP3 nor a
+ * FLAC URL (it also sends `playable: false`), but Realm only stores tracks
+ * that have audio (see `trackHasAudio`). Such a track's entity is dropped and
+ * its reference becomes `unavailable`, so playlists label and skip it and
+ * Sonos treats it as gone, the same as a withdrawn track. A copy stored earlier is left as it was, as
+ * it is for any other unavailable track. Once the audio returns, the next
+ * resolve stores the track as usual.
+ */
+function withoutSilentTracks(response: CatalogResolveResponse): CatalogResolveResponse {
+  const silentIds = new Set<string>(
+    response.entities.tracks.filter((track) => !trackHasAudio(track)).map((track) => track.id)
+  );
+  if (silentIds.size === 0) {
+    return response;
+  }
+
+  return {
+    entities: {
+      ...response.entities,
+      tracks: response.entities.tracks.filter((track) => !silentIds.has(track.id)),
+    },
+    references: response.references.map((reference) =>
+      reference.kind === 'track' && reference.target && silentIds.has(reference.target.id)
+        ? { ...reference, availability: 'unavailable', target: null, reason: 'no_audio' }
+        : reference
+    ),
+  };
 }
 
 export function validateResolverResponse(

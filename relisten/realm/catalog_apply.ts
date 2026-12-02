@@ -520,6 +520,15 @@ function applyTrackSongReference(
   return song;
 }
 
+/**
+ * Every stored track can be played. Show pages, history and playlists queue
+ * stored tracks without checking for audio, and the player throws on a track
+ * with no URL, so the mapper refuses a track that has neither.
+ */
+export function trackHasAudio(resource: Pick<TrackResource, 'mp3_url' | 'flac_url'>) {
+  return !!resource.mp3_url || !!resource.flac_url;
+}
+
 function trackScalarProperties(
   realm: Realm,
   resource: TrackResource,
@@ -531,7 +540,7 @@ function trackScalarProperties(
   const showUuid = decodeUuidCatalogId(resource.show_id, 'show');
   const artistUuid = decodeUuidCatalogId(resource.artist_id, 'artist');
   const artist = requireObject(realm, Artist, artistUuid, 'artist');
-  if (!resource.mp3_url && !resource.flac_url) {
+  if (!trackHasAudio(resource)) {
     throw new CatalogApplyError(`Track ${uuid} has no playable audio URL.`);
   }
 
