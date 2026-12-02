@@ -14,8 +14,11 @@ internal const val RELISTEN_ROOT_ID = "relisten_root"
 
 // Projects the native player's active/preloaded items into Android Auto's driver-safe browse tree.
 // TypeScript remains the queue owner; this class must not mirror or derive the full queue.
+// It reads the local player, not the session's: in remote mode the session fronts a room, whose
+// placeholder items must not appear as playable browse children.
 internal class RelistenMediaLibrary(
-    private val sessionProvider: () -> MediaLibrarySession?
+    private val sessionProvider: () -> MediaLibrarySession?,
+    private val localPlayer: Player
 ) {
     val playerListener = object : Player.Listener {
         override fun onEvents(player: Player, events: Player.Events) {
@@ -44,7 +47,7 @@ internal class RelistenMediaLibrary(
     }
 
     fun currentItems(): List<MediaItem> {
-        val player = sessionProvider()?.player ?: return emptyList()
+        val player = localPlayer
         val currentIndex = player.currentMediaItemIndex
 
         if (currentIndex == C.INDEX_UNSET || currentIndex < 0 || currentIndex >= player.mediaItemCount) {

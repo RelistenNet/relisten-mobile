@@ -2,19 +2,15 @@
 
 package net.relisten.android.audio_player
 
-import android.util.Log
 import androidx.media3.common.FlagSet
 import androidx.media3.common.ForwardingPlayer
 import androidx.media3.common.Player
 import androidx.media3.common.util.UnstableApi
-import androidx.media3.session.MediaSession
 
 // External media surfaces delegate queue movement to JS; app-originated controller calls are native.
 internal class RelistenSessionPlayer(
     player: Player,
-    private val appPackageName: String,
-    private val currentControllerProvider: () -> MediaSession.ControllerInfo?,
-    private val isNotificationController: (MediaSession.ControllerInfo) -> Boolean
+    private val controllerOrigin: RelistenControllerOrigin
 ) : ForwardingPlayer(player) {
     private var repeatModeState = player.repeatMode
     private var shuffleModeEnabledState = player.shuffleModeEnabled
@@ -66,39 +62,20 @@ internal class RelistenSessionPlayer(
     }
 
     override fun seekToPrevious() {
-        if (!shouldEmitRemoteControlEvent() || !RelistenRemoteControlEvents.emit("prevTrack")) {
+        if (!controllerOrigin.isExternal() || !RelistenRemoteControlEvents.emit("prevTrack")) {
             super.seekToPrevious()
         }
     }
 
     override fun seekToNextMediaItem() {
-        if (!shouldEmitRemoteControlEvent() || !RelistenRemoteControlEvents.emit("nextTrack")) {
+        if (!controllerOrigin.isExternal() || !RelistenRemoteControlEvents.emit("nextTrack")) {
             super.seekToNextMediaItem()
         }
     }
 
     override fun seekToNext() {
-        if (!shouldEmitRemoteControlEvent() || !RelistenRemoteControlEvents.emit("nextTrack")) {
+        if (!controllerOrigin.isExternal() || !RelistenRemoteControlEvents.emit("nextTrack")) {
             super.seekToNext()
         }
-    }
-
-    private fun shouldEmitRemoteControlEvent(): Boolean {
-        val controller = currentControllerProvider()
-
-        if (controller == null) {
-            Log.i(RELISTEN_AUDIO_PLAYER_LOG_TAG, "remote control command with no controller; emitting")
-            return true
-        }
-
-        val isNotification = isNotificationController(controller)
-        val shouldEmit = controller.packageName != appPackageName || isNotification
-
-        Log.i(
-            RELISTEN_AUDIO_PLAYER_LOG_TAG,
-            "remote control command package=${controller.packageName} notification=$isNotification emit=$shouldEmit"
-        )
-
-        return shouldEmit
     }
 }

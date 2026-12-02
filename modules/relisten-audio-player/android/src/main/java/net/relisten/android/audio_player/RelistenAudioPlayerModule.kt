@@ -1,5 +1,7 @@
 package net.relisten.android.audio_player
 
+import android.os.Handler
+import android.os.Looper
 import android.util.Log
 import expo.modules.kotlin.Promise
 import expo.modules.kotlin.modules.Module
@@ -48,19 +50,60 @@ class RelistenStreamable : Record {
     }
 }
 
+/** `RelistenRemoteOutputState` from index.ts. */
+class RelistenRemoteOutputRecord : Record {
+    @Field
+    var generation: Long = 0
+
+    @Field
+    var playing: Boolean = false
+
+    @Field
+    var title: String = ""
+
+    @Field
+    var artist: String = ""
+
+    @Field
+    var albumTitle: String = ""
+
+    @Field
+    var albumArt: String? = null
+
+    @Field
+    var durationSeconds: Double? = null
+
+    @Field
+    var elapsedSeconds: Double? = null
+
+    @Field
+    var observedAtMs: Double = 0.0
+
+    internal fun toState(): RemoteOutputState {
+        return RemoteOutputState(
+            generation = generation,
+            playing = playing,
+            title = title,
+            artist = artist,
+            albumTitle = albumTitle,
+            albumArt = albumArt,
+            durationSeconds = durationSeconds,
+            elapsedSeconds = elapsedSeconds,
+            observedAtMs = observedAtMs.toLong()
+        )
+    }
+}
+
 class RelistenAudioPlayerModule : Module(), RelistenGaplessAudioPlayerDelegate {
     var player: RelistenGaplessAudioPlayer? = null
     private var outputRoute: RelistenAudioOutputRoute? = null
-    private val remoteControlListener = RelistenRemoteControlListener { method ->
+    private val mainHandler = Handler(Looper.getMainLooper())
+    private val remoteControlListener = RelistenRemoteControlListener { event ->
         if (player == null) {
             return@RelistenRemoteControlListener
         }
 
-        sendEvent(
-            "onRemoteControl", hashMapOf(
-                "method" to method,
-            )
-        )
+        sendEvent("onRemoteControl", event.toEventPayload())
     }
 
     // Each module class must implement the definition function. The definition consists of components
@@ -89,6 +132,9 @@ class RelistenAudioPlayerModule : Module(), RelistenGaplessAudioPlayerDelegate {
         OnDestroy {
             val thisPlayer = player
             RelistenRemoteControlEvents.removeListener(remoteControlListener)
+            // A reloaded JavaScript runtime re-sends the state if it still controls a room; until
+            // then, nothing could answer the room's controls.
+            setRemoteOutput(null)
             outputRoute?.stop()
             outputRoute = null
 
@@ -101,6 +147,10 @@ class RelistenAudioPlayerModule : Module(), RelistenGaplessAudioPlayerDelegate {
         }
 
         Events("onPlaybackSnapshot", "onError", "onPlaybackStateChanged", "onPlaybackProgressChanged", "onDownloadProgressChanged", "onTrackChanged", "onRemoteControl", "onAudioOutputRouteChanged")
+
+        Function("setRemoteOutput") { record: RelistenRemoteOutputRecord? ->
+            setRemoteOutput(record?.toState())
+        }
 
         Function("getAudioOutputRoute") {
             outputRoute?.current() ?: mapOf("name" to "", "isExternal" to false, "kind" to "builtIn")
@@ -240,6 +290,13 @@ class RelistenAudioPlayerModule : Module(), RelistenGaplessAudioPlayerDelegate {
                 player?.seekToTime(timeMs)
                 promise.resolve(null)
             }
+        }
+    }
+
+    /** The media session lives on the main thread; the playback service applies the state there. */
+    private fun setRemoteOutput(state: RemoteOutputState?) {
+        mainHandler.post {
+            RelistenRemoteOutput.update(state)
         }
     }
 

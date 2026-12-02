@@ -10,6 +10,7 @@ import expo.modules.kotlin.AppContext
 import kotlinx.coroutines.MainScope
 import kotlinx.coroutines.launch
 import net.relisten.android.audio_player.gapless.internal.ExoPlayerLifecycle
+import net.relisten.android.audio_player.isRelistenRemoteOutputMediaItem
 import net.relisten.android.audio_player.gapless.internal.PlaybackUpdates
 import net.relisten.android.audio_player.gapless.internal.StreamManagement
 import java.util.UUID
@@ -54,7 +55,10 @@ class RelistenGaplessAudioPlayer(internal val appContext: AppContext) {
     /** Capture identity, seconds and transport state together on the controller looper. */
     internal fun emitPlaybackSnapshot(checkpoint: Boolean = false) {
         val controller = exoPlayer ?: return
-        val identifier = controller.currentMediaItem?.mediaId
+        // In remote mode the session reports a room, which is not a local track: report Stopped.
+        val identifier = controller.currentMediaItem
+            ?.takeUnless(::isRelistenRemoteOutputMediaItem)
+            ?.mediaId
         val stream = listOfNotNull(activeStream, nextStream)
             .firstOrNull { it.streamable.identifier == identifier }
         val elapsed = stream?.let { (controller.currentPosition / 1000.0).coerceAtLeast(0.0) }

@@ -13,12 +13,21 @@ import androidx.media3.session.SessionToken
 import com.google.common.util.concurrent.ListenableFuture
 import com.google.common.util.concurrent.MoreExecutors
 import net.relisten.android.audio_player.RelistenPlaybackService
+import net.relisten.android.audio_player.isRelistenRemoteOutputMediaItem
 import net.relisten.android.audio_player.gapless.RelistenGaplessAudioPlayer
+import net.relisten.android.audio_player.gapless.RelistenPlaybackState
 import net.relisten.android.audio_player.gapless.relistenPlaybackStateFromPlayer
 
 
 class ExoPlayerLifecycle internal constructor(private val player: RelistenGaplessAudioPlayer) :
     Player.Listener {
+    /**
+     * This controller is connected to the media session, which fronts a remote output (a Sonos
+     * room) in remote mode. The room is not local playback, so while the session reports it this
+     * player stays Stopped and reports no track changes.
+     */
+    private var frontingRemoteOutput = false
+
     internal fun maybeSetupExoPlayer(): Player {
         val exoPlayer = player.exoPlayer
         if (exoPlayer != null) {
@@ -64,6 +73,12 @@ class ExoPlayerLifecycle internal constructor(private val player: RelistenGaples
 
     private fun updatePlaybackState() {
         val exoPlayer = player.exoPlayer ?: return
+
+        if (isRelistenRemoteOutputMediaItem(exoPlayer.currentMediaItem)) {
+            player.currentState = RelistenPlaybackState.Stopped
+            return
+        }
+
         player.currentState = relistenPlaybackStateFromPlayer(exoPlayer)
     }
 
@@ -105,6 +120,21 @@ class ExoPlayerLifecycle internal constructor(private val player: RelistenGaples
         reason: @Player.MediaItemTransitionReason Int
     ) {
         Log.i("relisten-audio-player", "exoplayer.onMediaItemTransition: $mediaItem $reason")
+
+        if (isRelistenRemoteOutputMediaItem(mediaItem)) {
+            frontingRemoteOutput = true
+            return
+        }
+
+        if (frontingRemoteOutput) {
+            frontingRemoteOutput = false
+
+            // Leaving remote mode returns the session to the empty local player. That is not a
+            // local track ending, and JavaScript may already be starting the phone's stream.
+            if (mediaItem == null) {
+                return
+            }
+        }
 
         val previousStream = player.activeStream
         val nextStream = player.nextStream

@@ -21,6 +21,8 @@ import com.facebook.react.ReactApplication
 class RelistenPlaybackService : MediaLibraryService() {
     private var mediaSession: MediaLibrarySession? = null
     private var playbackTask: RelistenPlaybackTask? = null
+    private var remoteOutputMode: RelistenRemoteOutputMode? = null
+    private var localPlaybackActive = false
     var exoPlayer: ExoPlayer? = null
 
     override fun onCreate() {
@@ -43,25 +45,25 @@ class RelistenPlaybackService : MediaLibraryService() {
             .build()
         player.addListener(object : Player.Listener {
             override fun onEvents(player: Player, events: Player.Events) {
-                playbackTask?.update(
-                    player.playWhenReady &&
-                        (player.playbackState == Player.STATE_READY ||
-                            player.playbackState == Player.STATE_BUFFERING)
-                )
+                localPlaybackActive = player.playWhenReady &&
+                    (player.playbackState == Player.STATE_READY ||
+                        player.playbackState == Player.STATE_BUFFERING)
+                updatePlaybackTask()
             }
         })
         player.setAudioAttributes(relistenAudioAttributes(), true)
         player.addAnalyticsListener(EventLogger())
 
-        val mediaLibrary = RelistenMediaLibrary { mediaSession }
-        val sessionPlayer = RelistenSessionPlayer(
-            player,
+        val controllerOrigin = RelistenControllerOrigin(
             appPackageName = packageName,
             currentControllerProvider = { mediaSession?.getControllerForCurrentRequest() },
             isNotificationController = { controller ->
                 mediaSession?.isMediaNotificationController(controller) == true
             }
         )
+        val sessionPlayer = RelistenSessionPlayer(player, controllerOrigin)
+        // Browse lists local items even while remote mode fronts the session with a room.
+        val mediaLibrary = RelistenMediaLibrary(sessionProvider = { mediaSession }, localPlayer = sessionPlayer)
         sessionPlayer.addListener(mediaLibrary.playerListener)
 
         val sessionBuilder = MediaLibrarySession.Builder(
@@ -73,8 +75,19 @@ class RelistenPlaybackService : MediaLibraryService() {
             sessionBuilder.setSessionActivity(sessionActivity)
         }
 
-        mediaSession = sessionBuilder.build()
+        val session = sessionBuilder.build()
+        mediaSession = session
         exoPlayer = player
+
+        remoteOutputMode = RelistenRemoteOutputMode(
+            context = this,
+            session = session,
+            localSessionPlayer = sessionPlayer,
+            localExoPlayer = player,
+            controllerOrigin = controllerOrigin,
+            onPlayingChanged = ::updatePlaybackTask
+        )
+        RelistenRemoteOutput.attach { state -> remoteOutputMode?.apply(state) }
     }
 
     override fun onTaskRemoved(rootIntent: Intent?) {
@@ -85,6 +98,11 @@ class RelistenPlaybackService : MediaLibraryService() {
     }
 
     override fun onDestroy() {
+        // Return the session to the local player first, so it is the one released below.
+        RelistenRemoteOutput.detach()
+        remoteOutputMode?.release()
+        remoteOutputMode = null
+
         playbackTask?.close()
         playbackTask = null
         mediaSession?.run {
@@ -101,6 +119,14 @@ class RelistenPlaybackService : MediaLibraryService() {
     ): MediaLibrarySession? {
         Log.i(RELISTEN_AUDIO_PLAYER_LOG_TAG, "media session requested package=${controllerInfo.packageName}")
         return mediaSession
+    }
+
+    /**
+     * Keeps JavaScript's timers running in the background while anything plays: the local stream,
+     * or a remote output that JavaScript has to keep reading.
+     */
+    private fun updatePlaybackTask() {
+        playbackTask?.update(localPlaybackActive || remoteOutputMode?.isPlaying == true)
     }
 
     private fun relistenAudioAttributes(): AudioAttributes {
