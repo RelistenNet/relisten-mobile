@@ -1,10 +1,23 @@
 import Foundation
 
-final class GaplessBackendPresentationCoordinator {
-    private let playbackPresentationController: PlaybackPresentationController
+enum NowPlayingOwner: String {
+    case localPlayback
+    case remoteOutput
+}
 
-    init(playbackPresentationController: PlaybackPresentationController = PlaybackPresentationController()) {
-        self.playbackPresentationController = playbackPresentationController
+final class GaplessBackendPresentationCoordinator {
+    /// The one writer of `MPNowPlayingInfoCenter`. Local playback and remote
+    /// mode share it so a single revision gate orders all writes: a stale
+    /// local artwork completion or status write can't land after a room's.
+    let nowPlayingWriter: PlaybackPresentationController
+
+    /// Who may write Now Playing. While a remote output owns it, local
+    /// decisions still drive JavaScript state but never reach the lock screen.
+    /// Confined to the backend queue.
+    var nowPlayingOwner: NowPlayingOwner = .localPlayback
+
+    init(nowPlayingWriter: PlaybackPresentationController = PlaybackPresentationController()) {
+        self.nowPlayingWriter = nowPlayingWriter
     }
 
     @discardableResult
@@ -23,20 +36,24 @@ final class GaplessBackendPresentationCoordinator {
 
         logPresentationDecision(decision, snapshot: snapshot)
 
+        guard nowPlayingOwner == .localPlayback else {
+            return snapshot
+        }
+
         switch decision {
         case .clear:
-            playbackPresentationController.apply(nil)
+            nowPlayingWriter.apply(nil)
         case .freeze:
-            playbackPresentationController.freeze()
+            nowPlayingWriter.freeze()
         case .update(let update):
             if let presentationSnapshot = makePresentationSnapshot(from: snapshot, update: update) {
                 if freezeAfterUpdate {
-                    playbackPresentationController.applyAndFreeze(presentationSnapshot)
+                    nowPlayingWriter.applyAndFreeze(presentationSnapshot)
                 } else {
-                    playbackPresentationController.apply(presentationSnapshot)
+                    nowPlayingWriter.apply(presentationSnapshot)
                 }
             } else {
-                playbackPresentationController.apply(nil)
+                nowPlayingWriter.apply(nil)
             }
         }
 
@@ -44,7 +61,7 @@ final class GaplessBackendPresentationCoordinator {
     }
 
     func teardown() {
-        playbackPresentationController.teardown()
+        nowPlayingWriter.teardown()
     }
 
     func logStatusApplication(status: GaplessMP3PlayerStatus, snapshot: GaplessBackendSnapshot) {
@@ -166,6 +183,7 @@ final class GaplessBackendPresentationCoordinator {
             mediaCenterState,
             rate,
             playbackLogField("write", snapshot.mediaCenterWriteMode.rawValue),
+            playbackLogField("owner", nowPlayingOwner.rawValue),
             playbackLogField("susp", snapshot.systemSuspension.rawValue),
             playbackLogField("desired", snapshot.desiredTransport.rawValue),
             playbackLogField("render", snapshot.renderStatus.rawValue),

@@ -47,6 +47,20 @@ final class AudioSessionController {
         if shouldActivate { try session.setActive(true) }
     }
 
+    /// Lets other apps' audio resume. Fails while any engine still renders on
+    /// this session, so callers stop their audio first.
+    func deactivatePlaybackSession() throws {
+        try AVAudioSession.sharedInstance().setActive(false, options: .notifyOthersOnDeactivation)
+    }
+
+    /// AirPlay sends the session's audio to a TV or speaker and CarPlay to the
+    /// car, so silence there would take over audio the listener can hear.
+    static func currentRouteBlocksRemoteOutputKeepAlive() -> Bool {
+        AVAudioSession.sharedInstance().currentRoute.outputs.contains {
+            $0.portType == .airPlay || $0.portType == .carAudio
+        }
+    }
+
     func configureRemoteCommands(
         onPlay: @escaping (MPRemoteCommandEvent) -> MPRemoteCommandHandlerStatus,
         onPause: @escaping (MPRemoteCommandEvent) -> MPRemoteCommandHandlerStatus,

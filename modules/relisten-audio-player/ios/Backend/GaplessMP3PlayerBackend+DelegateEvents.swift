@@ -65,7 +65,19 @@ extension GaplessMP3PlayerBackend {
             return
         }
         delegateQueue.async {
-            self.delegate?.remoteControl(method: method)
+            self.delegate?.remoteControl(method: method, generation: nil, positionSeconds: nil)
+        }
+    }
+
+    /// Remote mode's commands are already routed by `NativeRemoteControlForwardingPolicy`;
+    /// every one goes to JavaScript, play and pause included.
+    func emitRemoteOutputCommand(_ event: RemoteOutputCommandEvent) {
+        delegateQueue.async {
+            self.delegate?.remoteControl(
+                method: event.command.method,
+                generation: event.generation,
+                positionSeconds: event.command.positionSeconds
+            )
         }
     }
 

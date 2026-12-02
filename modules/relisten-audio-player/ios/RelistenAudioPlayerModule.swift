@@ -31,6 +31,50 @@ struct RelistenStreamable: Record {
     var downloadDestination: URL?
 }
 
+/// `RelistenRemoteOutputState` in index.ts.
+struct RelistenRemoteOutputStateRecord: Record {
+    @Field
+    var generation: Int = 0
+
+    @Field
+    var playing: Bool = false
+
+    @Field
+    var title: String = ""
+
+    @Field
+    var artist: String = ""
+
+    @Field
+    var albumTitle: String = ""
+
+    @Field
+    var albumArt: String?
+
+    @Field
+    var durationSeconds: Double?
+
+    @Field
+    var elapsedSeconds: Double?
+
+    @Field
+    var observedAtMs: Double = 0
+
+    var remoteOutputState: RemoteOutputState {
+        RemoteOutputState(
+            generation: generation,
+            playing: playing,
+            title: title,
+            artist: artist,
+            albumTitle: albumTitle,
+            albumArt: albumArt,
+            durationSeconds: durationSeconds,
+            elapsedSeconds: elapsedSeconds,
+            observedAtMs: observedAtMs
+        )
+    }
+}
+
 var DEBUG_state = ""
 
 public class RelistenAudioPlayerModule: Module {
@@ -277,6 +321,10 @@ public class RelistenAudioPlayerModule: Module {
                 promise.resolve()
             }
         }
+
+        Function("setRemoteOutput") { (state: RelistenRemoteOutputStateRecord?) in
+            player?.enqueueSetRemoteOutput(state?.remoteOutputState)
+        }
     }
 
     /// Read the selected system route without activating or changing the audio session.
@@ -362,10 +410,15 @@ extension RelistenAudioPlayerModule: PlaybackBackendDelegate {
         ])
     }
 
-    public func remoteControl(method: String) {
-        self.sendAndLogEvent("onRemoteControl", [
-            "method": method
-        ])
+    func remoteControl(method: String, generation: Int?, positionSeconds: TimeInterval?) {
+        var body: [String: Any?] = ["method": method]
+        if let generation {
+            body["generation"] = generation
+        }
+        if let positionSeconds {
+            body["positionSeconds"] = positionSeconds
+        }
+        self.sendAndLogEvent("onRemoteControl", body)
     }
 
     public func audioSessionWasSetup() {

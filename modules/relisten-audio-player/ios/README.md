@@ -122,6 +122,35 @@ The current normalization policy is intentionally fixed-session:
 That keeps the output graph stable across tracks and avoids per-transition graph
 reconfiguration.
 
+## Remote Mode (Sonos)
+
+While a Sonos room plays the listener's queue, JavaScript stops the native
+player and calls `setRemoteOutput(state)` with the room's state; `null` ends
+remote mode. `GaplessMP3PlayerBackend+RemoteOutput.swift` performs it, and the
+decisions live in `BackendSupport/RemoteOutputMode.swift`,
+`BackendSupport/RemoteOutputKeepAlive.swift` and
+`NativeRemoteControlForwardingPolicy`.
+
+- **Now Playing.** Remote mode owns the lock screen
+  (`GaplessBackendPresentationCoordinator.nowPlayingOwner`). Local decisions
+  still drive JavaScript state but aren't written. Both owners share one
+  `PlaybackPresentationController`, so its revision gate keeps a stale local
+  write or artwork completion from landing over the room.
+- **Commands.** Every system command goes to JavaScript as `onRemoteControl`
+  with the state's `generation` and never touches the native transport. The
+  handler writes the expected rate before returning so Control Center flips at
+  once; without a confirming state within 5 s the last confirmed state returns.
+- **Keep-alive.** While the room plays, `RemoteOutputSilence` renders silence
+  on the backend's audio session so iOS keeps the app running. It is a separate
+  small engine because `GaplessMP3Player` builds its graph per prepared source
+  and would report silence to JavaScript as playback. It doesn't run on AirPlay
+  or CarPlay (the tile is hidden there), holds for 60 s after a pause, stops for
+  interruptions and restarts only on `shouldResume`, and yields to another app
+  that takes the session.
+- **Handoff.** When remote mode ends with silence running, the session is
+  deactivated with `notifyOthersOnDeactivation` 2 s later, unless the phone's
+  own stream was requested in the meantime (moving playback to the phone).
+
 ## Gapless Strategy
 
 The engine follows a few deliberate rules:

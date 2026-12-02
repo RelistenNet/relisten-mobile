@@ -27,7 +27,8 @@ protocol PlaybackBackendDelegate: AnyObject {
     func playbackProgressChanged(elapsed: TimeInterval?, duration: TimeInterval?)
     func downloadProgressChanged(forActiveTrack: Bool, downloadedBytes: UInt64, totalBytes: UInt64)
     func trackChanged(previousStreamable: RelistenGaplessStreamable?, currentStreamable: RelistenGaplessStreamable?)
-    func remoteControl(method: String)
+    /// `generation` and `positionSeconds` are set only for commands in remote mode.
+    func remoteControl(method: String, generation: Int?, positionSeconds: TimeInterval?)
     func streamingCacheCompleted(forStreamable streamable: RelistenGaplessStreamable, bytesWritten: Int)
     func audioSessionWasSetup()
 }
@@ -61,5 +62,7 @@ protocol PlaybackBackend: AnyObject {
     func enqueueNext(_ completion: @escaping () -> Void)
     func enqueueSeekTo(percent: Double, completion: @escaping () -> Void)
     func enqueueSeekToTime(_ timeMs: Int64, completion: @escaping () -> Void)
+    /// Starts, updates or (with nil) ends remote mode. See `RemoteOutputMode`.
+    func enqueueSetRemoteOutput(_ state: RemoteOutputState?)
     func teardown()
 }

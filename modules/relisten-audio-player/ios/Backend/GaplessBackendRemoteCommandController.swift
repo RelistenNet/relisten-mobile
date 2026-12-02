@@ -8,6 +8,7 @@ final class GaplessBackendRemoteCommandController {
     private let backendQueue: DispatchQueue
     private let backendQueueSpecificValue = UUID().uuidString
     private let emitRemoteControl: (String) -> Void
+    private let handleRemoteOutputCommandOnQueue: (NativeRemoteCommand) -> MPRemoteCommandHandlerStatus?
     private let resumeOnQueue: () -> Bool
     private let pauseOnQueue: () -> Void
     private let seekToTimeOnQueue: (Int64) -> Void
@@ -16,6 +17,7 @@ final class GaplessBackendRemoteCommandController {
         snapshotStore: BackendLockedValue<GaplessBackendSnapshot>,
         backendQueue: DispatchQueue,
         emitRemoteControl: @escaping (String) -> Void,
+        handleRemoteOutputCommandOnQueue: @escaping (NativeRemoteCommand) -> MPRemoteCommandHandlerStatus?,
         resumeOnQueue: @escaping () -> Bool,
         pauseOnQueue: @escaping () -> Void,
         seekToTimeOnQueue: @escaping (Int64) -> Void
@@ -23,6 +25,7 @@ final class GaplessBackendRemoteCommandController {
         self.snapshotStore = snapshotStore
         self.backendQueue = backendQueue
         self.emitRemoteControl = emitRemoteControl
+        self.handleRemoteOutputCommandOnQueue = handleRemoteOutputCommandOnQueue
         self.resumeOnQueue = resumeOnQueue
         self.pauseOnQueue = pauseOnQueue
         self.seekToTimeOnQueue = seekToTimeOnQueue
@@ -41,6 +44,7 @@ final class GaplessBackendRemoteCommandController {
     }
 
     private func handleResumeRemoteCommand(_ event: MPRemoteCommandEvent) -> MPRemoteCommandHandlerStatus {
+        if let status = handleInRemoteOutputMode(.play) { return status }
         let snapshot = snapshotStore.get()
         guard snapshot.currentStreamable != nil else {
             return .commandFailed
@@ -53,6 +57,7 @@ final class GaplessBackendRemoteCommandController {
     }
 
     private func handlePauseRemoteCommand(_ event: MPRemoteCommandEvent) -> MPRemoteCommandHandlerStatus {
+        if let status = handleInRemoteOutputMode(.pause) { return status }
         logRemoteCommand("pause", result: .success, snapshot: snapshotStore.get())
         emitRemoteControl("pause")
         performNativeCommandSynchronously {
@@ -62,6 +67,7 @@ final class GaplessBackendRemoteCommandController {
     }
 
     private func handleTogglePlayPauseRemoteCommand(_ event: MPRemoteCommandEvent) -> MPRemoteCommandHandlerStatus {
+        if let status = handleInRemoteOutputMode(.togglePlayPause) { return status }
         let snapshot = snapshotStore.get()
         logRemoteCommand("togglePlayPause", result: snapshot.currentStreamable == nil ? .commandFailed : .success, snapshot: snapshot)
         guard snapshot.currentStreamable != nil else {
@@ -84,6 +90,7 @@ final class GaplessBackendRemoteCommandController {
         guard let event = event as? MPChangePlaybackPositionCommandEvent, event.positionTime >= 0 else {
             return .commandFailed
         }
+        if let status = handleInRemoteOutputMode(.changePlaybackPosition(event.positionTime)) { return status }
         let snapshot = snapshotStore.get()
         guard let acceptedTime = RemoteCommandSeekPolicy(
             hasCurrentTrack: snapshot.currentStreamable != nil,
@@ -102,15 +109,27 @@ final class GaplessBackendRemoteCommandController {
     }
 
     private func handleNextTrackRemoteCommand(_ event: MPRemoteCommandEvent) -> MPRemoteCommandHandlerStatus {
+        if let status = handleInRemoteOutputMode(.nextTrack) { return status }
         logRemoteCommand("nextTrack", result: .success, snapshot: snapshotStore.get())
         emitRemoteControl("nextTrack")
         return .success
     }
 
     private func handlePreviousTrackRemoteCommand(_ event: MPRemoteCommandEvent) -> MPRemoteCommandHandlerStatus {
+        if let status = handleInRemoteOutputMode(.previousTrack) { return status }
         logRemoteCommand("prevTrack", result: .success, snapshot: snapshotStore.get())
         emitRemoteControl("prevTrack")
         return .success
+    }
+
+    /// In remote mode the backend owns the whole command (lock screen, keep-alive,
+    /// JavaScript) and returns its status; outside it, nil leaves the command to
+    /// the native handler. Runs synchronously so the Now Playing write lands
+    /// before MediaRemote reads it.
+    private func handleInRemoteOutputMode(_ command: NativeRemoteCommand) -> MPRemoteCommandHandlerStatus? {
+        performNativeCommandSynchronously {
+            handleRemoteOutputCommandOnQueue(command)
+        }
     }
 
     private func shouldRemoteTogglePause(snapshot: GaplessBackendSnapshot) -> Bool {

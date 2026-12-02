@@ -48,11 +48,22 @@ final class GaplessMP3PlayerBackend: PlaybackBackend, @unchecked Sendable {
     let presentationCoordinator = GaplessBackendPresentationCoordinator()
     var hasInstalledAudioSessionHandlers = false
     var hasReportedAudioSessionSetup = false
+    /// Remote mode's state while JavaScript shows a Sonos room as the app's
+    /// own; nil otherwise. Confined to backendQueue, like the members below.
+    var remoteOutput: RemoteOutputMode?
+    lazy var remoteOutputSilence = RemoteOutputSilence(ownerQueue: backendQueue) { [weak self] in
+        self?.handleRemoteOutputSilenceLostOnQueue()
+    }
+    /// Bumped to cancel a pending end-of-remote-mode session deactivation.
+    var remoteOutputSessionReleaseID: UInt64 = 0
     lazy var remoteCommandController = GaplessBackendRemoteCommandController(
         snapshotStore: snapshotStore,
         backendQueue: backendQueue,
         emitRemoteControl: { [weak self] method in
             self?.emitRemoteControl(method)
+        },
+        handleRemoteOutputCommandOnQueue: { [weak self] command in
+            self?.handleRemoteOutputCommandOnQueue(command)
         },
         resumeOnQueue: { [weak self] in
             self?.resumeOnQueue() ?? false
@@ -200,6 +211,12 @@ final class GaplessMP3PlayerBackend: PlaybackBackend, @unchecked Sendable {
         }
     }
 
+    func enqueueSetRemoteOutput(_ state: RemoteOutputState?) {
+        backendQueue.async {
+            self.setRemoteOutputOnQueue(state)
+        }
+    }
+
     func teardown() {
         let didStartTeardown = teardownRequested.withValue { teardownRequested -> Bool in
             if teardownRequested {
@@ -213,6 +230,8 @@ final class GaplessMP3PlayerBackend: PlaybackBackend, @unchecked Sendable {
         backendQueue.async {
             self.emitPlaybackSnapshot(self.snapshotStore.get(), checkpoint: true)
             self.stopOnQueue(emitTrackChanged: false, stopPlayer: false)
+            self.remoteOutput = nil
+            self.remoteOutputSilence.stop()
             self.hasInstalledAudioSessionHandlers = false
             self.hasReportedAudioSessionSetup = false
             Task { [weak self] in

@@ -145,7 +145,9 @@ export interface RelistenRemoteControlEvent {
  * lasts, system controls go to JavaScript only (`RelistenRemoteControlEvent`)
  * and never start the phone's own stream. On iOS, while `playing` is true,
  * the phone also plays silence so the app keeps running and can follow the
- * room; it continues for a minute after the room pauses. On Android, the
+ * room; it continues for a minute after the room pauses. On an AirPlay or
+ * CarPlay route iOS plays no silence and shows no tile, since silence would
+ * take the TV or the car, though commands still arrive. On Android, the
  * playback service holds a wake lock while `playing` is true.
  *
  * Send the state again after every command, even when nothing changed: a

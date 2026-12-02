@@ -75,6 +75,7 @@ extension GaplessMP3PlayerBackend {
             playbackLogField("desired", snapshot.desiredTransport.rawValue),
             playbackLogIntegerField("gen", snapshot.generation)
         )
+        handleRemoteOutputRouteChangeOnQueue()
 
         guard event.reason == .oldDeviceUnavailable else {
             refreshStatusOnQueue(for: snapshot.generation)
@@ -119,6 +120,7 @@ extension GaplessMP3PlayerBackend {
         @unknown default:
             break
         }
+        handleRemoteOutputInterruptionOnQueue(event)
     }
 
     private func handleInterruptionBeganOnQueue(_ event: AudioInterruptionEvent) {
@@ -167,6 +169,7 @@ extension GaplessMP3PlayerBackend {
             handleMediaServicesLostOnQueue()
         case .reset:
             handleMediaServicesResetOnQueue()
+            handleRemoteOutputMediaServicesResetOnQueue()
         }
     }
 

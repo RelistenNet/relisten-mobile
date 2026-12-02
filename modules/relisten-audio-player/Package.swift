@@ -33,6 +33,8 @@ let package = Package(
                 "RemoteCommandSeekPolicy.swift",
                 "NowPlayingElapsedWritePolicy.swift",
                 "PlaybackPresentationRevisionGate.swift",
+                "RemoteOutputMode.swift",
+                "RemoteOutputKeepAlive.swift",
             ]
         ),
         .testTarget(
