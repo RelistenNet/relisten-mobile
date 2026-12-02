@@ -79,6 +79,10 @@ export class RelistenPlayer {
   private playbackDriver: PlaybackDriver = this.nativeDriver;
   /** Timing for the confirmed queue track. Shared UI progress can preview a requested track. */
   public progress: PlaybackContextProgress | undefined = undefined;
+  /** `progress` was set by a track change, not sampled from playback. */
+  private progressIsPlaceholder = false;
+  /** Scrubbed past the play threshold while paused; it counts when playback resumes. */
+  private pausedCrossingPending = false;
 
   // region Public API
   onStateChanged = new EventSource<RelistenPlaybackState>();
@@ -745,6 +749,14 @@ ${indentString(this.queue.debugState(true))}
     ) {
       return;
     }
+    // A native snapshot applies its progress, then republishes it here before
+    // `_state` catches up with the snapshot's play state. It is not a new sample.
+    if (
+      this.progress?.elapsed === progress.elapsed &&
+      this.progress.duration === progress.duration
+    ) {
+      return;
+    }
 
     this.updateConfirmedProgress(progress, this._state);
   };
@@ -758,30 +770,60 @@ ${indentString(this.queue.debugState(true))}
     playbackState: RelistenPlaybackState
   ) {
     if (this.progress && this.queue.currentTrack) {
-      const wasEligible = this.progress.elapsed >= 240 || this.progress.percent >= 0.5;
-      const nowEligible = progress.elapsed >= 240 || progress.percent >= 0.5;
-
-      // Every crossing is a play, including one after seeking back below the
-      // threshold, a Repeat One loop, or restarting the track. Sonos reports
-      // its own plays, so its progress never counts here. Only progress made
-      // while playing (or buffering mid-play) counts: restoring a paused track
-      // at launch jumps from zero to the saved position, and nothing was heard.
-      if (
-        !wasEligible &&
-        nowEligible &&
-        isPlaybackUnderway(playbackState) &&
-        playbackSource.lastState() !== PlaybackSource.Sonos
-      ) {
-        this.onShouldReportTrack.dispatch({
-          playerQueueTrack: this.queue.currentTrack,
-          playbackStartedAt: this.queue.currentTrackPlaybackStartedAt || new Date(),
-        });
-      }
+      this.countPlay(this.progress, progress, playbackState);
     }
 
     this.progress = progress;
+    this.progressIsPlaceholder = false;
 
     this.queue.savePlayerState();
+  }
+
+  /**
+   * A play is a forward crossing of the threshold (4 minutes or half the
+   * track) while listening: every crossing counts, including one after seeking
+   * back below it, a Repeat One loop, or restarting the track. Sonos reports
+   * its own plays, so its progress never counts here.
+   *
+   * A crossing while paused (scrubbing past the threshold) counts once
+   * playback resumes on the same track, still past it. A jump from the
+   * placeholder a track change sets never counts: that is a restore or a start
+   * mid-track, and nothing was heard. Restoring a paused track at launch is
+   * one, and its play was counted in the earlier session.
+   */
+  private countPlay(
+    previous: PlaybackContextProgress,
+    progress: PlaybackContextProgress,
+    playbackState: RelistenPlaybackState
+  ) {
+    const wasEligible = isPastPlayThreshold(previous);
+    const nowEligible = isPastPlayThreshold(progress);
+    const listening =
+      isPlaybackUnderway(playbackState) && playbackSource.lastState() !== PlaybackSource.Sonos;
+
+    if (!nowEligible) {
+      this.pausedCrossingPending = false;
+      return;
+    }
+    if (!wasEligible && !this.progressIsPlaceholder) {
+      if (listening) {
+        this.reportPlay();
+      } else {
+        this.pausedCrossingPending = true;
+      }
+      return;
+    }
+    if (this.pausedCrossingPending && listening) {
+      this.reportPlay();
+    }
+  }
+
+  private reportPlay() {
+    this.pausedCrossingPending = false;
+    this.onShouldReportTrack.dispatch({
+      playerQueueTrack: this.queue.currentTrack!,
+      playbackStartedAt: this.queue.currentTrackPlaybackStartedAt || new Date(),
+    });
   }
 
   private onQueueTrackChanged = (track?: PlayerQueueTrack) => {
@@ -802,6 +844,11 @@ ${indentString(this.queue.debugState(true))}
         percent: 0,
       };
       sharedStateProgress.setState(this.progress);
+    }
+    if (track.identifier !== this.confirmedTrackIdentifier) {
+      // Not a sample of the new track, so a jump from it is not a play (see countPlay).
+      this.progressIsPlaceholder = true;
+      this.pausedCrossingPending = false;
     }
     this.confirmedTrackIdentifier = track.identifier;
   };
@@ -1078,6 +1125,10 @@ ${indentString(this.queue.debugState(true))}
     );
   };
   // endregion
+}
+
+function isPastPlayThreshold(progress: PlaybackContextProgress) {
+  return progress.elapsed >= 240 || progress.percent >= 0.5;
 }
 
 /** Playing, or stalled while playing; not paused or stopped. */

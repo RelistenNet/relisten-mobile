@@ -534,14 +534,43 @@ describe('progress publication and listening history', () => {
     expect(report.mock.calls[0][0].playerQueueTrack).toBe(minglewood);
   });
 
-  it('doesn’t count a paused jump past the threshold, as when a paused track is restored at launch', () => {
-    const report = vi.fn();
-    player.onShouldReportTrack.addListener(report);
+  describe('crossing the threshold while paused', () => {
+    const paused = RelistenPlaybackState.Paused;
+    let report: ReturnType<typeof vi.fn<(event: unknown) => void>>;
+    beforeEach(() => {
+      report = vi.fn();
+      player.onShouldReportTrack.addListener(report);
+    });
 
-    scenario.emit({ elapsed: 321, duration: 381, playbackState: RelistenPlaybackState.Paused });
-    scenario.emit({ elapsed: 322, duration: 381 });
+    it('counts a scrub past the threshold once playback resumes, and only once', () => {
+      scenario.emit({ elapsed: 321, duration: 381, playbackState: paused });
+      expect(report).not.toHaveBeenCalled();
 
-    expect(report).not.toHaveBeenCalled();
+      scenario.emit({ elapsed: 322, duration: 381 });
+      scenario.emit({ elapsed: 323, duration: 381 });
+      expect(report).toHaveBeenCalledTimes(1);
+    });
+
+    it('doesn’t count a scrub that is scrubbed back below the threshold before playing', () => {
+      scenario.emit({ elapsed: 321, duration: 381, playbackState: paused });
+      scenario.emit({ elapsed: 100, duration: 381, playbackState: paused });
+      scenario.emit({ elapsed: 101, duration: 381 });
+
+      expect(report).not.toHaveBeenCalled();
+    });
+
+    it('doesn’t count a track restored past the threshold, paused or played', () => {
+      // The restored track arrives with its saved position, jumping from the track change's placeholder.
+      scenario.emit({
+        identifier: loser.identifier,
+        elapsed: 300,
+        duration: 410,
+        playbackState: paused,
+      });
+      scenario.emit({ elapsed: 301, duration: 410 });
+
+      expect(report).not.toHaveBeenCalled();
+    });
   });
 
   describe('while a Sonos room plays the queue', () => {
