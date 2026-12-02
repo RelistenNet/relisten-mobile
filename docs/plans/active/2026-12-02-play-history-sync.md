@@ -4,7 +4,7 @@ Status (2026-12-02): the server route is deployed (RelistenApi `codex/play-histo
 
 A signed-in listener's history should be the same on every device they sign in to: plays from this phone, from their other phones, and from Sonos. This plan adds the missing half of history sync. Each device downloads the account's plays into the Realm table it already reads. On sign-in, the device's signed-out history is saved to the account without asking, the way playlists are. Recent Listening and Rewind then read one table and need no merge logic.
 
-**The sync itself can follow the launch build. Capturing what it will need later cannot.** Everything below is JavaScript plus User Service changes, so it can ship by over-the-air update in December with Rewind steps 2–4. A later import or backfill reads rows the device already has, so it covers plays made after launch, but only data those rows recorded. Rewind step 1 must therefore be in the launch build as planned: a recorder that subscribes to play events directly, so two events can't collapse into one, plus measured listened seconds and the output route on each row. The one launch change this plan adds is to *drop* work: the remote-output plan's local Sonos rows become unnecessary.
+**The sync itself can follow the launch build. Capturing what it will need later cannot.** Everything below is JavaScript plus User Service changes, so it can ship by over-the-air update in December with Rewind steps 2–4. A later import or backfill reads rows the device already has, so it covers plays made after launch, but only data those rows recorded. Rewind step 1 must therefore be in the launch build as planned: a recorder that subscribes to play events directly, so two events can't collapse into one, plus the output route on each row. The one launch change this plan adds is to *drop* work: the remote-output plan's local Sonos rows become unnecessary.
 
 ## Where things stand
 
@@ -25,7 +25,7 @@ A signed-in listener's history should be the same on every device they sign in t
 | **Store downloaded plays in Realm** | Downloaded plays become ordinary `PlaybackHistoryEntry` rows. Every existing reader, CarPlay and Rewind's snapshot keep working, offline included. | Merge at read time: every hook pages two sources, and nothing works offline. |
 | **Visible owner for history too** | History shows unowned rows plus the visible owner's rows. Signing out changes nothing. Signing in as B hides A's rows until A returns. Today two accounts on one device see one combined history, so this changes what a second account sees. | Keep history device-wide and download only for the signed-in account. Two accounts on one device then see each other's plays, including plays downloaded from their other devices. |
 | **No local Sonos rows** | The account already records Sonos plays, so the phone downloads them like any other device's plays. Remote-output stage 3 keeps dispatching the play event (Last.fm, Statsig) and stops writing a history row. That removes fuzzy matching between a local Sonos row (no `play_id`) and the server's copy. Sonos plays appear after the next pull. The remote-output and Rewind plans need the matching edit. | Keep stage 3's rows as placeholders. On download, delete the nearest unmatched local Sonos row for the same account and track within 15 minutes of the server's `qualified_at`, one for one. Claiming never takes a row whose route is `sonos`. |
-| **Listened seconds and route: recorded at launch, uploaded later** | Rewind step 1 records them locally from launch. The account gets them in 2027 (step 6), and each device backfills every row it still has. Rows cleared or lost before the backfill lose their values. | Add them to the upload now. That needs step 6's amend path anyway, because `listenedSeconds` keeps growing after the play uploads at qualification. |
+| **Hours from start times, not measured seconds** | Rewind estimates a play's listening time as the gap until the next play started, capped at the track's length. Rows here and on the account already carry both, so nothing more is uploaded and no play is ever updated after it uploads. A phone-side measurement was built and removed (2026-12-02): it couldn't reach other devices without an amend path for every play. | Measure seconds on the phone and amend each play on the account as listening continues. |
 
 ## 1. Server: read the account's plays
 
@@ -173,27 +173,19 @@ All history reads go through one helper, `visibleHistory(realm, owner)`. With an
 
   Sonos plays count because they were downloaded, and Sonos plays missing from the server stay missing. This replaces Rewind's "Sonos plays from the phone's own rows" decision with its "If rejected" column, minus the `app_type=sonos` filter, since there are no local Sonos rows to skip.
 
-## 6. Later: listened seconds and route on the account
+## 6. Later: route on the account
 
-Before Rewind 2027 needs hours across devices:
-
-- **Server.** Add nullable `listened_ms` and `output_route` to `user_data.plays`.
-  - A resend with the play's original key, `(user_id, qualified_at, play_id)` with the same `qualified_at` as the first upload, may raise `listened_ms` and set `output_route` if it's null, and nothing else.
-  - An amendment takes a new `history_revision` under the same locks, so other devices pull it again.
-  - Only newly inserted rows may write `source_track_plays`. Today's `INSERT … RETURNING` feeds every returned row into the popularity insert, so an `ON CONFLICT DO UPDATE` must not return amended rows to it.
-  - Amendments follow the same 24-month window as uploads. Verify `DO UPDATE` into a compressed chunk, as was done for `DO NOTHING`.
-  - `WriteSonosAsync` fills `listened_ms` from the milliseconds Sonos reports and sets the route to `sonos`.
-- **Mobile.** When a sent row's `listenedSeconds` is finalized at a track change or stop, mark it for a resend. A one-time backfill marks every owned row recorded on this device that has a value. Downloads update an existing row's two fields by `playId`.
+Rewind's per-route cards ("most plays in the car") read `routeAtQualification` on this device's rows. If they should cover other devices, add a nullable `output_route` to `user_data.plays` and send it with the upload. The route is fixed when the play qualifies, so it goes in the first upload and never needs an update. `WriteSonosAsync` would set `sonos`.
 
 ## Ships when
 
 | When | What |
 | --- | --- |
-| Launch build | Rewind step 1 as planned: the direct event subscription, listened seconds and route. Recommended: remote-output stage 3 keeps the event dispatch and drops the history row. If its rows ship anyway, the December OTA must also run the 15-minute matching from the Sonos decision's "If rejected" column, or Rewind counts those Sonos plays twice. Nothing else for sync. |
+| Launch build | Rewind step 1 as planned: the direct event subscription and route. Recommended: remote-output stage 3 keeps the event dispatch and drops the history row. If its rows ship anyway, the December OTA must also run the 15-minute matching from the Sonos decision's "If rejected" column, or Rewind counts those Sonos plays twice. Nothing else for sync. |
 | December, server | The writer change (state table, revision column, lock order), then, once no old writer runs, the GET route. |
 | December OTA, with Rewind steps 2–4 | Mobile steps 2–5. |
 | If pulling on every trigger costs too much | Put one history summary in the library feed, as playlists have `playlist_summary`, and pull only when it changes. It adds a library revision per upload batch, which is why it waits. |
-| 2027 | Step 6. Account-wide clear and an account-wide history switch. An account-wide clear needs a cleared-before mark that other devices apply and the upload route enforces, so an offline device can't re-upload cleared plays. |
+| Later, if wanted | Step 6. Account-wide clear and an account-wide history switch. An account-wide clear needs a cleared-before mark that other devices apply and the upload route enforces, so an offline device can't re-upload cleared plays. |
 
 ## Not in scope
 

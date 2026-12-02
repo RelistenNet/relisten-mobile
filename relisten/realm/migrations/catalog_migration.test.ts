@@ -363,14 +363,13 @@ describe('direct schema-16 offline upgrade', () => {
       ).toEqual({ entryId: 'second', elapsedSeconds: 42, durationSeconds: 300 });
       const history = realm.objectForPrimaryKey(PlaybackHistoryEntry, 'history-entry')!;
       expect(history.sourceTrack.uuid).toBe(trackUuid);
-      // Schema 30's history fields: unmeasured, unowned, and not yet imported.
+      // Schema 30's history fields: no route, unowned, and not yet imported.
       expect(history).toMatchObject({
         playbackFlags: 2,
         createdAt: savedAt,
         importBlocked: false,
         fromAccount: false,
       });
-      expect(history.listenedSeconds).toBeNull();
       expect(history.routeAtQualification).toBeNull();
       expect(history.intendedOwnerUserId).toBeNull();
       expect(realm.objects(UserFavorite)[0]).toMatchObject({

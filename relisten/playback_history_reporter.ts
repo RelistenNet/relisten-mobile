@@ -19,7 +19,6 @@ import type { Source } from '@/relisten/realm/models/source';
 import { createUuidV7TypedId } from '@/relisten/util/typed_uuid_id';
 import { adoptUnownedPlays, waitingImports } from '@/relisten/history/play_history_rows';
 import type { PlaybackRoute } from '@/relisten/history/playback_route';
-import type { ListeningToken } from '@/relisten/history/listening_meter';
 import {
   MAX_PLAYS_PER_BATCH,
   type PlayBatchResponse,
@@ -38,8 +37,6 @@ export interface PlaybackHistoryReportable {
   playlistContext?: { playlistId: string; entryId: string };
   /** Where it was heard when it qualified. */
   route?: PlaybackRoute;
-  /** The play's measured listening; the new row keeps `listenedSeconds` from it. */
-  listening?: ListeningToken;
 }
 
 /** The signed-in account plays are saved to, if any. */
@@ -157,26 +154,10 @@ export class PlaybackHistoryReporter {
         })
     );
 
-    playback.listening?.bind((seconds) => this.writeListenedSeconds(entry, seconds));
-
     if (this.networkAvailable) {
       void this.report();
     }
     return entry;
-  }
-
-  /** Not uploaded; the row may have been cleared since the play started. */
-  private writeListenedSeconds(entry: PlaybackHistoryEntry, seconds: number) {
-    if (!entry.isValid() || entry.listenedSeconds === seconds) {
-      return;
-    }
-    if (this.realm.isInTransaction) {
-      entry.listenedSeconds = seconds;
-      return;
-    }
-    this.realm.write(() => {
-      entry.listenedSeconds = seconds;
-    });
   }
 
   /** Sends every play waiting for a destination that can take it now. One run at a time. */

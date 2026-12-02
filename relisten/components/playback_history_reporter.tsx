@@ -1,5 +1,5 @@
 import { useEffect, useRef } from 'react';
-import { AppState, Platform } from 'react-native';
+import { Platform } from 'react-native';
 import { useRelistenApi } from '@/relisten/api/context';
 import { PlaybackFlags } from '@/relisten/realm/models/history/playback_history_entry';
 import { RelistenPlayerReportTrackEvent } from '@/relisten/player/relisten_player';
@@ -51,23 +51,12 @@ export function PlaybackHistoryReporterComponent() {
             isCasting,
             Platform.OS === 'web' ? null : nativePlayer.getAudioOutputRoute()
           ),
-          listening: event.listening,
         });
       }
     );
     return () => {
       teardown();
     };
-  }, [player]);
-
-  // The app may be killed in the background; save the listening measured so far.
-  useEffect(() => {
-    const subscription = AppState.addEventListener('change', (next) => {
-      if (next !== 'active') {
-        player.checkpointListening();
-      }
-    });
-    return () => subscription.remove();
   }, [player]);
 
   return <></>;
