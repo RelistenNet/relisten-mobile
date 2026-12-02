@@ -568,20 +568,31 @@ export class SonosSession {
     this.progressTimer = setInterval(this.advanceProgress, PROGRESS_INTERVAL_MS);
   }
 
-  /** Routes the player back to the phone. */
-  private unrouteFromRoom() {
+  /**
+   * Stops following the room. The player goes back to the phone only while
+   * the room still drives it; another output, such as a Chromecast, may have
+   * taken over, and this room ending mustn't take playback from it.
+   * Returns whether the player went back to the phone.
+   */
+  private unrouteFromRoom(): boolean {
     this.active = false;
     this.baseline = undefined;
     this.unconfirmedSave = undefined;
     this.notFollowing = undefined;
     clearInterval(this.progressTimer);
     this.progressTimer = undefined;
+    if (!this.player.isDrivenBy(this.driver)) {
+      return false;
+    }
     this.player.routeToNative();
+    return true;
   }
 
   /** The room stopped playing this queue underneath the phone, or the account signed out. */
   private returnToPhone(ended: SonosEnding | undefined) {
-    this.unrouteFromRoom();
+    if (!this.unrouteFromRoom()) {
+      return;
+    }
     // Stopped, so Play starts the phone's stream at the saved position.
     void this.player.stop();
     if (ended) {

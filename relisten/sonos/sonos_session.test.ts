@@ -51,6 +51,7 @@ vi.mock('expo-crypto', () => ({
 vi.mock('@react-native-async-storage/async-storage', () => ({ default: {} }));
 
 import { RelistenPlaybackState } from '@/modules/relisten-audio-player';
+import type { PlaybackDriver } from '@/relisten/player/playback_driver';
 import { RelistenPlayer } from '@/relisten/player/relisten_player';
 import { PlayerQueueTrack, PlayerShuffleState } from '@/relisten/player/relisten_player_queue';
 import {
@@ -342,7 +343,9 @@ describe('SonosSession', () => {
       expect(playbackSource.lastState()).toBe(PlaybackSource.Sonos);
       expect(player.queue.currentTrack).toBe(tracks[1]);
       expect(player.state).toBe(RelistenPlaybackState.Playing);
-      expect(mocks.native.pause).toHaveBeenCalled();
+      // Stopped, not paused: a paused stream would keep lock-screen controls that play the phone.
+      expect(mocks.native.stop).toHaveBeenCalled();
+      expect(mocks.native.pause).not.toHaveBeenCalled();
     });
 
     it('doesn’t move the queue back to a track the room read before a command landed', async () => {
@@ -374,6 +377,21 @@ describe('SonosSession', () => {
       expect(player.state).toBe(RelistenPlaybackState.Stopped);
       expect(player.queue.currentTrack).toBe(tracks[1]);
       expect(messages()).toEqual(['Office is no longer playing your queue.']);
+    });
+
+    it('leaves a Chromecast that took over in control when the room ends', async () => {
+      room.plays(tracks[1].identifier);
+      await settle();
+      const cast = { name: 'cast' } as unknown as PlaybackDriver;
+      player.routeToRemote(cast, PlaybackSource.Cast);
+      mocks.native.stop.mockClear();
+
+      room.end('stopped');
+      await settle();
+
+      expect(playbackSource.lastState()).toBe(PlaybackSource.Cast);
+      expect(player.isDrivenBy(cast)).toBe(true);
+      expect(mocks.native.stop).not.toHaveBeenCalled();
     });
 
     it('asks for the Sonos link again when control ended because it lapsed', async () => {

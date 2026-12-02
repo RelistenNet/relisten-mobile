@@ -489,14 +489,8 @@ export function useRelistenCastSession(player: RelistenPlayer) {
         const index = orderedTracks.findIndex((track) => track.identifier === lastIdentifier);
 
         if (index >= 0) {
-          if (isCurrentTrack) {
-            if (elapsed !== undefined) {
-              player.seekToTime(elapsed).then(() => {});
-            }
-            player.resume();
-          } else {
-            player.playTrackAtIndex(index, elapsed);
-          }
+          // The phone's stream stopped when Cast took over, so it starts again here.
+          player.playTrackAtIndex(index, elapsed);
         } else if (elapsed !== undefined) {
           player.seekToTime(elapsed).then(() => {});
           player.resume();

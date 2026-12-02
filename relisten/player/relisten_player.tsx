@@ -139,20 +139,32 @@ export class RelistenPlayer {
 
   /**
    * Plays through a remote driver. The phone never plays alongside a remote
-   * player, so its own stream pauses, and the download progress it showed no
-   * longer applies.
+   * player, so its own stream stops rather than pauses: a paused stream keeps
+   * its buffered audio and its lock-screen and notification controls, and
+   * their Play would start the phone under the remote player. The queue and
+   * the remote player's progress stay here, so the phone can resume from them.
+   * The download progress the phone showed no longer applies.
    */
   routeToRemote(driver: PlaybackDriver, source: PlaybackSource) {
     playbackSource.setState(source);
     this.setPlaybackDriver(driver);
-    void this.nativeDriver.pause();
+    void this.nativeDriver.stop();
     activeTrackDownloadProgress.setState({ downloadedBytes: 0, totalBytes: 1, percent: 0 });
   }
 
-  /** Plays on the phone again. */
+  /**
+   * Plays on the phone again. Its stream stopped when the remote player took
+   * over, so the player is Stopped and the next Play starts a stream.
+   */
   routeToNative() {
     this.setPlaybackDriver(this.nativeDriver);
     playbackSource.setState(PlaybackSource.Native);
+    state.setState(RelistenPlaybackState.Stopped);
+  }
+
+  /** Whether `driver` plays for the player now; a remote player may have taken over since. */
+  isDrivenBy(driver: PlaybackDriver): boolean {
+    return this.playbackDriver === driver;
   }
 
   /** Whether the player keeps played tracks in place (see `PlaybackDriver.keepsPlayedOrder`). */
