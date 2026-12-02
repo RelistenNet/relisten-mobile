@@ -30,9 +30,9 @@ export default function ExploreTabRootPage() {
         {online ? (
           <>
             <LiveSection {...live} />
-            <DeepCutsSection {...live} />
             <TodayInHistorySection />
             <PopularPlaylistsSection />
+            <DeepCutsSection {...live} />
           </>
         ) : (
           <ExploreOffline />
