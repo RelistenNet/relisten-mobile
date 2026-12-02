@@ -1,3 +1,4 @@
+import { ListeningMeter, type ListeningToken } from '@/relisten/history/listening_meter';
 import {
   nativePlayer,
   RelistenErrorEvent,
@@ -58,6 +59,8 @@ interface QueuedPlayRequest {
 export interface RelistenPlayerReportTrackEvent {
   playbackStartedAt: Date;
   playerQueueTrack: PlayerQueueTrack;
+  /** Time actually heard for this play; the history row binds it to keep `listenedSeconds` current. */
+  listening: ListeningToken;
 }
 
 // Coordinates queue selection and native playback requests. Track and timing events
@@ -83,6 +86,7 @@ export class RelistenPlayer {
   // region Public API
   onStateChanged = new EventSource<RelistenPlaybackState>();
   onShouldReportTrack = new EventSource<RelistenPlayerReportTrackEvent>();
+  private readonly listening = new ListeningMeter();
 
   public enableStreamingCache: boolean = true;
   public playbackIntentStarted: boolean = false;
@@ -750,6 +754,15 @@ ${indentString(this.queue.debugState(true))}
   };
 
   private updateConfirmedProgress(progress: PlaybackContextProgress) {
+    const currentTrack = this.queue.currentTrack;
+    if (currentTrack) {
+      this.listening.sample(
+        currentTrack.identifier,
+        progress.elapsed,
+        this._state === RelistenPlaybackState.Playing
+      );
+    }
+
     if (this.progress && this.queue.currentTrack) {
       const wasEligible = this.progress.elapsed >= 240 || this.progress.percent >= 0.5;
       const nowEligible = progress.elapsed >= 240 || progress.percent >= 0.5;
@@ -761,6 +774,7 @@ ${indentString(this.queue.debugState(true))}
         this.onShouldReportTrack.dispatch({
           playerQueueTrack: this.queue.currentTrack,
           playbackStartedAt: this.queue.currentTrackPlaybackStartedAt || new Date(),
+          listening: this.listening.qualified(),
         });
       }
     }
@@ -791,6 +805,11 @@ ${indentString(this.queue.debugState(true))}
     }
     this.confirmedTrackIdentifier = track.identifier;
   };
+
+  /** Saves the listening measured so far, as when the app goes to the background. */
+  checkpointListening() {
+    this.listening.checkpoint();
+  }
 
   /** Only confirmed identity can supply timing to a persisted queue selection. */
   checkpointProgress(identifier: string) {
@@ -973,6 +992,7 @@ ${indentString(this.queue.debugState(true))}
 
     if (newState === RelistenPlaybackState.Paused || newState === RelistenPlaybackState.Stopped) {
       this.queue.flushPlayerState();
+      this.listening.checkpoint();
     }
 
     if (this._state != newState) {

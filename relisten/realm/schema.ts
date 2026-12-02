@@ -42,6 +42,7 @@ import {
 } from '@/relisten/realm/account_identity_upgrade';
 import { CATALOG_REALM_MODELS } from '@/relisten/realm/models/catalog';
 import { PLAYLIST_REALM_MODELS } from '@/relisten/realm/models/playlists/playlist';
+import { RewindTrackOutcome } from '@/relisten/realm/models/rewind/rewind_track_outcome';
 import { ACCOUNT_PLAY_REALM_MODELS } from '@/relisten/realm/models/history/account_play_sync';
 import { migratePlayHistoryOwners } from '@/relisten/realm/migrations/play_history_owner_migration';
 
@@ -86,6 +87,7 @@ export const REALM_SCHEMA = [
   ...CATALOG_REALM_MODELS,
   ...PLAYLIST_REALM_MODELS,
   ...ACCOUNT_PLAY_REALM_MODELS,
+  RewindTrackOutcome,
 ];
 
 export const realmConfig: Realm.Configuration = {

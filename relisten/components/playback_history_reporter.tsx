@@ -1,58 +1,74 @@
-import { useRelistenReportTrackEvent } from '@/relisten/player/relisten_player_hooks';
-import { useEffect, useState } from 'react';
+import { useEffect, useRef } from 'react';
+import { AppState, Platform } from 'react-native';
 import { useRelistenApi } from '@/relisten/api/context';
 import { PlaybackFlags } from '@/relisten/realm/models/history/playback_history_entry';
 import { RelistenPlayerReportTrackEvent } from '@/relisten/player/relisten_player';
+import { useRelistenPlayer } from '@/relisten/player/relisten_player_hooks';
 import { useUserSettings } from '@/relisten/realm/models/user_settings_repo';
 import { TrackListeningHistorySetting } from '@/relisten/realm/models/user_settings';
 import { sharedStatsigClient, trackPlaybackEvent } from '@/relisten/events';
-import { Platform } from 'react-native';
 import { nativePlayer } from '@/modules/relisten-audio-player';
 import { useRelistenCastStatus } from '@/relisten/casting/cast_ui';
 import { playbackRouteOf } from '@/relisten/history/playback_route';
 
+/**
+ * Records each play the player reports. It listens to the player directly
+ * rather than through React state, so two plays reported in one render (a
+ * short track, then the next) are both recorded.
+ */
 export function PlaybackHistoryReporterComponent() {
+  const player = useRelistenPlayer();
   const { playbackHistoryReporter } = useRelistenApi();
-  const reportTrackEvent = useRelistenReportTrackEvent();
   const userSettings = useUserSettings();
   const { isCasting } = useRelistenCastStatus();
 
-  // Used to prevent double reporting when playbackHistoryReporter changes
-  const [lastReportedEvent, setLastReportedEvent] = useState<
-    RelistenPlayerReportTrackEvent | undefined
-  >();
+  // The listener reads the latest values without resubscribing on every render.
+  const latest = useRef({ playbackHistoryReporter, userSettings, isCasting });
+  useEffect(() => {
+    latest.current = { playbackHistoryReporter, userSettings, isCasting };
+  }, [playbackHistoryReporter, userSettings, isCasting]);
 
   useEffect(() => {
-    if (reportTrackEvent && reportTrackEvent !== lastReportedEvent) {
-      setLastReportedEvent(reportTrackEvent);
+    const teardown = player.onShouldReportTrack.addListener(
+      (event: RelistenPlayerReportTrackEvent) => {
+        const { playbackHistoryReporter, userSettings, isCasting } = latest.current;
+        const sourceTrack = event.playerQueueTrack.sourceTrack;
+        sharedStatsigClient().logEvent(trackPlaybackEvent(sourceTrack));
 
-      sharedStatsigClient().logEvent(
-        trackPlaybackEvent(reportTrackEvent.playerQueueTrack.sourceTrack)
-      );
-
-      if (userSettings.trackListeningHistoryWithDefault() === TrackListeningHistorySetting.Always) {
+        if (
+          userSettings.trackListeningHistoryWithDefault() !== TrackListeningHistorySetting.Always
+        ) {
+          return;
+        }
         playbackHistoryReporter.recordPlayback({
-          playbackFlags:
-            reportTrackEvent.playerQueueTrack.sourceTrack.offlineInfo?.isPlayableOffline()
-              ? PlaybackFlags.Offline
-              : PlaybackFlags.Online,
-          playbackStartedAt: reportTrackEvent.playbackStartedAt,
-          sourceTrack: reportTrackEvent.playerQueueTrack.sourceTrack,
-          playlistContext: reportTrackEvent.playerQueueTrack.playlistContext,
+          playbackFlags: sourceTrack.offlineInfo?.isPlayableOffline()
+            ? PlaybackFlags.Offline
+            : PlaybackFlags.Online,
+          playbackStartedAt: event.playbackStartedAt,
+          sourceTrack,
+          playlistContext: event.playerQueueTrack.playlistContext,
           route: playbackRouteOf(
             isCasting,
             Platform.OS === 'web' ? null : nativePlayer.getAudioOutputRoute()
           ),
+          listening: event.listening,
         });
       }
-    }
-  }, [
-    playbackHistoryReporter,
-    reportTrackEvent,
-    lastReportedEvent,
-    setLastReportedEvent,
-    isCasting,
-  ]);
+    );
+    return () => {
+      teardown();
+    };
+  }, [player]);
+
+  // The app may be killed in the background; save the listening measured so far.
+  useEffect(() => {
+    const subscription = AppState.addEventListener('change', (next) => {
+      if (next !== 'active') {
+        player.checkpointListening();
+      }
+    });
+    return () => subscription.remove();
+  }, [player]);
 
   return <></>;
 }

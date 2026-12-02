@@ -54,6 +54,9 @@ export class PlaybackHistoryEntry extends Realm.Object<PlaybackHistoryEntry> {
       // A `PlaybackRoute`: where the play was heard when it qualified. Unset for
       // plays recorded before schema 30, and for other devices' non-Sonos plays.
       routeAtQualification: 'string?',
+      // Seconds actually heard, measured as the player runs (`ListeningMeter`).
+      // Null means not measured, never "the whole track".
+      listenedSeconds: 'double?',
       // Where the play came from, when it was queued from a playlist.
       playlistId: 'string?',
       playlistEntryId: 'string?',
@@ -81,6 +84,7 @@ export class PlaybackHistoryEntry extends Realm.Object<PlaybackHistoryEntry> {
   importBlocked!: boolean;
   fromAccount!: boolean;
   routeAtQualification?: PlaybackRoute;
+  listenedSeconds?: number;
   playlistId?: string;
   playlistEntryId?: string;
   catalogDurationMs?: number;

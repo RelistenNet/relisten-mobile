@@ -27,6 +27,8 @@ vi.mock('expo-crypto', () => ({
 }));
 
 import { PlaybackHistoryReporter } from '@/relisten/playback_history_reporter';
+import { ListeningToken } from '@/relisten/history/listening_meter';
+import { playUploadOf } from '@/relisten/history/cloud_play_upload';
 import { CatalogHttpError } from '@/relisten/api/catalog/transport';
 import { discardUnreportedPlays } from '@/relisten/history/play_history_rows';
 import { AccountsApiError } from '@/relisten/accounts/api/accounts_api_client';
@@ -441,5 +443,27 @@ describe('PlaybackHistoryReporter', () => {
     expect(refused.publishedAt).toBeInstanceOf(Date);
     expect(unreachable.publishedAt).toBeNull();
     expect(queued.publishedAt).toBeNull();
+  });
+
+  it("keeps the row's listened seconds current from the play's measurement", async () => {
+    const reporter = reporterFor(fakeAccounts(null));
+    const listening = new ListeningToken();
+    listening.add(250, 0);
+    const entry = reporter.recordPlayback({
+      playbackFlags: PlaybackFlags.Online,
+      playbackStartedAt: new Date('2026-11-19T01:00:00Z'),
+      sourceTrack,
+      route: 'carplay',
+      listening,
+    })!;
+
+    expect(entry.listenedSeconds).toBe(250);
+    expect(entry.routeAtQualification).toBe('carplay');
+
+    listening.add(40, 1_000);
+    listening.checkpoint(2_000);
+    expect(entry.listenedSeconds).toBe(290);
+    // Listening goes on the row only; the upload's fields are unchanged.
+    expect(playUploadOf(entry, 'ios')).not.toHaveProperty('listened_seconds');
   });
 });
