@@ -534,6 +534,16 @@ describe('progress publication and listening history', () => {
     expect(report.mock.calls[0][0].playerQueueTrack).toBe(minglewood);
   });
 
+  it('doesn’t count a paused jump past the threshold, as when a paused track is restored at launch', () => {
+    const report = vi.fn();
+    player.onShouldReportTrack.addListener(report);
+
+    scenario.emit({ elapsed: 321, duration: 381, playbackState: RelistenPlaybackState.Paused });
+    scenario.emit({ elapsed: 322, duration: 381 });
+
+    expect(report).not.toHaveBeenCalled();
+  });
+
   describe('while a Sonos room plays the queue', () => {
     beforeEach(() => playbackSource.setState(PlaybackSource.Sonos));
     afterEach(() => playbackSource.setState(PlaybackSource.Native));

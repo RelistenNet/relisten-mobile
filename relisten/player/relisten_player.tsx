@@ -746,18 +746,32 @@ ${indentString(this.queue.debugState(true))}
       return;
     }
 
-    this.updateConfirmedProgress(progress);
+    this.updateConfirmedProgress(progress, this._state);
   };
 
-  private updateConfirmedProgress(progress: PlaybackContextProgress) {
+  /**
+   * `playbackState` is the state the progress was sampled in. A native snapshot
+   * carries its own, which can be newer than `this._state`.
+   */
+  private updateConfirmedProgress(
+    progress: PlaybackContextProgress,
+    playbackState: RelistenPlaybackState
+  ) {
     if (this.progress && this.queue.currentTrack) {
       const wasEligible = this.progress.elapsed >= 240 || this.progress.percent >= 0.5;
       const nowEligible = progress.elapsed >= 240 || progress.percent >= 0.5;
 
       // Every crossing is a play, including one after seeking back below the
       // threshold, a Repeat One loop, or restarting the track. Sonos reports
-      // its own plays, so its progress never counts here.
-      if (!wasEligible && nowEligible && playbackSource.lastState() !== PlaybackSource.Sonos) {
+      // its own plays, so its progress never counts here. Only progress made
+      // while playing (or buffering mid-play) counts: restoring a paused track
+      // at launch jumps from zero to the saved position, and nothing was heard.
+      if (
+        !wasEligible &&
+        nowEligible &&
+        isPlaybackUnderway(playbackState) &&
+        playbackSource.lastState() !== PlaybackSource.Sonos
+      ) {
         this.onShouldReportTrack.dispatch({
           playerQueueTrack: this.queue.currentTrack,
           playbackStartedAt: this.queue.currentTrackPlaybackStartedAt || new Date(),
@@ -935,7 +949,7 @@ ${indentString(this.queue.debugState(true))}
     const playbackStateChanged = snapshot.playbackState !== this._state;
 
     // Saves and listening history use every sample, even when a pending request owns the UI preview.
-    this.updateConfirmedProgress(progress);
+    this.updateConfirmedProgress(progress, snapshot.playbackState);
     if (previewingAnotherTrack) {
       return;
     }
@@ -1064,4 +1078,9 @@ ${indentString(this.queue.debugState(true))}
     );
   };
   // endregion
+}
+
+/** Playing, or stalled while playing; not paused or stopped. */
+function isPlaybackUnderway(state: RelistenPlaybackState) {
+  return state === RelistenPlaybackState.Playing || state === RelistenPlaybackState.Stalled;
 }
