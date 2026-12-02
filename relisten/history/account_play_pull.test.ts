@@ -155,7 +155,7 @@ describe('AccountPlayPull', () => {
 
     await run();
 
-    expect(request).toHaveBeenCalledWith('/v1/history/plays?limit=1000');
+    expect(request).toHaveBeenCalledWith('/v1/history/plays?limit=250');
     expect(history()).toHaveLength(2);
     const downloaded = history().filtered('fromAccount == true')[0];
     expect(downloaded).toMatchObject({
@@ -261,8 +261,8 @@ describe('AccountPlayPull', () => {
     await run();
 
     expect(request.mock.calls.map(([path]) => path)).toEqual([
-      '/v1/history/plays?limit=1000&after=stale',
-      '/v1/history/plays?limit=1000',
+      '/v1/history/plays?limit=250&after=stale',
+      '/v1/history/plays?limit=250',
     ]);
     expect(history().map((entry) => entry.playId)).toEqual([newer.play_id]);
     expect(syncState()?.clearedBefore).toEqual(clearedBefore);

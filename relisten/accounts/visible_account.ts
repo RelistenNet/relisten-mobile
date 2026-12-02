@@ -19,6 +19,10 @@ export function lastSignedInUserId(realm: Realm): string | null {
   );
 }
 
+/** Re-renders only when the visible account changes, not on every playlist edit. */
 export function useLastSignedInUserId(): string | null {
-  return useObject(PlaylistDeviceState, PLAYLIST_DEVICE_STATE_ID)?.lastSignedInUserId ?? null;
+  return (
+    useObject(PlaylistDeviceState, PLAYLIST_DEVICE_STATE_ID, ['lastSignedInUserId'])
+      ?.lastSignedInUserId ?? null
+  );
 }

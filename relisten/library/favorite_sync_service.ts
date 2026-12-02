@@ -30,6 +30,15 @@ import { log } from '@/relisten/util/logging';
 import type { AccountPlayPull } from '@/relisten/history/account_play_pull';
 
 const logger = log.extend('favorite-sync');
+
+/**
+ * One step of a library sync run: whether a trigger asked for it, and the
+ * earliest it may run after a failure (or, for favorites, a mutation's backoff).
+ */
+interface SyncStep {
+  requested: boolean;
+  retryAt: number | undefined;
+}
 const RETRY_DELAY_MS = 30_000;
 
 export interface FavoriteSyncEnvironment {
@@ -68,8 +77,8 @@ export class FavoriteSyncService {
   private running = false;
   private rerunRequested = false;
   private runScheduled = false;
-  private retryAt: number | undefined;
-  private playsRetryAt: number | undefined;
+  private readonly favorites: SyncStep = { requested: false, retryAt: undefined };
+  private readonly plays: SyncStep = { requested: false, retryAt: undefined };
   private retryTimer: ReturnType<typeof setTimeout> | undefined;
   private retryTimerAt: number | undefined;
   private readonly runState: FavoriteSyncRunStateStore;
@@ -91,7 +100,7 @@ export class FavoriteSyncService {
 
     this.started = true;
     this.mutations.addListener(this.handleOutboxChanged);
-    this.requestRun();
+    this.requestRun(this.allSteps());
   };
 
   stop = () => {
@@ -112,41 +121,48 @@ export class FavoriteSyncService {
     this.environment = environment;
 
     if (accountChanged || becameRunnable) {
-      this.retryAt = undefined;
-      this.playsRetryAt = undefined;
+      this.favorites.retryAt = undefined;
+      this.plays.retryAt = undefined;
       this.clearRetryTimer();
     }
     if (accountChanged && environment.account.isAuthenticated) {
       this.runState.markInitialWaiting(environment.account);
     }
-    this.requestRun();
+    this.requestRun(this.allSteps());
   }
 
   retryNow() {
-    this.retryAt = undefined;
-    this.playsRetryAt = undefined;
+    this.favorites.retryAt = undefined;
+    this.plays.retryAt = undefined;
     this.clearRetryTimer();
     if (this.environment.account.isAuthenticated) {
       this.runState.update(this.environment.account, FavoriteSyncRunStatus.Waiting);
     }
-    this.requestRun();
+    this.requestRun(this.allSteps());
   }
 
-  /** Pulls the account's play history now, as when Recent Listening opens. */
+  /** Pulls the account's play history now, as when Recent Listening opens. Favorites aren't touched. */
   requestPlayHistoryPull() {
-    this.playsRetryAt = undefined;
-    this.requestRun();
+    this.plays.retryAt = undefined;
+    this.requestRun([this.plays]);
   }
 
   private readonly handleOutboxChanged = () => {
-    this.requestRun();
+    this.requestRun([this.favorites]);
   };
 
-  private requestRun() {
+  /**
+   * Marks `steps` as wanted and starts a run if any wanted step is due. A
+   * wanted step that is waiting out a failure stays wanted until its deadline.
+   */
+  private requestRun(steps: SyncStep[] = []) {
+    for (const step of steps) {
+      step.requested = true;
+    }
     if (!this.started || !this.canRun(this.environment)) {
       return;
     }
-    if (!this.anyStepDue()) {
+    if (!this.anyStepReady()) {
       this.scheduleRetryTimer();
       return;
     }
@@ -164,7 +180,7 @@ export class FavoriteSyncService {
       if (!this.started || !this.canRun(this.environment)) {
         return;
       }
-      if (!this.anyStepDue()) {
+      if (!this.anyStepReady()) {
         this.scheduleRetryTimer();
         return;
       }
@@ -186,13 +202,15 @@ export class FavoriteSyncService {
           return;
         }
 
-        if (this.isDue(this.retryAt)) {
+        if (this.isReady(this.favorites)) {
+          this.favorites.requested = false;
           await this.syncFavorites(capture);
         }
-        if (this.playPull && this.isDue(this.playsRetryAt)) {
+        if (this.playPull && this.isReady(this.plays)) {
+          this.plays.requested = false;
           await this.pullPlayHistory(capture, this.playPull);
         }
-      } while (this.rerunRequested && this.canRun(this.environment) && this.anyStepDue());
+      } while (this.rerunRequested && this.canRun(this.environment) && this.anyStepReady());
     } finally {
       this.running = false;
       this.scheduleRetryTimer();
@@ -221,7 +239,7 @@ export class FavoriteSyncService {
       }
       await this.pullLibrary(capture);
       this.runState.update(capture, FavoriteSyncRunStatus.Saved);
-      this.retryAt = this.nextPersistedRetryAt(capture.scopeId);
+      this.favorites.retryAt = this.nextPersistedRetryAt(capture.scopeId);
     } catch (error) {
       const staleScope = isStaleScopeError(error);
       // A stale scope is the account fence working: the launch restore and
@@ -242,7 +260,7 @@ export class FavoriteSyncService {
         failure.retryable
       );
       if (failure.retryable) {
-        this.retryAt =
+        this.favorites.retryAt =
           this.nextPersistedRetryAt(this.environment.account.scopeId) ??
           Date.now() + RETRY_DELAY_MS;
       }
@@ -263,14 +281,18 @@ export class FavoriteSyncService {
     try {
       const isCurrent = () =>
         this.repository.isCaptureCurrent(capture) && this.captureMatchesEnvironment(capture);
-      await playPull.pull(capture.userId, isCurrent, () => this.rerunRequested);
-      this.playsRetryAt = undefined;
+      const outcome = await playPull.pull(capture.userId, isCurrent, () => this.rerunRequested);
+      this.plays.retryAt = undefined;
+      // It stopped for other work; the next loop iteration continues from the saved cursor.
+      if (outcome === 'yielded') {
+        this.plays.requested = true;
+      }
     } catch (error) {
       if (isStaleScopeError(error)) {
         return;
       }
       logger.warn(`play history pull paused: ${errorName(error)}`);
-      this.playsRetryAt = Date.now() + RETRY_DELAY_MS;
+      this.plays.retryAt = Date.now() + RETRY_DELAY_MS;
     }
   }
 
@@ -361,15 +383,23 @@ export class FavoriteSyncService {
     return !deadline || deadline <= Date.now();
   }
 
-  private anyStepDue() {
-    return this.isDue(this.retryAt) || (!!this.playPull && this.isDue(this.playsRetryAt));
+  private isReady(step: SyncStep) {
+    return step.requested && this.isDue(step.retryAt);
+  }
+
+  private allSteps() {
+    return this.playPull ? [this.favorites, this.plays] : [this.favorites];
+  }
+
+  private anyStepReady() {
+    return this.allSteps().some((step) => this.isReady(step));
   }
 
   /** Arms the timer for the earliest future step deadline, moving an armed timer earlier. */
   private scheduleRetryTimer() {
-    const deadlines = [this.retryAt, this.playPull ? this.playsRetryAt : undefined].filter(
-      (deadline): deadline is number => deadline !== undefined && deadline > Date.now()
-    );
+    const deadlines = this.allSteps()
+      .map((step) => step.retryAt)
+      .filter((deadline): deadline is number => deadline !== undefined && deadline > Date.now());
     if (!this.started || deadlines.length === 0) {
       return;
     }
@@ -384,7 +414,8 @@ export class FavoriteSyncService {
       () => {
         this.retryTimer = undefined;
         this.retryTimerAt = undefined;
-        this.requestRun();
+        // A step whose deadline passed runs again: a failure to retry, or a mutation's backoff.
+        this.requestRun(this.allSteps().filter((step) => step.retryAt && this.isDue(step.retryAt)));
       },
       Math.max(0, at - Date.now())
     );

@@ -129,4 +129,16 @@ describe('library sync steps', () => {
     await settle();
     expect(playPull.pull).toHaveBeenCalledTimes(2);
   });
+
+  it('opening history pulls plays without syncing favorites', async () => {
+    libraryRequest.mockResolvedValue({});
+    await start();
+    const libraryCalls = libraryRequest.mock.calls.length;
+
+    service.requestPlayHistoryPull();
+    await settle();
+
+    expect(playPull.pull).toHaveBeenCalledTimes(2);
+    expect(libraryRequest).toHaveBeenCalledTimes(libraryCalls);
+  });
 });

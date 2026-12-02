@@ -372,6 +372,22 @@ describe('PlaybackHistoryReporter', () => {
       ]);
     });
 
+    it('imports a long signed-out history a batch at a time', async () => {
+      const accounts = fakeAccounts(null);
+      accounts.request.mockImplementation(acceptAll);
+      const reporter = reporterFor(accounts);
+      Array.from({ length: 501 }, () => play(reporter));
+      accounts.signInAs(accountA);
+      reporter.onAccountChanged();
+
+      await reporter.report();
+
+      expect(
+        accounts.request.mock.calls.map(([, init]) => JSON.parse(init.body).plays.length)
+      ).toEqual([500, 1]);
+      expect(realm.objects(PlaybackHistoryEntry).filtered('importedAt == null')).toHaveLength(0);
+    });
+
     it('never imports a claimed play after history is turned off, and keeps it', async () => {
       const accounts = fakeAccounts(null);
       accounts.request.mockRejectedValue(new Error('offline'));

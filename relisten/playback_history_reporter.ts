@@ -178,9 +178,13 @@ export class PlaybackHistoryReporter {
         const anonymousFinished = await this.attempt('anonymous', () =>
           this.reportAnonymousPlays()
         );
-        this.claimAcknowledgedPlays();
+        const claimedFullBatch = this.claimAcknowledgedPlays();
         const accountFinished = await this.attempt('account', () => this.uploadAccountPlays());
         lastPassLeftWork = !accountFinished || !anonymousFinished;
+        // A first sign-in can claim years of history; it goes a batch per pass.
+        if (claimedFullBatch && accountFinished) {
+          this.reportAgain = true;
+        }
       } while (this.reportAgain);
     } finally {
       this.reporting = false;
@@ -228,31 +232,43 @@ export class PlaybackHistoryReporter {
    * `/live/play` has them (so the import never adds a second popularity count).
    * A claimed row keeps `publishedAt`: every cleanup of unsent plays keys on its
    * absence, and a claimed play is history this device already reported.
+   *
+   * Claims one upload batch at a time, so a first sign-in with years of history
+   * doesn't rewrite it all in one long write. Returns whether the batch was
+   * full, meaning more may be waiting.
    */
-  private claimAcknowledgedPlays() {
+  private claimAcknowledgedPlays(): boolean {
     const userId = this.signedInUserId();
     if (!userId) {
-      return;
+      return false;
+    }
+    const acknowledged = () =>
+      this.realm
+        .objects(PlaybackHistoryEntry)
+        .filtered(
+          'intendedOwnerUserId == $0 AND destinationUserId == null AND publishedAt != null ' +
+            'AND sourceTrack != null AND importBlocked == false AND fromAccount == false',
+          userId
+        )
+        .slice(0, MAX_PLAYS_PER_BATCH);
+    if (acknowledged().length === 0) {
+      return false;
     }
 
+    let claimed = 0;
     this.realm.write(() => {
       // The account may have changed since the passes before this one.
       if (this.signedInUserId() !== userId) {
         return;
       }
-      const acknowledged = this.realm
-        .objects(PlaybackHistoryEntry)
-        .filtered(
-          'destinationUserId == null AND intendedOwnerUserId == $0 AND publishedAt != null ' +
-            'AND sourceTrack != null AND importBlocked == false AND fromAccount == false',
-          userId
-        );
-      for (const entry of [...acknowledged]) {
+      for (const entry of acknowledged()) {
         entry.destinationUserId = userId;
         entry.playId = createUuidV7TypedId('play');
         entry.uploadOrigin = 'anonymous_import';
+        claimed += 1;
       }
     });
+    return claimed === MAX_PLAYS_PER_BATCH;
   }
 
   /** Uploads the signed-in account's waiting plays, oldest first, in bounded batches. */
@@ -268,15 +284,7 @@ export class PlaybackHistoryReporter {
 
     this.blockTracklessImports(capture.userId);
     for (;;) {
-      const batch = this.realm
-        .objects(PlaybackHistoryEntry)
-        .filtered(
-          'destinationUserId == $0 AND (publishedAt == null OR ' +
-            "(uploadOrigin == 'anonymous_import' AND importedAt == null AND importBlocked == false))",
-          capture.userId
-        )
-        .sorted('createdAt')
-        .slice(0, MAX_PLAYS_PER_BATCH);
+      const batch = this.nextAccountBatch(capture.userId);
       if (batch.length === 0) {
         return;
       }
@@ -314,15 +322,37 @@ export class PlaybackHistoryReporter {
     }
   }
 
-  /** A claimed play whose track left the catalog can't be built into an upload; it stays local. */
-  private blockTracklessImports(userId: string) {
-    const trackless = this.realm
+  /**
+   * Live plays first, oldest first, then imports, up to one batch. Each query
+   * leads with an indexed field that matches only waiting rows, so a pass costs
+   * the same however much history the account has.
+   */
+  private nextAccountBatch(userId: string): PlaybackHistoryEntry[] {
+    const live = this.realm
+      .objects(PlaybackHistoryEntry)
+      .filtered('publishedAt == null AND destinationUserId == $0', userId)
+      .sorted('createdAt')
+      .slice(0, MAX_PLAYS_PER_BATCH);
+    const room = MAX_PLAYS_PER_BATCH - live.length;
+    if (room === 0) {
+      return live;
+    }
+    return live.concat(this.waitingImports(userId).sorted('createdAt').slice(0, room));
+  }
+
+  private waitingImports(userId: string) {
+    return this.realm
       .objects(PlaybackHistoryEntry)
       .filtered(
-        "destinationUserId == $0 AND uploadOrigin == 'anonymous_import' AND importedAt == null " +
-          'AND importBlocked == false AND sourceTrack == null',
+        'importedAt == null AND destinationUserId == $0 AND ' +
+          "uploadOrigin == 'anonymous_import' AND importBlocked == false",
         userId
       );
+  }
+
+  /** A claimed play whose track left the catalog can't be built into an upload; it stays local. */
+  private blockTracklessImports(userId: string) {
+    const trackless = this.waitingImports(userId).filtered('sourceTrack == null');
     if (trackless.length > 0) {
       this.realm.write(() => {
         for (const entry of [...trackless]) {

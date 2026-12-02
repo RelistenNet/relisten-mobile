@@ -46,7 +46,7 @@ export class PlaybackHistoryEntry extends Realm.Object<PlaybackHistoryEntry> {
       // Signed-out history: the account it belongs to, and its import to that account.
       intendedOwnerUserId: { type: 'string', optional: true, indexed: true },
       uploadOrigin: 'string?',
-      importedAt: 'date?',
+      importedAt: { type: 'date', optional: true, indexed: true },
       importBlocked: { type: 'bool', default: false },
       // Downloaded from the account rather than recorded on this device.
       fromAccount: { type: 'bool', default: false },

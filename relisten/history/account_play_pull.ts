@@ -128,13 +128,14 @@ export class AccountPlayPull {
     );
     this.write(isCurrent, () => {
       const clearedBefore = this.syncState(userId)?.clearedBefore;
+      const stored = this.storedPlayIds(due.map(({ play }) => play));
       for (const { key, play } of due) {
         const pending = this.realm.objectForPrimaryKey(PendingAccountPlay, key);
         if (!pending) {
           continue;
         }
         const track = tracks.get(play.track_id);
-        if (isCleared(play, clearedBefore) || this.hasPlay(play.play_id)) {
+        if (isCleared(play, clearedBefore) || stored.has(play.play_id)) {
           this.realm.delete(pending);
         } else if (track && this.storePlay(userId, play, track)) {
           this.realm.delete(pending);
@@ -148,16 +149,35 @@ export class AccountPlayPull {
   /** Plays this device doesn't have yet and that a Clear History didn't remove. */
   private unseenPlays(userId: string, plays: readonly AccountPlay[]) {
     const clearedBefore = this.syncState(userId)?.clearedBefore;
+    const stored = this.storedPlayIds(plays);
+    const pending = new Set(
+      this.realm
+        .objects(PendingAccountPlay)
+        .filtered(
+          'key IN $0',
+          plays.map((play) => pendingKey(userId, play))
+        )
+        .map((row) => row.key)
+    );
     return plays.filter(
       (play) =>
         !isCleared(play, clearedBefore) &&
-        !this.hasPlay(play.play_id) &&
-        !this.realm.objectForPrimaryKey(PendingAccountPlay, pendingKey(userId, play))
+        !stored.has(play.play_id) &&
+        !pending.has(pendingKey(userId, play))
     );
   }
 
-  private hasPlay(playId: string) {
-    return this.realm.objects(PlaybackHistoryEntry).filtered('playId == $0', playId).length > 0;
+  /** Which of these plays already have a history row, in one indexed query. */
+  private storedPlayIds(plays: readonly AccountPlay[]) {
+    return new Set(
+      this.realm
+        .objects(PlaybackHistoryEntry)
+        .filtered(
+          'playId IN $0',
+          plays.map((play) => play.play_id)
+        )
+        .map((entry) => entry.playId)
+    );
   }
 
   /**
@@ -303,7 +323,10 @@ export interface PlayHistoryPage {
   has_more: boolean;
 }
 
-export const PLAY_HISTORY_PAGE_SIZE = 1000;
+// Each page is applied in one Realm write on the JS thread. A quarter of the
+// server's 1,000 cap keeps that write short enough not to stall the UI during a
+// first download of a long history.
+export const PLAY_HISTORY_PAGE_SIZE = 250;
 // A failed resolver request throws and leaves the cursor in place, so a pending
 // play is one the catalog answered without a usable track. Like Rewind's track
 // outcomes, it is asked about again after 30 days.

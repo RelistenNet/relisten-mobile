@@ -201,7 +201,7 @@ export function createRecentTemplate(ctx: RelistenCarPlayContext): ListTemplate 
 
   const historyStream = new RealmQueryValueStream(
     ctx.realm,
-    ctx.realm.objects(PlaybackHistoryEntry).sorted('playbackStartedAt', true)
+    ctx.realm.objects(PlaybackHistoryEntry)
   );
 
   ctx.addTeardown(() => historyStream.tearDown());
@@ -233,13 +233,11 @@ export function createRecentTemplate(ctx: RelistenCarPlayContext): ListTemplate 
 
   const updateSections = () => {
     const history = historyStream.currentValue;
+    // Slicing the Results builds only the 50 rows shown, not the whole history.
     const entries = history
-      ? Array.from(
-          filterVisibleHistory(history, lastSignedInUserId(ctx.realm)).sorted(
-            'playbackStartedAt',
-            true
-          )
-        ).slice(0, 50)
+      ? filterVisibleHistory(history, lastSignedInUserId(ctx.realm))
+          .sorted('playbackStartedAt', true)
+          .slice(0, 50)
       : [];
 
     const items = entries.map((entry) => {
@@ -272,7 +270,7 @@ export function createRecentTemplate(ctx: RelistenCarPlayContext): ListTemplate 
   historyStream.addListener(updateSections);
   // Signing in as another account changes whose history is shown.
   const historyDeviceStates = ctx.realm.objects(PlaylistDeviceState);
-  historyDeviceStates.addListener(updateSections);
+  historyDeviceStates.addListener(updateSections, ['lastSignedInUserId']);
   ctx.addTeardown(() => historyDeviceStates.removeListener(updateSections));
 
   return template;
