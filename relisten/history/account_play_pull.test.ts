@@ -23,7 +23,6 @@ import { PlaybackHistoryEntry } from '@/relisten/realm/models/history/playback_h
 import {
   ACCOUNT_PLAY_REALM_MODELS,
   AccountPlaySyncState,
-  PendingAccountPlay,
 } from '@/relisten/realm/models/history/account_play_sync';
 
 const TEST_REALM_PATH = '/tmp/relisten-account-play-pull-test.realm';
@@ -181,7 +180,7 @@ describe('AccountPlayPull', () => {
     expect(syncState()?.cursor).toBe('cursor-0');
   });
 
-  it('stores the rest of a page and holds a play whose track is gone until a later retry', async () => {
+  it('stores plays whose tracks resolve and skips one the catalog reports gone', async () => {
     const resolvable = accountPlay('04', newTrackUuid);
     const gone = accountPlay('05', goneTrackUuid);
     request.mockResolvedValueOnce(page([resolvable, gone]));
@@ -196,31 +195,7 @@ describe('AccountPlayPull', () => {
     await run();
 
     expect(history().map((entry) => entry.playId)).toEqual([resolvable.play_id]);
-    const pending = realm.objects(PendingAccountPlay);
-    expect(pending.map((row) => row.playId)).toEqual([gone.play_id]);
     expect(syncState()?.cursor).toBe('cursor-1');
-
-    // Thirty days on, the catalog has the track again.
-    pull = new AccountPlayPull(
-      realm,
-      { request } as never,
-      {} as never,
-      () => new Date('2027-01-05T00:00:00Z')
-    );
-    request.mockResolvedValueOnce(page([], 'cursor-2'));
-    resolveCatalogBatch.mockImplementationOnce(async () => {
-      storeTrack(goneTrackUuid);
-      return [{ id: gone.track_id, availability: 'available', target: { id: gone.track_id } }];
-    });
-
-    await run();
-
-    expect(
-      history()
-        .map((entry) => entry.playId)
-        .sort()
-    ).toEqual([resolvable.play_id, gone.play_id].sort());
-    expect(realm.objects(PendingAccountPlay)).toHaveLength(0);
   });
 
   it('writes nothing when the account changes or history is cleared during a page', async () => {

@@ -15,18 +15,12 @@ import {
   PlaybackFlags,
   PlaybackHistoryEntry,
 } from '@/relisten/realm/models/history/playback_history_entry';
-import {
-  AccountPlaySyncState,
-  PendingAccountPlay,
-} from '@/relisten/realm/models/history/account_play_sync';
+import { AccountPlaySyncState } from '@/relisten/realm/models/history/account_play_sync';
 import type { SourceTrack } from '@/relisten/realm/models/source_track';
 import type { Artist } from '@/relisten/realm/models/artist';
 import type { Show } from '@/relisten/realm/models/show';
 import type { Source } from '@/relisten/realm/models/source';
 import { parseUuidTypedId } from '@/relisten/util/typed_uuid_id';
-import { log } from '@/relisten/util/logging';
-
-const logger = log.extend('account-play-pull');
 
 /**
  * Downloads the account's plays from `GET /v1/history/plays` into ordinary
@@ -38,9 +32,13 @@ const logger = log.extend('account-play-pull');
  * Each page is applied in one Realm write that also advances the cursor, so a
  * failure part way leaves the cursor at the last applied page. Plays already
  * on the device (by `playId`) and plays from before a Clear History are
- * skipped. A play whose track the catalog can't supply waits in
- * `PendingAccountPlay` and is retried after 30 days. A failed resolver request
- * throws before the page is applied, so the next pull asks again.
+ * skipped. A failed resolver request throws before the page is applied, so the
+ * next pull asks again.
+ *
+ * A history row must link a stored track. Catalog tracks are never deleted on
+ * the device (a removed one is tombstoned and kept), so a play of any track
+ * this device has seen is stored. A play of a track it never stored, which the
+ * catalog now reports unavailable, is skipped here; the account keeps it.
  */
 export class AccountPlayPull {
   constructor(
@@ -61,8 +59,6 @@ export class AccountPlayPull {
     isCurrent: () => boolean,
     otherWorkWaiting: () => boolean
   ): Promise<'complete' | 'yielded'> {
-    await this.retryPendingPlays(userId, isCurrent);
-
     for (;;) {
       const page = await this.fetchPage(userId, isCurrent);
       const plays = this.unseenPlays(userId, page.plays);
@@ -110,8 +106,8 @@ export class AccountPlayPull {
 
   /**
    * Stores a page's new plays and advances the cursor in one write, so a
-   * failure leaves the cursor at the last page applied. A play whose track the
-   * catalog can't supply waits in `PendingAccountPlay`.
+   * failure leaves the cursor at the last page applied. A play with no stored
+   * track (see the class comment) is skipped.
    */
   private applyPage(
     userId: string,
@@ -124,8 +120,8 @@ export class AccountPlayPull {
       // Checked again inside the write: the device may have stored these meanwhile.
       for (const play of this.unseenPlays(userId, plays)) {
         const track = tracks.get(play.track_id);
-        if (!track || !this.storePlay(userId, play, track)) {
-          this.storePending(userId, play);
+        if (track) {
+          this.storePlay(userId, play, track);
         }
       }
 
@@ -137,80 +133,10 @@ export class AccountPlayPull {
     });
   }
 
-  /**
-   * Pending plays whose next attempt is due, at most one resolver request's
-   * worth per pull. A failure here is logged and doesn't stop new pages; the
-   * plays stay pending for the next pull.
-   */
-  private async retryPendingPlays(userId: string, isCurrent: () => boolean) {
-    try {
-      await this.resolvePendingPlays(userId, isCurrent);
-    } catch (error) {
-      if (error instanceof StaleAccountScopeError) {
-        throw error;
-      }
-      logger.warn(`Pending plays not retried: ${error instanceof Error ? error.name : 'unknown'}`);
-    }
-  }
-
-  private async resolvePendingPlays(userId: string, isCurrent: () => boolean) {
-    const due = this.realm
-      .objects(PendingAccountPlay)
-      .filtered('userId == $0 AND nextAttemptAt <= $1', userId, this.now())
-      .slice(0, MAX_REFERENCES_PER_REQUEST)
-      .map((pending) => ({ key: pending.key, play: pendingAsPlay(pending) }));
-    if (due.length === 0) {
-      return;
-    }
-
-    const tracks = await this.resolveTracks(
-      due.map(({ play }) => play.track_id),
-      isCurrent
-    );
-    this.write(isCurrent, () => {
-      const clearedBefore = this.syncState(userId)?.clearedBefore;
-      const stored = this.storedPlayIds(due.map(({ play }) => play));
-      for (const { key, play } of due) {
-        const pending = this.realm.objectForPrimaryKey(PendingAccountPlay, key);
-        if (!pending) {
-          continue;
-        }
-        const track = tracks.get(play.track_id);
-        if (isCleared(play, clearedBefore) || stored.has(play.play_id)) {
-          this.realm.delete(pending);
-        } else if (track && this.storePlay(userId, play, track)) {
-          this.realm.delete(pending);
-        } else {
-          pending.nextAttemptAt = nextAttempt(this.now());
-        }
-      }
-    });
-  }
-
   /** Plays this device doesn't have yet and that a Clear History didn't remove. */
   private unseenPlays(userId: string, plays: readonly AccountPlay[]) {
     const clearedBefore = this.syncState(userId)?.clearedBefore;
-    const stored = this.storedPlayIds(plays);
-    const pending = new Set(
-      this.realm
-        .objects(PendingAccountPlay)
-        .filtered(
-          'key IN $0',
-          plays.map((play) => pendingKey(userId, play))
-        )
-        .map((row) => row.key)
-    );
-    return plays.filter(
-      (play) =>
-        !isCleared(play, clearedBefore) &&
-        !stored.has(play.play_id) &&
-        !pending.has(pendingKey(userId, play))
-    );
-  }
-
-  /** Which of these plays already have a history row, in one indexed query. */
-  private storedPlayIds(plays: readonly AccountPlay[]) {
-    return new Set(
+    const stored = new Set(
       this.realm
         .objects(PlaybackHistoryEntry)
         .filtered(
@@ -219,6 +145,7 @@ export class AccountPlayPull {
         )
         .map((entry) => entry.playId)
     );
+    return plays.filter((play) => !isCleared(play, clearedBefore) && !stored.has(play.play_id));
   }
 
   /**
@@ -273,11 +200,11 @@ export class AccountPlayPull {
     return artist && show && source ? { artist, show, source } : null;
   }
 
-  /** Creates the history row. Runs inside a write; false if the track lost a parent meanwhile. */
+  /** Creates the history row. Runs inside a write; skipped if the track lost a parent meanwhile. */
   private storePlay(userId: string, play: AccountPlay, track: SourceTrack) {
     const parents = this.parents(track);
     if (!parents) {
-      return false;
+      return;
     }
 
     this.realm.create(PlaybackHistoryEntry, {
@@ -296,29 +223,6 @@ export class AccountPlayPull {
       sourceTrack: track,
       ...parents,
     });
-    return true;
-  }
-
-  /** Runs inside a write. */
-  private storePending(userId: string, play: AccountPlay) {
-    this.realm.create(
-      PendingAccountPlay,
-      {
-        key: pendingKey(userId, play),
-        userId,
-        playId: play.play_id,
-        trackId: play.track_id,
-        qualifiedAt: new Date(play.qualified_at),
-        startedAt: new Date(play.started_at),
-        appType: play.app_type,
-        offline: play.offline,
-        playlistId: play.playlist_id ?? undefined,
-        playlistEntryId: play.playlist_entry_id ?? undefined,
-        catalogDurationMs: play.catalog_duration_ms ?? undefined,
-        nextAttemptAt: nextAttempt(this.now()),
-      },
-      Realm.UpdateMode.Modified
-    );
   }
 
   private syncState(userId: string) {
@@ -368,10 +272,6 @@ export interface PlayHistoryPage {
 // server's 1,000 cap keeps that write short enough not to stall the UI during a
 // first download of a long history.
 export const PLAY_HISTORY_PAGE_SIZE = 250;
-// A failed resolver request throws and leaves the cursor in place, so a pending
-// play is one the catalog answered without a usable track. Like Rewind's track
-// outcomes, it is asked about again after 30 days.
-const RETRY_UNAVAILABLE_TRACK_MS = 30 * 24 * 60 * 60 * 1000;
 
 function pagePath(cursor: string | undefined) {
   const query = `limit=${PLAY_HISTORY_PAGE_SIZE}`;
@@ -403,34 +303,11 @@ function isCleared(play: AccountPlay, clearedBefore: Date | undefined) {
   return !!clearedBefore && new Date(play.qualified_at).getTime() <= clearedBefore.getTime();
 }
 
-function pendingKey(userId: string, play: AccountPlay) {
-  return `${userId} ${play.play_id} ${play.qualified_at}`;
-}
-
-function nextAttempt(now: Date) {
-  return new Date(now.getTime() + RETRY_UNAVAILABLE_TRACK_MS);
-}
-
 function resolvedTrackId(reference: CatalogReferenceResolution) {
   if (reference.availability === 'available' || reference.availability === 'redirected') {
     return reference.target?.id ?? null;
   }
   return null;
-}
-
-function pendingAsPlay(pending: PendingAccountPlay): AccountPlay {
-  return {
-    play_id: pending.playId,
-    track_id: pending.trackId,
-    qualified_at: pending.qualifiedAt.toISOString(),
-    started_at: pending.startedAt.toISOString(),
-    app_type: pending.appType,
-    offline: pending.offline,
-    origin: 'live',
-    playlist_id: pending.playlistId ?? null,
-    playlist_entry_id: pending.playlistEntryId ?? null,
-    catalog_duration_ms: pending.catalogDurationMs ?? null,
-  };
 }
 
 function yieldToUi() {

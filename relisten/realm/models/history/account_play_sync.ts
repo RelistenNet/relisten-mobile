@@ -25,45 +25,4 @@ export class AccountPlaySyncState extends Realm.Object<AccountPlaySyncState> {
   clearedBefore?: Date;
 }
 
-/**
- * A downloaded play whose track the catalog reported unavailable (removed, or
- * with no audio). A history row must link a stored track, so the play waits
- * here and becomes a row if a later resolve, 30 days on, returns the track.
- * A failed resolver request never lands here: the page isn't applied at all.
- */
-export class PendingAccountPlay extends Realm.Object<PendingAccountPlay> {
-  static schema: Realm.ObjectSchema = {
-    name: 'PendingAccountPlay',
-    primaryKey: 'key',
-    properties: {
-      // `${userId} ${playId} ${qualifiedAt}`: the account's own key for the play.
-      key: 'string',
-      userId: { type: 'string', indexed: true },
-      playId: 'string',
-      trackId: 'string',
-      qualifiedAt: 'date',
-      startedAt: 'date',
-      appType: 'int',
-      offline: 'bool',
-      playlistId: 'string?',
-      playlistEntryId: 'string?',
-      catalogDurationMs: 'int?',
-      nextAttemptAt: 'date',
-    },
-  };
-
-  key!: string;
-  userId!: string;
-  playId!: string;
-  trackId!: string;
-  qualifiedAt!: Date;
-  startedAt!: Date;
-  appType!: number;
-  offline!: boolean;
-  playlistId?: string;
-  playlistEntryId?: string;
-  catalogDurationMs?: number;
-  nextAttemptAt!: Date;
-}
-
-export const ACCOUNT_PLAY_REALM_MODELS = [AccountPlaySyncState, PendingAccountPlay];
+export const ACCOUNT_PLAY_REALM_MODELS = [AccountPlaySyncState];

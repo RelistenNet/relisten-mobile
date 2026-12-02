@@ -87,7 +87,6 @@ Schema bump, folded into Rewind's schema 30 if they ship together:
 - Add `fromAccount` (`bool`): the row was downloaded, not recorded here.
 - Add `uploadOrigin` (`string?`), `importedAt` (`date?`), `intendedOwnerUserId` (`string?`, indexed) and `importBlocked` (`bool`) for step 3.
 - Add `AccountPlaySyncState`, keyed by user ID: the cursor, `completedAt` (the last time a pull reached the end of the feed), `clearedBefore` (step 4), and the play pull's last error and retry deadline.
-- Add `PendingAccountPlay`, keyed by user ID, play ID and `qualified_at`: plays whose tracks didn't resolve, with the play's fields and a next-attempt time.
 
 **Scheduling inside `LibrarySyncService`.** Today `requestRun` refuses to start while favorites' `retryAt` is in the future, reruns skip that deadline, and an armed timer never moves earlier. Change it so that each step has its own deadline. A trigger records which steps it wants. Each loop iteration runs the steps that are due. Each step catches its own failure, and the timer is rearmed at the earliest remaining deadline. The play pull checks the live account scope before each request and inside each write. It stops at a page boundary when the run has other work waiting, so a first download can't hold favorites for more than a page.
 
@@ -95,7 +94,7 @@ Schema bump, folded into Rewind's schema 30 if they ship together:
 
 1. Drop plays whose `playId` is already on the device (this covers this device's own uploads) and plays with `qualified_at <= clearedBefore`.
 2. Resolve tracks Realm doesn't have through `resolveCatalogBatch`, 500 at a time, one request at a time, as Rewind step 2 does.
-3. In one Realm write: recheck the account scope and `clearedBefore`, and dedupe by `playId` again inside the write. Then create a row for each play whose track resolved, store unresolved plays in `PendingAccountPlay`, and advance the cursor. A downloaded row has:
+3. In one Realm write: recheck the account scope and `clearedBefore`, and dedupe by `playId` again inside the write. Then create a row for each play whose track is stored, skip the rest, and advance the cursor. A downloaded row has:
    - `destinationUserId` set to the account and the server's `playId`;
    - `publishedAt` set, so it is never uploaded, and `fromAccount: true`;
    - `createdAt` from `qualified_at` and `playbackStartedAt` from `started_at`;
@@ -104,14 +103,14 @@ Schema bump, folded into Rewind's schema 30 if they ship together:
 4. Yield to the UI between pages. A retryable failure stops the pull without advancing the cursor and sets the play pull's deadline 30 seconds out.
 
 **Recovery.**
-- Pending plays retry on the schedule Rewind step 2 uses for track outcomes: a failed request on the next pull, an `unavailable` track after 30 days. A retry still checks `clearedBefore`.
+- Catalog tracks are never deleted on the device: a track removed upstream is tombstoned and kept. So a play of any track this device has stored becomes a row, removed or not. Only a play of a track the device never stored, which the catalog now reports unavailable, is skipped. It can't be shown with a title, and the account keeps it.
 - When catalog startup repair deletes any row owned by an account, downloaded or uploaded from here, it resets that account's cursor and `completedAt`. The next pull replays the feed and recreates what the server has. Dedup by `playId` keeps the replay from duplicating anything.
 - A `410` resets the cursor and `completedAt` and keeps `clearedBefore` and local rows.
 
 **Done when** tests with a fake API and a fake resolver show:
 - A page that repeats this device's own `playId` creates nothing.
 - A `503` from the resolver leaves the cursor where it was.
-- An unavailable track lands in `PendingAccountPlay` while the rest of the page is stored, and appears after a later retry resolves it.
+- A play whose track the catalog reports unavailable is skipped while the rest of the page is stored.
 - An account switch or Clear History during a page writes nothing from that page.
 - A play-pull failure leaves favorites `Saved` and retries the pull after 30 seconds.
 - A favorites failure, or a favorites retry deadline in the future, still lets the play pull run.
@@ -160,7 +159,7 @@ All history reads go through one helper, `visibleHistory(realm, owner)`. With an
 | Sign out of A | Nothing visible changes. New plays report to `/live/play`, carry A as intended owner, and are claimed when A signs in. |
 | Sign in as B after A | A's rows are hidden, including downloaded ones and those intended for A. B's plays download. |
 | Session ends without confirmed deletion | As for playlists, A stops being the visible owner, so A's rows are hidden until A signs in again. |
-| A deletes the account (`202`) | Delete A's downloaded rows, A's unsent rows (as today), A's `PendingAccountPlay` rows and A's `AccountPlaySyncState`. Release A's rows recorded on this device: clear the owner fields and the play ID, keep `publishedAt`, and set `importBlocked`. They stay as device history and never upload to another account. Clear the last signed-in account through the same transition playlists use on confirmed deletion. |
+| A deletes the account (`202`) | Delete A's downloaded rows, A's unsent rows (as today), and A's `AccountPlaySyncState`. Release A's rows recorded on this device: clear the owner fields and the play ID, keep `publishedAt`, and set `importBlocked`. They stay as device history and never upload to another account. Clear the last signed-in account through the same transition playlists use on confirmed deletion. |
 | Clear History | Deletes the rows that were visible when the dialog opened, for that owner even if the account changed while it was open. In the same write it sets that owner's `clearedBefore` to now. Plays with `qualified_at` at or before it never come back to this device, including ones another device uploads later with an earlier `qualified_at`. A device clock running ahead suppresses a little more; that's accepted. A new device still downloads everything. The existing copy ("Plays already saved to your Relisten account stay there") stays true. |
 | History setting off | Stops recording, discards unsent rows, and sets `importBlocked` on every signed-out row not yet imported, claimed or not, so it stays on the device and never uploads. Downloading continues. The setting's copy should say that it covers this device, and that Sonos plays are still saved to the account. |
 
@@ -172,7 +171,7 @@ All history reads go through one helper, `visibleHistory(realm, owner)`. With an
   - **Didn't finish, but has finished before:** "across your devices as of" the last `completedAt` date.
   - **Never finished, or signed out:** "on this phone."
 
-  When `PendingAccountPlay` has rows for the year, the song cards' coverage line counts them as unmatched. Sonos plays count because they were downloaded, and Sonos plays missing from the server stay missing. This replaces Rewind's "Sonos plays from the phone's own rows" decision with its "If rejected" column, minus the `app_type=sonos` filter, since there are no local Sonos rows to skip.
+  Sonos plays count because they were downloaded, and Sonos plays missing from the server stay missing. This replaces Rewind's "Sonos plays from the phone's own rows" decision with its "If rejected" column, minus the `app_type=sonos` filter, since there are no local Sonos rows to skip.
 
 ## 6. Later: listened seconds and route on the account
 

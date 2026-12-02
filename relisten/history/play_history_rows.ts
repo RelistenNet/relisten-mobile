@@ -1,9 +1,6 @@
 import Realm from 'realm';
 import { PlaybackHistoryEntry } from '@/relisten/realm/models/history/playback_history_entry';
-import {
-  AccountPlaySyncState,
-  PendingAccountPlay,
-} from '@/relisten/realm/models/history/account_play_sync';
+import { AccountPlaySyncState } from '@/relisten/realm/models/history/account_play_sync';
 import { visibleHistory } from '@/relisten/history/visible_history';
 
 /**
@@ -77,7 +74,6 @@ export function forgetAccountPlays(realm: Realm, userId: string) {
       .objects(PlaybackHistoryEntry)
       .filtered('destinationUserId == $0 AND (fromAccount == true OR publishedAt == null)', userId)
   );
-  realm.delete(realm.objects(PendingAccountPlay).filtered('userId == $0', userId));
   const syncState = realm.objectForPrimaryKey(AccountPlaySyncState, userId);
   if (syncState) {
     realm.delete(syncState);
@@ -129,7 +125,6 @@ export function clearVisibleHistory(realm: Realm, owner: string | null, now = ne
     if (!owner) {
       return;
     }
-    realm.delete(realm.objects(PendingAccountPlay).filtered('userId == $0', owner));
     const state =
       realm.objectForPrimaryKey(AccountPlaySyncState, owner) ??
       realm.create(AccountPlaySyncState, { userId: owner });
