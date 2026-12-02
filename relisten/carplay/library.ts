@@ -212,7 +212,9 @@ export function createRecentTemplate(ctx: RelistenCarPlayContext): ListTemplate 
     tabSystemImageName: 'clock.arrow.circlepath',
     async onItemSelect({ id }: { templateId: string; index: number; id: string }) {
       const entry = ctx.realm.objectForPrimaryKey(PlaybackHistoryEntry, String(id));
-      if (!entry || !isHistoryEntryVisible(entry, lastSignedInUserId(ctx.realm))) return;
+      if (!entry || !isHistoryEntryVisible(entry, lastSignedInUserId(ctx.realm))) {
+        return;
+      }
 
       const track = entry.sourceTrack;
       const offlineMode = ctx.userSettings.offlineModeWithDefault();

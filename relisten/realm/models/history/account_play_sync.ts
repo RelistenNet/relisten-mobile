@@ -26,9 +26,10 @@ export class AccountPlaySyncState extends Realm.Object<AccountPlaySyncState> {
 }
 
 /**
- * A downloaded play whose track the catalog couldn't supply yet. It becomes a
- * history row once the track resolves. `nextAttemptAt` follows the outcome:
- * soon after a failed request, 30 days after `unavailable`.
+ * A downloaded play whose track the catalog reported unavailable (removed, or
+ * with no audio). A history row must link a stored track, so the play waits
+ * here and becomes a row if a later resolve, 30 days on, returns the track.
+ * A failed resolver request never lands here: the page isn't applied at all.
  */
 export class PendingAccountPlay extends Realm.Object<PendingAccountPlay> {
   static schema: Realm.ObjectSchema = {

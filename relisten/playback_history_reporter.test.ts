@@ -388,6 +388,25 @@ describe('PlaybackHistoryReporter', () => {
       expect(realm.objects(PlaybackHistoryEntry).filtered('importedAt == null')).toHaveLength(0);
     });
 
+    it('never imports a signed-out play from before history was turned off', async () => {
+      const accounts = fakeAccounts(accountA);
+      accounts.request.mockImplementation(acceptAll);
+      const reporter = reporterFor(accounts);
+      accounts.signInAs(null);
+      const entry = play(reporter);
+      await reporter.report();
+      expect(entry.publishedAt).toBeInstanceOf(Date);
+
+      discardUnreportedPlays(realm);
+      accounts.signInAs(accountA);
+      reporter.onAccountChanged();
+      await reporter.report();
+
+      expect(entry.isValid()).toBe(true);
+      expect(entry.destinationUserId).toBeNull();
+      expect(accounts.request).not.toHaveBeenCalled();
+    });
+
     it('never imports a claimed play after history is turned off, and keeps it', async () => {
       const accounts = fakeAccounts(null);
       accounts.request.mockRejectedValue(new Error('offline'));

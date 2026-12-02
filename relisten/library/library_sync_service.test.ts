@@ -16,7 +16,7 @@ vi.mock('expo-crypto', () => ({
   getRandomValues: (bytes: Uint8Array<ArrayBuffer>) => globalThis.crypto.getRandomValues(bytes),
 }));
 
-import { FavoriteSyncService } from './favorite_sync_service';
+import { LibrarySyncService } from './library_sync_service';
 import { FavoriteRepository } from './favorite_repository';
 import { AccountsApiError } from '@/relisten/accounts/api/accounts_api_client';
 import { FAVORITE_REALM_MODELS, FavoriteSyncRunStatus } from '@/relisten/realm/models/library';
@@ -43,7 +43,7 @@ describe('library sync steps', () => {
   let realm: Realm;
   let libraryRequest: ReturnType<typeof vi.fn>;
   let playPull: { pull: ReturnType<typeof vi.fn> };
-  let service: FavoriteSyncService;
+  let service: LibrarySyncService;
 
   const settle = async () => {
     for (let index = 0; index < 20; index++) {
@@ -70,7 +70,7 @@ describe('library sync steps', () => {
       applyChanges: vi.fn(),
       syncNextBatch: vi.fn(async () => false),
     };
-    service = new FavoriteSyncService(
+    service = new LibrarySyncService(
       repository,
       adapter as never,
       { request: libraryRequest } as never,

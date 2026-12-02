@@ -4,7 +4,7 @@ import { AnonymousLibraryImportService } from '@/relisten/library/anonymous_libr
 import { FavoriteMetadataHydrator } from '@/relisten/library/favorite_metadata_hydrator';
 import { FavoriteRepository } from '@/relisten/library/favorite_repository';
 import { FavoriteSyncAdapter } from '@/relisten/library/favorite_sync_adapter';
-import { FavoriteSyncService } from '@/relisten/library/favorite_sync_service';
+import { LibrarySyncService } from '@/relisten/library/library_sync_service';
 import { AccountPlayPull } from '@/relisten/history/account_play_pull';
 import { PlaylistSyncService } from '@/relisten/playlists/sync/playlist_sync_service';
 import { PlaylistSharingService } from '@/relisten/playlists/sharing/playlist_sharing_service';
@@ -28,7 +28,7 @@ export interface RootServices {
   favoriteRepository: FavoriteRepository;
   favoriteMetadataHydrator: FavoriteMetadataHydrator;
   favoriteSyncAdapter: FavoriteSyncAdapter;
-  favoriteSyncService: FavoriteSyncService;
+  librarySyncService: LibrarySyncService;
   playlistSyncService: PlaylistSyncService;
   playlistSharingService: PlaylistSharingService;
   anonymousLibraryImportService: AnonymousLibraryImportService;
@@ -50,7 +50,7 @@ export function RootServicesProvider({ children }: PropsWithChildren) {
       favoriteRepository,
       new RelistenApiClient()
     );
-    const favoriteSyncService = new FavoriteSyncService(
+    const librarySyncService = new LibrarySyncService(
       favoriteRepository,
       favoriteSyncAdapter,
       accountsApi,
@@ -62,7 +62,7 @@ export function RootServicesProvider({ children }: PropsWithChildren) {
       libraryIndex: new LibraryIndex(realm, accountScopeSource),
       favoriteRepository,
       favoriteSyncAdapter,
-      favoriteSyncService,
+      librarySyncService,
       playlistSyncService,
       playlistSharingService: new PlaylistSharingService(
         realm,
@@ -72,7 +72,7 @@ export function RootServicesProvider({ children }: PropsWithChildren) {
         // library, and `retryNow` is its only way to ask for one. It also ends
         // a backoff early, which is fine here: it is called only after an
         // account request just succeeded, so the service is reachable.
-        () => favoriteSyncService.retryNow()
+        () => librarySyncService.retryNow()
       ),
       anonymousLibraryImportService: new AnonymousLibraryImportService(favoriteRepository),
       userSettingsStore: new UserSettingsStore(realm),
@@ -82,7 +82,7 @@ export function RootServicesProvider({ children }: PropsWithChildren) {
 
   useEffect(() => {
     return () => {
-      services.favoriteSyncService.stop();
+      services.librarySyncService.stop();
       services.playlistSyncService.stop();
       services.libraryIndex.tearDown();
       services.userSettingsStore.tearDown();
@@ -183,8 +183,8 @@ export function useFavoriteSyncAdapter() {
   return useRootServices().favoriteSyncAdapter;
 }
 
-export function useFavoriteSyncService() {
-  return useRootServices().favoriteSyncService;
+export function useLibrarySyncService() {
+  return useRootServices().librarySyncService;
 }
 
 export function usePlaylistSyncService() {

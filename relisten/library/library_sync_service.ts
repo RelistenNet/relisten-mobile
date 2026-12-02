@@ -27,6 +27,7 @@ import {
   FavoriteSyncRunStatus,
 } from '@/relisten/realm/models/library';
 import { log } from '@/relisten/util/logging';
+import { CatalogHttpError } from '@/relisten/api/catalog/transport';
 import type { AccountPlayPull } from '@/relisten/history/account_play_pull';
 
 const logger = log.extend('favorite-sync');
@@ -41,13 +42,13 @@ interface SyncStep {
 }
 const RETRY_DELAY_MS = 30_000;
 
-export interface FavoriteSyncEnvironment {
+export interface LibrarySyncEnvironment {
   account: AccountScopeSnapshot;
   appIsActive: boolean;
   canMakeNetworkRequests: boolean;
 }
 
-const INITIAL_ENVIRONMENT: FavoriteSyncEnvironment = {
+const INITIAL_ENVIRONMENT: LibrarySyncEnvironment = {
   account: {
     scopeId: 'anonymous',
     userId: null,
@@ -70,7 +71,7 @@ const INITIAL_ENVIRONMENT: FavoriteSyncEnvironment = {
  * and a play history failure never marks favorites as needing attention. The
  * retry timer fires at the earliest deadline.
  */
-export class FavoriteSyncService {
+export class LibrarySyncService {
   private readonly mutations;
   private environment = INITIAL_ENVIRONMENT;
   private started = false;
@@ -113,7 +114,7 @@ export class FavoriteSyncService {
     this.clearRetryTimer();
   };
 
-  updateEnvironment(environment: FavoriteSyncEnvironment) {
+  updateEnvironment(environment: LibrarySyncEnvironment) {
     const accountChanged =
       environment.account.scopeId !== this.environment.account.scopeId ||
       environment.account.generation !== this.environment.account.generation;
@@ -292,7 +293,11 @@ export class FavoriteSyncService {
         return;
       }
       logger.warn(`play history pull paused: ${errorName(error)}`);
-      this.plays.retryAt = Date.now() + RETRY_DELAY_MS;
+      // A refusal (a 4xx) won't change in 30 seconds, so it waits for the next
+      // trigger (foreground, sign-in, opening history) instead of a timer.
+      if (isTransientFailure(error)) {
+        this.plays.retryAt = Date.now() + RETRY_DELAY_MS;
+      }
     }
   }
 
@@ -371,7 +376,7 @@ export class FavoriteSyncService {
     );
   }
 
-  private canRun(environment: FavoriteSyncEnvironment) {
+  private canRun(environment: LibrarySyncEnvironment) {
     return (
       environment.account.isAuthenticated &&
       environment.appIsActive &&
@@ -454,4 +459,15 @@ function errorName(error: unknown) {
     return `${error.name} (${error.code})`;
   }
   return error instanceof Error ? error.name : 'unknown_error';
+}
+
+/** Network failures, timeouts, rate limits and server errors; anything else is a refusal. */
+function isTransientFailure(error: unknown) {
+  if (error instanceof AccountsApiError) {
+    return error.retryable;
+  }
+  if (error instanceof CatalogHttpError) {
+    return error.status === 408 || error.status === 429 || error.status >= 500;
+  }
+  return true;
 }

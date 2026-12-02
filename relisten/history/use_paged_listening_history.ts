@@ -1,8 +1,8 @@
 import { PlaybackHistoryEntry } from '@/relisten/realm/models/history/playback_history_entry';
 import { useQuery } from '@/relisten/realm/schema';
-import { useLastSignedInUserId } from '@/relisten/accounts/visible_account';
+import { useVisibleAccountUserId } from '@/relisten/accounts/visible_account';
 import { filterVisibleHistory } from '@/relisten/history/visible_history';
-import { useFavoriteSyncService } from '@/relisten/realm/root_services';
+import { useLibrarySyncService } from '@/relisten/realm/root_services';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 
 export const LISTENING_HISTORY_PAGE_SIZE = 100;
@@ -17,8 +17,8 @@ export type PagedListeningHistory = {
 export function usePagedListeningHistory(
   pageSize = LISTENING_HISTORY_PAGE_SIZE
 ): PagedListeningHistory {
-  const owner = useLastSignedInUserId();
-  const syncService = useFavoriteSyncService();
+  const owner = useVisibleAccountUserId();
+  const syncService = useLibrarySyncService();
   // Opening history fetches plays from the account's other devices and Sonos.
   useEffect(() => {
     syncService.requestPlayHistoryPull();

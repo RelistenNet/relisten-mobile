@@ -7,25 +7,42 @@ import {
 import { visibleHistory } from '@/relisten/history/visible_history';
 
 /**
- * Turning history off discards every play that hasn't been reported, so
- * nothing recorded before the change is sent later. Reported plays stay in
- * the device's history; one waiting to be imported into an account stays too,
- * but is never sent.
+ * Signed-out plays claimed for an account and not yet imported into it. Uploads
+ * and the history setting share this definition. Pass `userId` for one account.
+ */
+export function waitingImports(realm: Realm, userId?: string) {
+  const waiting = realm
+    .objects(PlaybackHistoryEntry)
+    .filtered(
+      "importedAt == null AND uploadOrigin == 'anonymous_import' AND importBlocked == false"
+    );
+  return userId ? waiting.filtered('destinationUserId == $0', userId) : waiting;
+}
+
+/**
+ * Turning history off means nothing recorded before the change is sent later.
+ * Plays not yet reported are discarded. Signed-out plays that haven't been
+ * imported into their account yet stay in the device's history, but are never
+ * sent to it.
  */
 export function discardUnreportedPlays(realm: Realm) {
   const unreported = realm.objects(PlaybackHistoryEntry).filtered('publishedAt == null');
-  const waitingImports = realm
-    .objects(PlaybackHistoryEntry)
-    .filtered(
-      "uploadOrigin == 'anonymous_import' AND importedAt == null AND importBlocked == false"
-    );
-  if (unreported.length === 0 && waitingImports.length === 0) {
+  const notImported = [
+    ...waitingImports(realm),
+    ...realm
+      .objects(PlaybackHistoryEntry)
+      .filtered(
+        'destinationUserId == null AND publishedAt != null AND importBlocked == false ' +
+          'AND fromAccount == false'
+      ),
+  ];
+  if (unreported.length === 0 && notImported.length === 0) {
     return;
   }
 
   realm.write(() => {
     realm.delete(unreported);
-    for (const entry of [...waitingImports]) {
+    for (const entry of notImported) {
       entry.importBlocked = true;
     }
   });

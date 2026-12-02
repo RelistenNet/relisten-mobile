@@ -24,6 +24,9 @@ import type { Artist } from '@/relisten/realm/models/artist';
 import type { Show } from '@/relisten/realm/models/show';
 import type { Source } from '@/relisten/realm/models/source';
 import { parseUuidTypedId } from '@/relisten/util/typed_uuid_id';
+import { log } from '@/relisten/util/logging';
+
+const logger = log.extend('account-play-pull');
 
 /**
  * Downloads the account's plays from `GET /v1/history/plays` into ordinary
@@ -48,71 +51,109 @@ export class AccountPlayPull {
   ) {}
 
   /**
-   * Pulls every page for `userId`. Returns `yielded` when `shouldYield` asked it
-   * to stop at a page boundary with more to fetch. Throws on a failure worth
-   * retrying, and `StaleAccountScopeError` when the account changed.
+   * Pulls every page for `userId`. Returns `yielded` when `otherWorkWaiting`
+   * asks it to stop at a page boundary with more to fetch; the saved cursor
+   * resumes it. Throws when a page can't be fetched or its tracks resolved, and
+   * `StaleAccountScopeError` when the account changed.
    */
   async pull(
     userId: string,
     isCurrent: () => boolean,
-    shouldYield: () => boolean
+    otherWorkWaiting: () => boolean
   ): Promise<'complete' | 'yielded'> {
     await this.retryPendingPlays(userId, isCurrent);
 
-    let restarted = false;
     for (;;) {
-      const cursor = this.syncState(userId)?.cursor;
-      let page: PlayHistoryPage;
-      try {
-        page = await this.accountsApi.request<PlayHistoryPage>(pagePath(cursor));
-      } catch (error) {
-        if (isExpiredCursor(error) && cursor && !restarted) {
-          // A restored server, or a cursor it can no longer read: replay from the start.
-          restarted = true;
-          this.write(isCurrent, () => {
-            const state = this.ensureSyncState(userId);
-            state.cursor = undefined;
-            state.completedAt = undefined;
-          });
-          continue;
-        }
-        throw error;
-      }
-
-      assertPage(page);
+      const page = await this.fetchPage(userId, isCurrent);
       const plays = this.unseenPlays(userId, page.plays);
       const tracks = await this.resolveTracks(
         plays.map((play) => play.track_id),
         isCurrent
       );
-
-      this.write(isCurrent, () => {
-        // Checked again inside the write: the device may have stored these meanwhile.
-        for (const play of this.unseenPlays(userId, plays)) {
-          const track = tracks.get(play.track_id);
-          if (!track || !this.storePlay(userId, play, track)) {
-            this.storePending(userId, play);
-          }
-        }
-        const state = this.ensureSyncState(userId);
-        state.cursor = page.next_cursor;
-        if (!page.has_more) {
-          state.completedAt = this.now();
-        }
-      });
+      this.applyPage(userId, page, plays, tracks, isCurrent);
 
       if (!page.has_more) {
         return 'complete';
       }
       await yieldToUi();
-      if (shouldYield()) {
+      if (otherWorkWaiting()) {
         return 'yielded';
       }
     }
   }
 
-  /** Pending plays whose next attempt is due, at most one resolver request's worth per pull. */
+  /**
+   * The next page after the saved cursor. When the server can't read the
+   * cursor (a restored server, say), the feed replays once from the start;
+   * the dedupe by play ID and the Clear History cutoff make that safe.
+   */
+  private async fetchPage(userId: string, isCurrent: () => boolean): Promise<PlayHistoryPage> {
+    const cursor = this.syncState(userId)?.cursor;
+    let page: PlayHistoryPage;
+    try {
+      page = await this.accountsApi.request<PlayHistoryPage>(pagePath(cursor));
+    } catch (error) {
+      if (!isExpiredCursor(error) || !cursor) {
+        throw error;
+      }
+      this.write(isCurrent, () => {
+        const state = this.ensureSyncState(userId);
+        state.cursor = undefined;
+        state.completedAt = undefined;
+      });
+      page = await this.accountsApi.request<PlayHistoryPage>(pagePath(undefined));
+    }
+
+    assertPage(page);
+    return page;
+  }
+
+  /**
+   * Stores a page's new plays and advances the cursor in one write, so a
+   * failure leaves the cursor at the last page applied. A play whose track the
+   * catalog can't supply waits in `PendingAccountPlay`.
+   */
+  private applyPage(
+    userId: string,
+    page: PlayHistoryPage,
+    plays: readonly AccountPlay[],
+    tracks: Map<string, SourceTrack | null>,
+    isCurrent: () => boolean
+  ) {
+    this.write(isCurrent, () => {
+      // Checked again inside the write: the device may have stored these meanwhile.
+      for (const play of this.unseenPlays(userId, plays)) {
+        const track = tracks.get(play.track_id);
+        if (!track || !this.storePlay(userId, play, track)) {
+          this.storePending(userId, play);
+        }
+      }
+
+      const state = this.ensureSyncState(userId);
+      state.cursor = page.next_cursor;
+      if (!page.has_more) {
+        state.completedAt = this.now();
+      }
+    });
+  }
+
+  /**
+   * Pending plays whose next attempt is due, at most one resolver request's
+   * worth per pull. A failure here is logged and doesn't stop new pages; the
+   * plays stay pending for the next pull.
+   */
   private async retryPendingPlays(userId: string, isCurrent: () => boolean) {
+    try {
+      await this.resolvePendingPlays(userId, isCurrent);
+    } catch (error) {
+      if (error instanceof StaleAccountScopeError) {
+        throw error;
+      }
+      logger.warn(`Pending plays not retried: ${error instanceof Error ? error.name : 'unknown'}`);
+    }
+  }
+
+  private async resolvePendingPlays(userId: string, isCurrent: () => boolean) {
     const due = this.realm
       .objects(PendingAccountPlay)
       .filtered('userId == $0 AND nextAttemptAt <= $1', userId, this.now())

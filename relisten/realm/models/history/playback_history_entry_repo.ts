@@ -1,11 +1,11 @@
 import { useQuery, useRealm } from '@/relisten/realm/schema';
 import { PlaybackHistoryEntry } from '@/relisten/realm/models/history/playback_history_entry';
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { useLastSignedInUserId } from '@/relisten/accounts/visible_account';
+import { useVisibleAccountUserId } from '@/relisten/accounts/visible_account';
 import { filterVisibleHistory, visibleHistory } from '@/relisten/history/visible_history';
 
 export function useTotalListeningTime(): number {
-  const owner = useLastSignedInUserId();
+  const owner = useVisibleAccountUserId();
   const allEntries = useQuery(
     {
       type: PlaybackHistoryEntry,
@@ -38,7 +38,7 @@ export interface ArtistListeningTime {
 }
 
 export function useListeningTimeByArtist(): ArtistListeningTime[] {
-  const owner = useLastSignedInUserId();
+  const owner = useVisibleAccountUserId();
   const allEntries = useQuery(
     {
       type: PlaybackHistoryEntry,
@@ -88,7 +88,7 @@ export function useListeningTimeByArtist(): ArtistListeningTime[] {
 export function useHistoryRecentlyPlayedShows(
   limit: number = 6
 ): ReadonlyArray<PlaybackHistoryEntry> {
-  const owner = useLastSignedInUserId();
+  const owner = useVisibleAccountUserId();
   const recentlyPlayed = useQuery(
     {
       type: PlaybackHistoryEntry,
@@ -157,7 +157,7 @@ export function useTopPlayedArtistUuidsOnce(
   enabled: boolean = true
 ): ReadonlyArray<string> {
   const realm = useRealm();
-  const owner = useLastSignedInUserId();
+  const owner = useVisibleAccountUserId();
   const [topPlayed, setTopPlayed] = useState<ReadonlyArray<string>>(
     cachedTopPlayedFor(owner) ?? []
   );

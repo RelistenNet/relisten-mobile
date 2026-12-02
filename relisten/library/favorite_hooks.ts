@@ -19,7 +19,7 @@ import {
   useFavoriteRepository,
   useFavoriteMetadataHydrator,
   useFavoriteCatalogUuids,
-  useFavoriteSyncService,
+  useLibrarySyncService,
   useRootLibraryIndex,
 } from '@/relisten/realm/root_services';
 import { favoriteSyncPresentationState } from '@/relisten/library/favorite_sync_presentation';
@@ -123,7 +123,7 @@ export type FavoriteSyncFailure = {
 export function useFavoriteSyncStatus(): FavoriteSyncStatus {
   const accountScope = useAccountScope();
   const repository = useFavoriteRepository();
-  const syncService = useFavoriteSyncService();
+  const syncService = useLibrarySyncService();
   const libraryIndex = useRootLibraryIndex();
   useSyncExternalStore(
     libraryIndex.subscribeLibraryMembership,

@@ -3,7 +3,7 @@ import { useEffect, useState } from 'react';
 import { AppState } from 'react-native';
 import { useAccountScope } from '@/relisten/accounts/account_context';
 import {
-  useFavoriteSyncService,
+  useLibrarySyncService,
   useFavoriteMetadataHydrator,
   useFavoriteRepository,
 } from '@/relisten/realm/root_services';
@@ -12,7 +12,7 @@ import { useShouldMakeNetworkRequests } from '@/relisten/util/netinfo';
 /** Supplies app lifecycle signals to the long-lived favorites sync service. */
 export function FavoriteSyncCoordinator() {
   const account = useAccountScope();
-  const syncService = useFavoriteSyncService();
+  const syncService = useLibrarySyncService();
   const hydrator = useFavoriteMetadataHydrator();
   const repository = useFavoriteRepository();
   const canMakeNetworkRequests = useShouldMakeNetworkRequests();

@@ -17,7 +17,7 @@ import type { Artist } from '@/relisten/realm/models/artist';
 import type { Show } from '@/relisten/realm/models/show';
 import type { Source } from '@/relisten/realm/models/source';
 import { createUuidV7TypedId } from '@/relisten/util/typed_uuid_id';
-import { adoptUnownedPlays } from '@/relisten/history/play_history_rows';
+import { adoptUnownedPlays, waitingImports } from '@/relisten/history/play_history_rows';
 import {
   MAX_PLAYS_PER_BATCH,
   type PlayBatchResponse,
@@ -337,22 +337,12 @@ export class PlaybackHistoryReporter {
     if (room === 0) {
       return live;
     }
-    return live.concat(this.waitingImports(userId).sorted('createdAt').slice(0, room));
-  }
-
-  private waitingImports(userId: string) {
-    return this.realm
-      .objects(PlaybackHistoryEntry)
-      .filtered(
-        'importedAt == null AND destinationUserId == $0 AND ' +
-          "uploadOrigin == 'anonymous_import' AND importBlocked == false",
-        userId
-      );
+    return live.concat(waitingImports(this.realm, userId).sorted('createdAt').slice(0, room));
   }
 
   /** A claimed play whose track left the catalog can't be built into an upload; it stays local. */
   private blockTracklessImports(userId: string) {
-    const trackless = this.waitingImports(userId).filtered('sourceTrack == null');
+    const trackless = waitingImports(this.realm, userId).filtered('sourceTrack == null');
     if (trackless.length > 0) {
       this.realm.write(() => {
         for (const entry of [...trackless]) {
@@ -411,7 +401,7 @@ export class PlaybackHistoryReporter {
         if (!entry) {
           continue;
         }
-        if (entry.publishedAt) {
+        if (entry.uploadOrigin === 'anonymous_import') {
           entry.importedAt = now;
         } else {
           entry.publishedAt = now;
