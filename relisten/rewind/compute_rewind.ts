@@ -566,7 +566,7 @@ function computeAnniversaries(plays: readonly RewindPlay[]): RankedShow[] {
  * The number each trait is judged on, and the least that earns it. Shares
  * are of plays unless noted; hours are the device's.
  */
-const PERSONA_THRESHOLDS: Record<PersonaTrait, number> = {
+export const PERSONA_THRESHOLDS: Record<PersonaTrait, number> = {
   night_owl: 0.6, // plays started 9 PM to 4 AM
   early_bird: 0.4, // plays started 5 AM to 10 AM
   weekend_warrior: 0.6, // plays on Saturday or Sunday
@@ -581,7 +581,7 @@ const PERSONA_THRESHOLDS: Record<PersonaTrait, number> = {
   living_room_dj: 0.3, // plays sent to Sonos
 };
 
-const PERSONA_TRAITS = Object.keys(PERSONA_THRESHOLDS) as PersonaTrait[];
+export const PERSONA_TRAITS = Object.keys(PERSONA_THRESHOLDS) as PersonaTrait[];
 
 /**
  * A listener earns every trait whose measure meets its threshold. Earned

@@ -1,4 +1,11 @@
-import { Children, useState, type PropsWithChildren, type ReactNode } from 'react';
+import {
+  Children,
+  createContext,
+  useContext,
+  useState,
+  type PropsWithChildren,
+  type ReactNode,
+} from 'react';
 import {
   StyleSheet,
   Text,
@@ -11,6 +18,48 @@ import Svg, { Line } from 'react-native-svg';
 import { DISPLAY_FONT, LEAD_FONT, MONO_BOLD } from '@/relisten/rewind/graphics/fonts';
 
 export const CARD_PADDING_X = 24;
+
+/**
+ * Where a card is drawn, and how much of its top and bottom something else
+ * covers. On screen the story's progress bars and buttons sit over the top.
+ * A shared image is a 9:16 story frame, since Instagram and most story apps
+ * crop anything taller, and those apps lay their own controls over its top
+ * and bottom edges.
+ */
+export interface CardSurface {
+  kind: 'screen' | 'share';
+  /** Content starts below this. */
+  insetTop: number;
+  /** Content ends above this. */
+  insetBottom: number;
+  /** A footnote's distance from the bottom edge. */
+  footnoteBottom: number;
+}
+
+export const SCREEN_SURFACE: CardSurface = {
+  kind: 'screen',
+  insetTop: 104,
+  insetBottom: 84,
+  footnoteBottom: 44,
+};
+
+/** The shared image's frame in points, rendered at 1080 × 1920 pixels. */
+export const SHARE_FRAME = { width: 405, height: 720, pixelWidth: 1080, pixelHeight: 1920 };
+
+export const SHARE_SURFACE: CardSurface = {
+  kind: 'share',
+  insetTop: 76,
+  insetBottom: 64,
+  footnoteBottom: 44,
+};
+
+const CardSurfaceContext = createContext<CardSurface>(SCREEN_SURFACE);
+
+export const CardSurfaceProvider = CardSurfaceContext.Provider;
+
+export function useCardSurface() {
+  return useContext(CardSurfaceContext);
+}
 
 /** The drawable width inside a card, for charts sized in points. */
 export function useCardContentWidth() {
@@ -28,10 +77,19 @@ export function CardFrame({
   style,
   children,
 }: PropsWithChildren<{ background: string; backdrop?: ReactNode; style?: ViewStyle }>) {
+  const surface = useCardSurface();
   return (
     <View style={[styles.frame, { backgroundColor: background }]}>
       {backdrop}
-      <View style={[styles.content, style]}>{children}</View>
+      <View
+        style={[
+          styles.content,
+          { paddingTop: surface.insetTop, paddingBottom: surface.insetBottom },
+          style,
+        ]}
+      >
+        {children}
+      </View>
     </View>
   );
 }
@@ -144,7 +202,12 @@ export function Footnote({
   align = 'left',
   children,
 }: PropsWithChildren<{ color: string; align?: 'left' | 'right' }>) {
-  return <Text style={[styles.footnote, { color, textAlign: align }]}>{children}</Text>;
+  const surface = useCardSurface();
+  return (
+    <Text style={[styles.footnote, { color, textAlign: align, bottom: surface.footnoteBottom }]}>
+      {children}
+    </Text>
+  );
 }
 
 export const styles = StyleSheet.create({
@@ -156,8 +219,6 @@ export const styles = StyleSheet.create({
     flex: 1,
     justifyContent: 'center',
     paddingHorizontal: CARD_PADDING_X,
-    paddingTop: 104,
-    paddingBottom: 84,
   },
   eyebrow: {
     fontFamily: MONO_BOLD,
@@ -188,7 +249,6 @@ export const styles = StyleSheet.create({
     position: 'absolute',
     left: CARD_PADDING_X,
     right: CARD_PADDING_X,
-    bottom: 44,
     fontFamily: MONO_BOLD,
     fontSize: 11,
     letterSpacing: 1,

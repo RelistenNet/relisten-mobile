@@ -9,7 +9,14 @@ import {
   type ReactNode,
   type RefObject,
 } from 'react';
-import { AccessibilityInfo, Pressable, StyleSheet, useWindowDimensions, View } from 'react-native';
+import {
+  AccessibilityInfo,
+  Platform,
+  Pressable,
+  StyleSheet,
+  useWindowDimensions,
+  View,
+} from 'react-native';
 import Animated, {
   cancelAnimation,
   Easing,
@@ -22,8 +29,17 @@ import Animated, {
   type SharedValue,
 } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { CardSurfaceProvider, SHARE_FRAME, SHARE_SURFACE } from '@/relisten/rewind/cards/card_kit';
 
 const CARD_MS = 7000;
+
+/** iOS's share symbol is a box with an arrow out of the top; Android's is three linked dots. */
+const SHARE_ICON = Platform.OS === 'ios' ? 'export-variant' : 'share-variant';
+
+/** Display text measures itself after the first layout pass, then resizes. */
+function waitForShareFrameLayout() {
+  return new Promise((resolve) => setTimeout(resolve, 250));
+}
 
 /**
  * Full-screen story playback: progress bars, tap the right or left of the
@@ -44,8 +60,11 @@ export function StoryPlayer({
   count: number;
   renderCard: (index: number) => ReactNode;
   onClose: () => void;
-  /** Shares the card on screen; the story holds on it until the call settles. */
-  onShare?: (card: RefObject<ComponentRef<typeof View> | null>) => Promise<void>;
+  /**
+   * Shares a card, given the 9:16 frame it is drawn in for sharing and its
+   * index. The story holds on the card until the call settles.
+   */
+  onShare?: (frame: RefObject<ComponentRef<typeof View> | null>, index: number) => Promise<void>;
   /** What VoiceOver reads for each card. */
   cardLabel: (index: number) => string;
 }) {
@@ -59,14 +78,17 @@ export function StoryPlayer({
   const [paused, setPaused] = useState(false);
   const [sharing, setSharing] = useState(false);
   const progress = useSharedValue(0);
-  const cardRef = useRef<ComponentRef<typeof View>>(null);
+  const shareFrameRef = useRef<ComponentRef<typeof View>>(null);
 
+  // Sharing mounts a second copy of the card in a 9:16 frame behind the one
+  // on screen, waits for it to lay out, and hands that frame over to capture.
   const share = async () => {
     if (!onShare || sharing) {
       return;
     }
     setSharing(true);
-    await onShare(cardRef);
+    await waitForShareFrameLayout();
+    await onShare(shareFrameRef, index);
     setSharing(false);
   };
 
@@ -103,6 +125,19 @@ export function StoryPlayer({
 
   return (
     <View style={styles.root}>
+      {sharing && (
+        <View
+          ref={shareFrameRef}
+          collapsable={false}
+          pointerEvents="none"
+          style={styles.shareFrame}
+          accessibilityElementsHidden
+          importantForAccessibility="no-hide-descendants"
+        >
+          <CardSurfaceProvider value={SHARE_SURFACE}>{renderCard(index)}</CardSurfaceProvider>
+        </View>
+      )}
+
       <Animated.View
         key={index}
         style={StyleSheet.absoluteFill}
@@ -110,9 +145,7 @@ export function StoryPlayer({
         accessible
         accessibilityLabel={cardLabel(index)}
       >
-        <View ref={cardRef} collapsable={false} style={StyleSheet.absoluteFill}>
-          {renderCard(index)}
-        </View>
+        {renderCard(index)}
       </Animated.View>
 
       {/*
@@ -148,7 +181,7 @@ export function StoryPlayer({
           ))}
         </View>
         <View style={styles.buttons} pointerEvents="box-none">
-          {onShare && <ChromeButton icon="share-variant" label="Share this card" onPress={share} />}
+          {onShare && <ChromeButton icon={SHARE_ICON} label="Share this card" onPress={share} />}
           <ChromeButton icon="close" label="Close Rewind" onPress={onClose} />
         </View>
       </View>
@@ -234,6 +267,13 @@ const styles = StyleSheet.create({
   root: {
     flex: 1,
     backgroundColor: '#001d24',
+  },
+  shareFrame: {
+    position: 'absolute',
+    top: 0,
+    left: 0,
+    width: SHARE_FRAME.width,
+    height: SHARE_FRAME.height,
   },
   chrome: {
     position: 'absolute',

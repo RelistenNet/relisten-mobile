@@ -1,24 +1,61 @@
 import * as Sharing from 'expo-sharing';
 import type { ComponentRef, RefObject } from 'react';
-import type { View } from 'react-native';
+import { File, Paths } from 'expo-file-system';
+import { PixelRatio, Platform, Share, type View } from 'react-native';
 import { captureRef } from 'react-native-view-shot';
+import { SHARE_FRAME } from '@/relisten/rewind/cards/card_kit';
 import { log } from '@/relisten/util/logging';
 
 const logger = log.extend('rewind-share');
 
+export interface ShareDetails {
+  /** Without an extension, e.g. "Relisten Rewind 2026 - Summary". */
+  fileName: string;
+  /** The text that travels with the image, ending in the link. */
+  message: string;
+}
+
 /**
- * Captures the card on screen, without the story chrome, as a PNG at the
- * screen's full resolution and opens the share sheet. Failures are logged;
- * a cancelled share sheet is not a failure.
+ * Captures a card's share frame as a 1080 × 1920 PNG and opens the share
+ * sheet. On iOS the message goes with the image, so Messages and Mail get the
+ * text and link too (Instagram Stories takes only the image). Android's
+ * share intent from Expo carries the file alone. Failures are logged; a
+ * cancelled share sheet is not a failure.
  */
-export async function shareCard(target: RefObject<ComponentRef<typeof View> | null>) {
-  if (!target.current) {
+export async function shareCard(
+  frame: RefObject<ComponentRef<typeof View> | null>,
+  details: ShareDetails
+) {
+  if (!frame.current) {
     return;
   }
   try {
-    const uri = await captureRef(target, { format: 'png', result: 'tmpfile' });
-    await Sharing.shareAsync(uri, { mimeType: 'image/png', UTI: 'public.png' });
+    // iOS multiplies the requested size by the screen scale; Android doesn't.
+    const scale = Platform.OS === 'ios' ? PixelRatio.get() : 1;
+    const uri = await captureRef(frame, {
+      format: 'png',
+      result: 'tmpfile',
+      width: SHARE_FRAME.pixelWidth / scale,
+      height: SHARE_FRAME.pixelHeight / scale,
+      fileName: details.fileName,
+    });
+    if (Platform.OS === 'ios') {
+      // iOS ignores `fileName` and writes a UUID, which is the name people see.
+      await Share.share({ url: renamed(uri, details.fileName), message: details.message });
+    } else {
+      await Sharing.shareAsync(uri, { mimeType: 'image/png', dialogTitle: details.fileName });
+    }
   } catch (error) {
     logger.warn(`Share failed: ${error instanceof Error ? error.name : 'unknown_error'}`);
   }
+}
+
+/** Moves a capture to `<name>.png` in the cache, replacing an earlier share of the same card. */
+function renamed(uri: string, name: string): string {
+  const target = new File(Paths.cache, `${name}.png`);
+  if (target.exists) {
+    target.delete();
+  }
+  new File(uri).move(target);
+  return target.uri;
 }

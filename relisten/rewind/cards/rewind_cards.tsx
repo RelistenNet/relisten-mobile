@@ -1,6 +1,6 @@
 import { StyleSheet, Text, View } from 'react-native';
 import Svg, { Line } from 'react-native-svg';
-import type { Persona, PersonaTrait, RewindStats } from '@/relisten/rewind/compute_rewind';
+import type { RewindStats } from '@/relisten/rewind/compute_rewind';
 import { parseRecordingDate } from '@/relisten/rewind/compute_rewind';
 import type { RewindCardKind } from '@/relisten/rewind/rewind_deck';
 import {
@@ -23,8 +23,10 @@ import {
   Lead,
   Strong,
   useCardContentWidth,
+  useCardSurface,
 } from '@/relisten/rewind/cards/card_kit';
 import { Cassette, CASSETTE_PALETTES } from '@/relisten/rewind/graphics/cassette';
+import { PersonaCard } from '@/relisten/rewind/cards/persona_card';
 import { SummaryCard } from '@/relisten/rewind/cards/summary_card';
 import {
   AnniversaryCalendar,
@@ -37,7 +39,6 @@ import {
   YearHistogram,
 } from '@/relisten/rewind/graphics/charts';
 import {
-  DISPLAY_FONT,
   HAND_FONT,
   LEAD_FONT,
   MONO,
@@ -87,6 +88,7 @@ export function RewindCard({ kind, stats }: { kind: RewindCardKind; stats: Rewin
 
 function CoverCard({ stats }: { stats: RewindStats }) {
   const width = useCardContentWidth();
+  const surface = useCardSurface();
   const fg = '#e9fbff';
   return (
     <CardFrame
@@ -107,7 +109,7 @@ function CoverCard({ stats }: { stats: RewindStats }) {
           width={width * 0.86}
           palette={CASSETTE_PALETTES.cover}
           spinning
-          title={`Rewind ${stats.year}`}
+          title={`Relisten Rewind ${stats.year}`}
           subtitle={`${formatCount(stats.totals.shows)} SHOWS · ${formatCount(stats.totals.plays)} TRACKS`}
         />
       </View>
@@ -120,9 +122,11 @@ function CoverCard({ stats }: { stats: RewindStats }) {
         {plural(stats.totals.plays, 'track')}, {formatAboutHours(stats.totals.estimatedSeconds)} of
         live music.
       </Body>
-      <Footnote color={fg} align="right">
-        Tap to start ▸
-      </Footnote>
+      {surface.kind === 'screen' && (
+        <Footnote color={fg} align="right">
+          Tap to start ▸
+        </Footnote>
+      )}
     </CardFrame>
   );
 }
@@ -262,7 +266,8 @@ function placeLine(venueName: string, location?: string) {
 
 const RULE = 30;
 /** Songs the setlist card has room for, at two rules each. */
-const SETLIST_ROWS = 8;
+/** Songs on the setlist: eight on screen, seven in the shorter share frame. */
+const SETLIST_ROWS = { screen: 8, share: 7 };
 const RULE_TOP = 96;
 
 /** Ruled notebook paper with a red margin line. */
@@ -289,8 +294,9 @@ function SetlistCard({ stats }: { stats: RewindStats }) {
   const ink = '#16233a';
   const red = '#c13b2b';
   const { songs } = stats.setlist;
+  const surface = useCardSurface();
   // Each song takes two rules: the song, then its band underneath.
-  const shown = songs.slice(0, SETLIST_ROWS);
+  const shown = songs.slice(0, SETLIST_ROWS[surface.kind]);
   return (
     <CardFrame
       background="#f7f5ee"
@@ -491,7 +497,10 @@ function ClockCard({ stats }: { stats: RewindStats }) {
 function AnniversariesCard({ stats }: { stats: RewindStats }) {
   const width = useCardContentWidth();
   const ink = '#1a1400';
+  const surface = useCardSurface();
   const shows = stats.anniversaries;
+  // The share frame is shorter than a phone screen; three stubs overflow it.
+  const stubs = surface.kind === 'share' ? 2 : 3;
   const hits = new Set<number>();
   for (const show of shows) {
     const { month, day } = parseRecordingDate(show.displayDate);
@@ -511,7 +520,7 @@ function AnniversariesCard({ stats }: { stats: RewindStats }) {
         <AnniversaryCalendar width={width} hits={hits} color={ink} />
       </View>
       <View style={{ marginTop: 18, gap: 10 }}>
-        {shows.slice(0, 3).map((show) => {
+        {shows.slice(0, stubs).map((show) => {
           const recordedYear = parseRecordingDate(show.displayDate).year;
           return (
             <View key={show.uuid} style={[cardStyles.stub, { borderColor: ink }]}>
@@ -524,135 +533,12 @@ function AnniversariesCard({ stats }: { stats: RewindStats }) {
               </Text>
               {recordedYear && (
                 <Text style={[cardStyles.stubTitle, { color: ink }]}>
-                  {stats.year - recordedYear} YEARS TO THE DAY
+                  {plural(stats.year - recordedYear, 'YEAR', 'YEARS')} TO THE DAY
                 </Text>
               )}
             </View>
           );
         })}
-      </View>
-    </CardFrame>
-  );
-}
-
-/**
- * Each trait's name, how to show the number behind it, and what that number
- * counts. Shares show as percentages; counts as plain numbers.
- */
-const TRAITS: Record<PersonaTrait, { title: string; format: 'share' | 'count'; unit: string }> = {
-  night_owl: {
-    title: 'The Night Owl',
-    format: 'share',
-    unit: 'of plays started between 9 PM and 4 AM',
-  },
-  early_bird: {
-    title: 'The Early Bird',
-    format: 'share',
-    unit: 'of plays started between 5 and 10 AM',
-  },
-  weekend_warrior: {
-    title: 'The Weekend Warrior',
-    format: 'share',
-    unit: 'of plays were on a Saturday or Sunday',
-  },
-  board_purist: {
-    title: 'The Board Purist',
-    format: 'share',
-    unit: 'of plays were soundboard recordings',
-  },
-  time_traveler: {
-    title: 'The Time Traveler',
-    format: 'share',
-    unit: 'of plays were recorded 40 or more years earlier',
-  },
-  jam_chaser: {
-    title: 'The Jam Chaser',
-    format: 'share',
-    unit: 'of listening time was tracks over 15 minutes',
-  },
-  loyalist: {
-    title: 'The Loyalist',
-    format: 'share',
-    unit: 'of plays were your top artist',
-  },
-  explorer: {
-    title: 'The Explorer',
-    format: 'count',
-    unit: 'different artists',
-  },
-  deep_diver: {
-    title: 'The Deep Diver',
-    format: 'count',
-    unit: 'different shows',
-  },
-  rewinder: {
-    title: 'The Rewinder',
-    format: 'count',
-    unit: 'days you played your most-replayed show',
-  },
-  regular: {
-    title: 'The Regular',
-    format: 'count',
-    unit: 'days in a row with at least one play',
-  },
-  living_room_dj: {
-    title: 'The Living Room DJ',
-    format: 'share',
-    unit: 'of plays went to Sonos',
-  },
-};
-
-function traitValue(trait: PersonaTrait, persona: Persona) {
-  const measure = persona.measures[trait];
-  return TRAITS[trait].format === 'share' ? percent(measure) : formatCount(measure);
-}
-
-function percent(share: number) {
-  return `${Math.round(share * 100)}%`;
-}
-
-export function personaTitle(traits: PersonaTrait[]) {
-  return traits[0] ? TRAITS[traits[0]].title : undefined;
-}
-
-function PersonaCard({ stats }: { stats: RewindStats }) {
-  const ink = '#10070f';
-  const traits = stats.persona.traits;
-  return (
-    <CardFrame
-      background="#ffd23f"
-      backdrop={
-        <CardGradient
-          kind="linear"
-          angle="diagonal"
-          stops={[
-            [0, '#ff7a1a'],
-            [0.3, '#ffd23f'],
-            [0.55, '#7dffc2'],
-            [0.8, '#3cdbff'],
-            [1, '#ff9cf0'],
-          ]}
-        />
-      }
-    >
-      <View style={cardStyles.badge}>
-        <Text style={cardStyles.badgeKicker}>YOU ARE</Text>
-        <Display color="#fff6e8" size={44} lines={3} style={{ textAlign: 'center' }}>
-          {personaTitle(traits)?.replace(/^The /, 'The\n')}
-        </Display>
-      </View>
-      <View style={{ marginTop: 28, gap: 10 }}>
-        {traits.map((trait) => (
-          <View key={trait} style={cardStyles.trait}>
-            <Text style={[cardStyles.traitValue, { color: ink }]}>
-              {traitValue(trait, stats.persona)}
-            </Text>
-            <View style={{ flex: 1 }}>
-              <Text style={[cardStyles.traitTitle, { color: ink }]}>{TRAITS[trait].title}</Text>
-              <Text style={[cardStyles.traitUnit, { color: ink }]}>{TRAITS[trait].unit}</Text>
-            </View>
-          </View>
-        ))}
       </View>
     </CardFrame>
   );
@@ -839,52 +725,5 @@ const cardStyles = StyleSheet.create({
   stubBody: {
     fontSize: 15,
     marginTop: 4,
-  },
-  badge: {
-    alignSelf: 'center',
-    width: 210,
-    height: 210,
-    borderRadius: 105,
-    backgroundColor: '#10070f',
-    alignItems: 'center',
-    justifyContent: 'center',
-    padding: 24,
-    marginTop: 18,
-    borderWidth: 8,
-    borderColor: 'rgba(16,7,15,0.2)',
-  },
-  trait: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 14,
-    backgroundColor: 'rgba(255,255,255,0.72)',
-    borderRadius: 12,
-    paddingHorizontal: 14,
-    paddingVertical: 10,
-  },
-  traitValue: {
-    fontFamily: DISPLAY_FONT,
-    fontSize: 40,
-    lineHeight: 44,
-    minWidth: 76,
-  },
-  traitTitle: {
-    fontFamily: LEAD_FONT,
-    fontSize: 18,
-  },
-  traitUnit: {
-    fontFamily: MONO,
-    fontSize: 11,
-    lineHeight: 14,
-    marginTop: 2,
-    opacity: 0.75,
-  },
-  badgeKicker: {
-    fontFamily: MONO_BOLD,
-    fontSize: 11,
-    letterSpacing: 2,
-    color: '#fff6e8',
-    opacity: 0.7,
-    marginBottom: 4,
   },
 });

@@ -5,7 +5,8 @@ import { useFonts } from 'expo-font';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Body, CardFrame, Display, Eyebrow } from '@/relisten/rewind/cards/card_kit';
-import { LIGHT_CARDS, personaTitle, RewindCard } from '@/relisten/rewind/cards/rewind_cards';
+import { personaTitle } from '@/relisten/rewind/cards/persona_card';
+import { LIGHT_CARDS, RewindCard } from '@/relisten/rewind/cards/rewind_cards';
 import { Cassette } from '@/relisten/rewind/graphics/cassette';
 import { REWIND_FONT_FILES } from '@/relisten/rewind/graphics/fonts';
 import type { RewindStats } from '@/relisten/rewind/compute_rewind';
@@ -13,6 +14,7 @@ import type { RewindCardKind } from '@/relisten/rewind/rewind_deck';
 import { formatCount } from '@/relisten/rewind/rewind_format';
 import { rewindYearFor } from '@/relisten/rewind/rewind_year';
 import { shareCard } from '@/relisten/rewind/share/share_card';
+import { shareDetails } from '@/relisten/rewind/share/share_details';
 import { StoryPlayer } from '@/relisten/rewind/story_player';
 import { useRewind } from '@/relisten/rewind/use_rewind';
 
@@ -36,7 +38,7 @@ export default function RewindScreen() {
   switch (state.phase) {
     case 'preparing':
     case 'computing':
-      content = <RewindLoading state={state} />;
+      content = <RewindLoading state={state} year={year} />;
       break;
     case 'history_off':
       content = (
@@ -87,7 +89,9 @@ function Deck({
     <StoryPlayer
       count={cards.length}
       onClose={onClose}
-      onShare={shareCard}
+      onShare={(frame, index) =>
+        shareCard(frame, shareDetails(cards[index], stats, personaTitle(stats.persona.traits)))
+      }
       isLightCard={(index) => LIGHT_CARDS.has(cards[index])}
       cardLabel={(index) => cardAccessibilityLabel(cards[index], stats)}
       renderCard={(index) => <RewindCard kind={cards[index]} stats={stats} />}
@@ -129,8 +133,10 @@ function cardAccessibilityLabel(kind: RewindCardKind, stats: RewindStats): strin
 
 function RewindLoading({
   state,
+  year,
 }: {
   state: { phase: 'preparing'; done: number; total: number } | { phase: 'computing' };
+  year: number;
 }) {
   const label =
     state.phase === 'preparing' && state.total > 0
@@ -143,7 +149,7 @@ function RewindLoading({
       accessibilityLabel={label}
       accessibilityLiveRegion="polite"
     >
-      <Cassette width={240} spinning title="Rewinding" />
+      <Cassette width={240} spinning title={`Relisten Rewind ${year}`} />
       <Text style={styles.loadingText}>{label}</Text>
     </View>
   );

@@ -1,9 +1,9 @@
 import { Image, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
+import { SHARE_FRAME, useCardSurface } from '@/relisten/rewind/cards/card_kit';
 import RelistenWhite from '@/assets/relisten_white.png';
 import { RelistenBlue } from '@/relisten/relisten_blue';
 import type { RewindStats } from '@/relisten/rewind/compute_rewind';
 import { CardGradient } from '@/relisten/rewind/graphics/charts';
-import { Cassette, CASSETTE_PALETTES } from '@/relisten/rewind/graphics/cassette';
 import { DISPLAY_FONT, LEAD_FONT, MONO, MONO_BOLD } from '@/relisten/rewind/graphics/fonts';
 import { formatCount, formatDuration, formatShortShowDate } from '@/relisten/rewind/rewind_format';
 
@@ -24,20 +24,37 @@ interface SummaryRow {
   plays: number;
 }
 
+/** Rows are fixed heights so the card can tell whether five a list fit. */
+const STACKED_ROW = 29;
+const INLINE_ROW = 20;
+const LIST_TITLE = 14;
+const LIST_GAP = 12;
+/** Header row, totals and the space under them. */
+const HEADER_BLOCK = 120;
+
+/** Clear of the story's share and close buttons on screen, which aren't captured. */
+const SCREEN_PADDING = { top: 124, bottom: 28 };
+
 /**
  * The last card: the year on one screen, made to be shared, in Relisten's
- * blues with its logo. Totals across the top, then the top artists, songs,
- * shows, jams (tracks over 15 minutes) and venues, each row with a second
- * line saying who, when or where. Phones too short for five rows a list get
- * three, so nothing is cut off. Lists the listener has nothing for drop out;
- * an odd count leaves a slot, which holds the cassette and the site address.
+ * blues with its logo. Totals across the top; top artists and songs, then
+ * venues and jams, in two columns with a second line saying who, when or
+ * where; then top shows across the full width, one line each. A list shows
+ * five rows when the card has room for five in every list, otherwise three,
+ * so nothing is cut off. Lists the listener has nothing for drop out.
  */
 export function SummaryCard({ stats }: { stats: RewindStats }) {
-  const { height } = useWindowDimensions();
-  const perList = height >= 800 ? 5 : 3;
+  const surface = useCardSurface();
+  const window = useWindowDimensions();
+  const height = surface.kind === 'share' ? SHARE_FRAME.height : window.height;
+  const padding =
+    surface.kind === 'share'
+      ? { top: surface.insetTop, bottom: surface.insetBottom }
+      : SCREEN_PADDING;
+  const perList = summaryHeight(5) <= height - padding.top - padding.bottom ? 5 : 3;
   const hours = Math.round(stats.totals.estimatedSeconds / 3600);
 
-  const lists: { title: string; rows: SummaryRow[] }[] = [
+  const columns: SummaryList[] = [
     {
       title: 'Top artists',
       rows: stats.topArtists.slice(0, perList).map((artist) => ({
@@ -57,12 +74,12 @@ export function SummaryCard({ stats }: { stats: RewindStats }) {
       })),
     },
     {
-      title: 'Top shows',
-      rows: stats.topShows.slice(0, perList).map((show) => ({
-        key: show.uuid,
-        primary: `${formatShortShowDate(show.displayDate)} ${show.venueName ?? ''}`.trim(),
-        secondary: [show.artistName, show.venueLocation].filter(Boolean).join(' · '),
-        plays: show.plays,
+      title: 'Top venues',
+      rows: stats.venues.top.slice(0, perList).map((venue) => ({
+        key: venue.key,
+        primary: venue.name,
+        secondary: venue.location,
+        plays: venue.plays,
       })),
     },
     {
@@ -74,19 +91,20 @@ export function SummaryCard({ stats }: { stats: RewindStats }) {
         plays: track.plays,
       })),
     },
-    {
-      title: 'Top venues',
-      rows: stats.venues.top.slice(0, perList).map((venue) => ({
-        key: venue.key,
-        primary: venue.name,
-        secondary: venue.location,
-        plays: venue.plays,
-      })),
-    },
   ].filter((list) => list.rows.length > 0);
 
+  const shows: SummaryList = {
+    title: 'Top shows',
+    rows: stats.topShows.slice(0, perList).map((show) => ({
+      key: show.uuid,
+      primary: `${formatShortShowDate(show.displayDate)} ${show.venueName ?? ''}`.trim(),
+      secondary: [show.artistName, show.venueLocation].filter(Boolean).join(' · '),
+      plays: show.plays,
+    })),
+  };
+
   return (
-    <View style={styles.root}>
+    <View style={[styles.root, { paddingTop: padding.top, paddingBottom: padding.bottom }]}>
       <View style={StyleSheet.absoluteFill}>
         <CardGradient
           kind="radial"
@@ -120,40 +138,75 @@ export function SummaryCard({ stats }: { stats: RewindStats }) {
       </View>
 
       <View style={styles.grid}>
-        {lists.map((list) => (
-          <View key={list.title} style={styles.list}>
-            <Text style={styles.listTitle}>{list.title.toUpperCase()}</Text>
+        {columns.map((list) => (
+          <View key={list.title} style={styles.column}>
+            <ListTitle title={list.title} />
             {list.rows.map((row, index) => (
-              <View key={row.key} style={styles.row}>
-                <Text style={styles.rank}>{index + 1}</Text>
-                <View style={{ flex: 1 }}>
-                  <View style={styles.primaryLine}>
-                    <Text style={styles.primary} numberOfLines={1}>
-                      {row.primary}
-                    </Text>
-                    <Text style={styles.plays}>×{row.plays}</Text>
-                  </View>
-                  {row.secondary ? (
-                    <Text style={styles.secondary} numberOfLines={1}>
-                      {row.secondary}
-                    </Text>
-                  ) : null}
-                </View>
-              </View>
+              <StackedRow key={row.key} row={row} rank={index + 1} />
             ))}
           </View>
         ))}
-        {lists.length % 2 === 1 && (
-          <View style={[styles.list, styles.brandTile]}>
-            <Cassette
-              width={132}
-              palette={CASSETTE_PALETTES.cover}
-              title={`Rewind ${stats.year}`}
-            />
-            <Text style={styles.brandUrl}>relisten.net</Text>
+        {shows.rows.length > 0 && (
+          <View style={styles.fullWidth}>
+            <ListTitle title={shows.title} />
+            {shows.rows.map((row, index) => (
+              <InlineRow key={row.key} row={row} rank={index + 1} />
+            ))}
           </View>
         )}
       </View>
+    </View>
+  );
+}
+
+interface SummaryList {
+  title: string;
+  rows: SummaryRow[];
+}
+
+/** The card's content height with `rows` per list: two column rows, then shows. */
+function summaryHeight(rows: number) {
+  const column = LIST_TITLE + rows * STACKED_ROW;
+  const shows = LIST_TITLE + rows * INLINE_ROW;
+  return HEADER_BLOCK + column * 2 + shows + LIST_GAP * 2;
+}
+
+function ListTitle({ title }: { title: string }) {
+  return <Text style={styles.listTitle}>{title.toUpperCase()}</Text>;
+}
+
+/** Two lines: the name and plays, then who, when or where. */
+function StackedRow({ row, rank }: { row: SummaryRow; rank: number }) {
+  return (
+    <View style={[styles.row, { height: STACKED_ROW }]}>
+      <Text style={styles.rank}>{rank}</Text>
+      <View style={{ flex: 1 }}>
+        <View style={styles.primaryLine}>
+          <Text style={styles.primary} numberOfLines={1}>
+            {row.primary}
+          </Text>
+          <Text style={styles.plays}>×{row.plays}</Text>
+        </View>
+        {row.secondary ? (
+          <Text style={styles.secondary} numberOfLines={1}>
+            {row.secondary}
+          </Text>
+        ) : null}
+      </View>
+    </View>
+  );
+}
+
+/** One line across the full width: the name, then who and where, then plays. */
+function InlineRow({ row, rank }: { row: SummaryRow; rank: number }) {
+  return (
+    <View style={[styles.row, styles.inlineRow, { height: INLINE_ROW }]}>
+      <Text style={styles.rank}>{rank}</Text>
+      <Text style={styles.inlineText} numberOfLines={1}>
+        <Text style={styles.primary}>{row.primary}</Text>
+        {row.secondary ? <Text style={styles.secondary}>{`  ${row.secondary}`}</Text> : null}
+      </Text>
+      <Text style={styles.plays}>×{row.plays}</Text>
     </View>
   );
 }
@@ -173,9 +226,6 @@ const styles = StyleSheet.create({
   root: {
     flex: 1,
     paddingHorizontal: 20,
-    // Clear of the story's share and close buttons, which aren't captured.
-    paddingTop: 124,
-    paddingBottom: 28,
     overflow: 'hidden',
   },
   header: {
@@ -205,7 +255,7 @@ const styles = StyleSheet.create({
   total: {
     flex: 1,
     alignItems: 'center',
-    paddingVertical: 8,
+    paddingVertical: 6,
     borderRadius: 12,
     backgroundColor: 'rgba(60,219,255,0.12)',
   },
@@ -225,24 +275,32 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     flexWrap: 'wrap',
     columnGap: 16,
-    rowGap: 14,
-    marginTop: 16,
+    rowGap: LIST_GAP,
+    marginTop: 12,
   },
-  list: {
+  column: {
     width: '46%',
     flexGrow: 1,
+  },
+  fullWidth: {
+    width: '100%',
   },
   listTitle: {
     fontFamily: MONO_BOLD,
     fontSize: 10,
     letterSpacing: 1.5,
     color: ACCENT,
-    marginBottom: 4,
+    height: LIST_TITLE,
   },
   row: {
     flexDirection: 'row',
     gap: 7,
-    height: 30,
+  },
+  inlineRow: {
+    alignItems: 'baseline',
+  },
+  inlineText: {
+    flex: 1,
   },
   rank: {
     fontFamily: MONO_BOLD,
@@ -275,18 +333,5 @@ const styles = StyleSheet.create({
     lineHeight: 12,
     color: FG,
     opacity: 0.6,
-  },
-  brandTile: {
-    justifyContent: 'center',
-    alignItems: 'center',
-    gap: 8,
-    borderRadius: 14,
-    backgroundColor: 'rgba(60,219,255,0.1)',
-  },
-  brandUrl: {
-    fontFamily: MONO_BOLD,
-    fontSize: 12,
-    letterSpacing: 1.5,
-    color: FG,
   },
 });
