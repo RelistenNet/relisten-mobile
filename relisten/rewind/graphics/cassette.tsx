@@ -25,16 +25,16 @@ import { DISPLAY_FONT, HAND_FONT, MONO_BOLD } from '@/relisten/rewind/graphics/f
 /**
  * A compact cassette on a 200 × 126 grid (a real cassette's proportions):
  * shell with screws, paper label with an A-side badge and two stripes, a
- * framed window holding two equal tape packs with the tape running between
+ * framed window centered in the label holding two equal tape packs with the tape running between
  * them, and the head opening along the bottom. Every Rewind cassette is this
  * one drawing at a different size and palette.
  */
 const VIEW_W = 200;
 const VIEW_H = 126;
-const REEL_LEFT = { x: 72, y: 41 };
-const REEL_RIGHT = { x: 128, y: 41 };
+const REEL_LEFT = { x: 72, y: 52 };
+const REEL_RIGHT = { x: 128, y: 52 };
 const HUB_R = 8;
-const PACK_R = 15;
+const PACK_R = 16;
 
 export interface CassettePalette {
   shell: string;
@@ -113,7 +113,7 @@ export function Cassette({
             <Stop offset="1" stopColor={palette.shellShade} />
           </LinearGradient>
           <ClipPath id={`window-${id}`}>
-            <Rect x={52} y={31} width={96} height={20} rx={10} />
+            <Rect x={52} y={41} width={96} height={22} rx={11} />
           </ClipPath>
         </Defs>
 
@@ -130,21 +130,26 @@ export function Cassette({
           strokeOpacity={0.08}
         />
         {[
-          [12, 12],
-          [188, 12],
-          [12, 114],
-          [188, 114],
+          [10, 10],
+          [190, 10],
+          [10, 116],
+          [190, 116],
           [100, 117],
         ].map(([cx, cy]) => (
           <Screw key={`${cx}-${cy}`} cx={cx} cy={cy} palette={palette} />
         ))}
 
-        {/* Paper label: A-side badge, a written title on a rule, two stripes. */}
-        <Rect x={20} y={8} width={160} height={74} rx={5} fill={palette.label} />
-        <Circle cx={33} cy={19} r={7} fill={palette.ink} />
+        {/*
+          Paper label: an A-side badge and a written title on a rule above the
+          window, two stripes running behind the window, a small line below.
+        */}
+        <Rect x={18} y={10} width={164} height={76} rx={5} fill={palette.label} />
+        <Rect x={18} y={47} width={164} height={7} fill={palette.stripe} />
+        <Rect x={18} y={56} width={164} height={3} fill={palette.stripeAlt} />
+        <Circle cx={30} cy={22} r={7} fill={palette.ink} />
         <SvgText
-          x={33}
-          y={22.6}
+          x={30}
+          y={25.6}
           textAnchor="middle"
           fontFamily={DISPLAY_FONT}
           fontSize={10}
@@ -152,16 +157,16 @@ export function Cassette({
         >
           A
         </SvgText>
-        <Line x1={45} y1={25} x2={172} y2={25} stroke={palette.ink} strokeOpacity={0.22} />
+        <Line x1={42} y1={29} x2={174} y2={29} stroke={palette.ink} strokeOpacity={0.22} />
         {title && (
-          <SvgText x={46} y={22.5} fontFamily={HAND_FONT} fontSize={12} fill={palette.ink}>
+          <SvgText x={43} y={26.5} fontFamily={HAND_FONT} fontSize={12} fill={palette.ink}>
             {title}
           </SvgText>
         )}
         {subtitle && (
           <SvgText
             x={100}
-            y={61}
+            y={79}
             textAnchor="middle"
             fontFamily={MONO_BOLD}
             fontSize={5}
@@ -172,18 +177,16 @@ export function Cassette({
             {subtitle}
           </SvgText>
         )}
-        <Rect x={20} y={65} width={160} height={6} fill={palette.stripe} />
-        <Rect x={20} y={73} width={160} height={3} fill={palette.stripeAlt} />
 
-        {/* Window: a dark frame, the tape packs and the run between them. */}
-        <Rect x={48} y={28} width={104} height={26} rx={13} fill={palette.ink} />
-        <Rect x={52} y={31} width={96} height={20} rx={10} fill={palette.window} />
+        {/* Window, centered in the label: a frame, the tape packs and the run between them. */}
+        <Rect x={48} y={38} width={104} height={28} rx={14} fill={palette.ink} />
+        <Rect x={52} y={41} width={96} height={22} rx={11} fill={palette.window} />
         <G clipPath={`url(#window-${id})`}>
           <Circle cx={REEL_LEFT.x} cy={REEL_LEFT.y} r={PACK_R} fill={palette.tape} />
           <Circle cx={REEL_RIGHT.x} cy={REEL_RIGHT.y} r={PACK_R} fill={palette.tape} />
           <Rect
             x={REEL_LEFT.x}
-            y={49}
+            y={61}
             width={REEL_RIGHT.x - REEL_LEFT.x}
             height={1.6}
             fill={palette.tape}
@@ -192,9 +195,9 @@ export function Cassette({
             <Line
               key={x}
               x1={x}
-              y1={x === 100 ? 34 : 35.5}
+              y1={x === 100 ? 44 : 45.5}
               x2={x}
-              y2={x === 100 ? 41 : 39.5}
+              y2={x === 100 ? 51 : 49.5}
               stroke={palette.hub}
               strokeOpacity={0.35}
               strokeWidth={0.8}
