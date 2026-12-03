@@ -24,8 +24,9 @@ const CARD_NAMES: Record<RewindCardKind, string> = {
 };
 
 /**
- * The file name and text that go with a shared card: one first-person line
- * about that card, then an invitation with the link.
+ * The file name and text that go with a shared card: "Relisten Rewind
+ * <year>:" and one first-person line about that card, then a link to
+ * Relisten itself, since nobody else can open someone's Rewind.
  */
 export function shareDetails(
   kind: RewindCardKind,
@@ -34,7 +35,7 @@ export function shareDetails(
 ): ShareDetails {
   return {
     fileName: `Relisten-Rewind-${stats.year}-${CARD_NAMES[kind]}`,
-    message: `${shareLine(kind, stats, personaTitle)}\n\nCheck out my Relisten Rewind ${stats.year} at https://relisten.net`,
+    message: `Relisten Rewind ${stats.year}: ${shareLine(kind, stats, personaTitle)}\n\nCheck out Relisten at https://relisten.net`,
   };
 }
 
@@ -52,13 +53,13 @@ function shareLine(
     case 'time_machine':
       return `My most-played recording year was ${stats.timeMachine.peakYear}.`;
     case 'home_venue':
-      return `My most-played venue: ${stats.venues.top[0]?.name}.`;
+      return `My most-played venue was ${stats.venues.top[0]?.name}.`;
     case 'setlist':
-      return `My most-played songs: ${listOf(stats.setlist.songs.slice(0, 3).map((song) => song.name))}.`;
+      return `My most-played songs were ${listOf(stats.setlist.songs.slice(0, 3).map((song) => song.name))}.`;
     case 'version_hunter':
       return `I heard ${stats.versionHunter?.songName} from ${plural(stats.versionHunter?.showCount ?? 0, 'different show')}.`;
     case 'jam':
-      return `My longest track: ${stats.jam?.longest.title}, ${formatDuration(stats.jam?.longest.seconds ?? 0)}.`;
+      return `My longest track was ${stats.jam?.longest.title} (${formatDuration(stats.jam?.longest.seconds ?? 0)}).`;
     case 'soundboards': {
       const { soundboardPlays, otherPlays } = stats.soundboards;
       const share = Math.round((soundboardPlays / (soundboardPlays + otherPlays)) * 100);
@@ -71,7 +72,7 @@ function shareLine(
     case 'persona':
       return personaTitle ? `I'm ${personaTitle}.` : 'My listening persona.';
     case 'summary':
-      return `My year in live music: ${plural(totals.shows, 'show')}, ${plural(totals.plays, 'track')}, ${formatAboutHours(totals.estimatedSeconds)}.`;
+      return `${plural(totals.shows, 'show')}, ${plural(totals.plays, 'track')}, ${formatAboutHours(totals.estimatedSeconds)} of live music.`;
   }
 }
 
