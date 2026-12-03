@@ -8,25 +8,40 @@ import Animated, {
   withRepeat,
   withTiming,
 } from 'react-native-reanimated';
-import Svg, { Circle, ClipPath, Defs, G, Path, Rect, Text as SvgText } from 'react-native-svg';
-import { HAND_FONT, MONO } from '@/relisten/rewind/graphics/fonts';
+import Svg, {
+  Circle,
+  ClipPath,
+  Defs,
+  G,
+  Line,
+  LinearGradient,
+  Path,
+  Rect,
+  Stop,
+  Text as SvgText,
+} from 'react-native-svg';
+import { DISPLAY_FONT, HAND_FONT, MONO_BOLD } from '@/relisten/rewind/graphics/fonts';
 
 /**
- * A compact cassette drawn on a 160 × 100 grid: shell, screws, paper label,
- * tape window with two reels, and the head opening along the bottom edge.
- * Every Rewind cassette (icon, tape counter, cover, loading screen) is this
+ * A compact cassette on a 200 × 126 grid (a real cassette's proportions):
+ * shell with screws, paper label with an A-side badge and two stripes, a
+ * framed window holding two equal tape packs with the tape running between
+ * them, and the head opening along the bottom. Every Rewind cassette is this
  * one drawing at a different size and palette.
  */
-const VIEW_W = 160;
-const VIEW_H = 100;
-const REEL_LEFT = { x: 56, y: 38 };
-const REEL_RIGHT = { x: 104, y: 38 };
-const REEL_R = 11;
+const VIEW_W = 200;
+const VIEW_H = 126;
+const REEL_LEFT = { x: 72, y: 41 };
+const REEL_RIGHT = { x: 128, y: 41 };
+const HUB_R = 8;
+const PACK_R = 15;
 
 export interface CassettePalette {
   shell: string;
+  shellShade: string;
   label: string;
   stripe: string;
+  stripeAlt: string;
   window: string;
   tape: string;
   hub: string;
@@ -35,40 +50,36 @@ export interface CassettePalette {
 
 export const CASSETTE_PALETTES = {
   relisten: {
-    shell: '#0c2027',
+    shell: '#16343d',
+    shellShade: '#0c2027',
     label: '#f3f0e2',
     stripe: '#3cdbff',
-    window: '#04161b',
-    tape: '#3a2416',
-    hub: '#a2eeff',
+    stripeAlt: '#ff7a1a',
+    window: '#071a1f',
+    tape: '#4a2c18',
+    hub: '#e9fbff',
     ink: '#0c1d22',
   },
   cover: {
-    shell: '#0f4c5c',
+    shell: '#1d6578',
+    shellShade: '#0f4252',
     label: '#f3f0e2',
     stripe: '#3cdbff',
-    window: '#04161b',
-    tape: '#3a2416',
-    hub: '#a2eeff',
-    ink: '#0c1d22',
-  },
-  /** For small icons on dark teal, where the dark shells disappear. */
-  bright: {
-    shell: '#3cdbff',
-    label: '#f3f0e2',
-    stripe: '#ff7a1a',
-    window: '#04161b',
-    tape: '#3a2416',
-    hub: '#f3f0e2',
+    stripeAlt: '#ff7a1a',
+    window: '#061a20',
+    tape: '#4a2c18',
+    hub: '#e9fbff',
     ink: '#0c1d22',
   },
   orange: {
-    shell: '#1d0c00',
-    label: '#ffe2c7',
+    shell: '#2b1406',
+    shellShade: '#160800',
+    label: '#ffe9d1',
     stripe: '#ff7a1a',
+    stripeAlt: '#ffd23f',
     window: '#0c0500',
-    tape: '#5a2a0a',
-    hub: '#ffb27a',
+    tape: '#6a3410',
+    hub: '#ffe9d1',
     ink: '#1d0c00',
   },
 } satisfies Record<string, CassettePalette>;
@@ -79,138 +90,192 @@ export function Cassette({
   title,
   subtitle,
   spinning = false,
-  detail = 'full',
 }: {
   width: number;
   palette?: CassettePalette;
   /** Handwritten on the label. */
   title?: string;
-  /** Small mono line under the title. */
+  /** Small mono line under the window. */
   subtitle?: string;
   /** Turns the reels; off under Reduce Motion. */
   spinning?: boolean;
-  /** 'icon' drops screws and label lines so small sizes stay crisp. */
-  detail?: 'full' | 'icon';
 }) {
-  const clipId = `cassette-window-${useId().replace(/:/g, '')}`;
+  const id = useId().replace(/:/g, '');
   const height = (width * VIEW_H) / VIEW_W;
   const scale = width / VIEW_W;
 
   return (
     <View style={{ width, height }}>
       <Svg width={width} height={height} viewBox={`0 0 ${VIEW_W} ${VIEW_H}`}>
-        <Rect x={1} y={1} width={158} height={98} rx={9} fill={palette.shell} />
-        {detail === 'full' &&
-          [
-            [8, 8],
-            [152, 8],
-            [8, 92],
-            [152, 92],
-          ].map(([cx, cy]) => (
-            <G key={`${cx}-${cy}`}>
-              <Circle cx={cx} cy={cy} r={3} fill={palette.window} />
-              <Path
-                d={`M${cx - 1.8} ${cy} H${cx + 1.8}`}
-                stroke={palette.hub}
-                strokeOpacity={0.5}
-                strokeWidth={0.8}
-              />
-            </G>
-          ))}
+        <Defs>
+          <LinearGradient id={`shell-${id}`} x1="0" y1="0" x2="0" y2="1">
+            <Stop offset="0" stopColor={palette.shell} />
+            <Stop offset="1" stopColor={palette.shellShade} />
+          </LinearGradient>
+          <ClipPath id={`window-${id}`}>
+            <Rect x={52} y={31} width={96} height={20} rx={10} />
+          </ClipPath>
+        </Defs>
 
-        {/* Paper label with a colored stripe. */}
-        <Rect x={14} y={8} width={132} height={60} rx={4} fill={palette.label} />
-        <Rect x={14} y={61} width={132} height={7} fill={palette.stripe} />
-        {detail === 'full' && !title && (
-          <>
-            <Path d="M22 18 H138" stroke={palette.ink} strokeOpacity={0.18} strokeWidth={1} />
-          </>
-        )}
+        {/* Shell, with a faint inner bevel. */}
+        <Rect x={2} y={2} width={196} height={122} rx={11} fill={`url(#shell-${id})`} />
+        <Rect
+          x={6}
+          y={6}
+          width={188}
+          height={114}
+          rx={8}
+          fill="none"
+          stroke="#ffffff"
+          strokeOpacity={0.08}
+        />
+        {[
+          [12, 12],
+          [188, 12],
+          [12, 114],
+          [188, 114],
+          [100, 117],
+        ].map(([cx, cy]) => (
+          <Screw key={`${cx}-${cy}`} cx={cx} cy={cy} palette={palette} />
+        ))}
+
+        {/* Paper label: A-side badge, a written title on a rule, two stripes. */}
+        <Rect x={20} y={8} width={160} height={74} rx={5} fill={palette.label} />
+        <Circle cx={33} cy={19} r={7} fill={palette.ink} />
+        <SvgText
+          x={33}
+          y={22.6}
+          textAnchor="middle"
+          fontFamily={DISPLAY_FONT}
+          fontSize={10}
+          fill={palette.label}
+        >
+          A
+        </SvgText>
+        <Line x1={45} y1={25} x2={172} y2={25} stroke={palette.ink} strokeOpacity={0.22} />
         {title && (
-          <SvgText
-            x={22}
-            y={21}
-            fontFamily={HAND_FONT}
-            fontSize={12}
-            fill={palette.ink}
-            transform="rotate(-1.5 22 21)"
-          >
+          <SvgText x={46} y={22.5} fontFamily={HAND_FONT} fontSize={12} fill={palette.ink}>
             {title}
           </SvgText>
         )}
         {subtitle && (
           <SvgText
-            x={80}
-            y={58}
+            x={100}
+            y={61}
             textAnchor="middle"
-            fontFamily={MONO}
-            fontSize={4.6}
-            letterSpacing={0.6}
+            fontFamily={MONO_BOLD}
+            fontSize={5}
+            letterSpacing={0.8}
             fill={palette.ink}
-            fillOpacity={0.6}
+            fillOpacity={0.65}
           >
             {subtitle}
           </SvgText>
         )}
+        <Rect x={20} y={65} width={160} height={6} fill={palette.stripe} />
+        <Rect x={20} y={73} width={160} height={3} fill={palette.stripeAlt} />
 
-        {/* Tape window: the left reel holds more tape than the right. */}
-        <Defs>
-          <ClipPath id={clipId}>
-            <Rect x={38} y={26} width={84} height={24} rx={12} />
-          </ClipPath>
-        </Defs>
-        <Rect x={38} y={26} width={84} height={24} rx={12} fill={palette.window} />
-        <G clipPath={`url(#${clipId})`}>
-          <Circle cx={REEL_LEFT.x} cy={REEL_LEFT.y} r={REEL_R + 6} fill={palette.tape} />
-          <Circle cx={REEL_RIGHT.x} cy={REEL_RIGHT.y} r={REEL_R + 1} fill={palette.tape} />
+        {/* Window: a dark frame, the tape packs and the run between them. */}
+        <Rect x={48} y={28} width={104} height={26} rx={13} fill={palette.ink} />
+        <Rect x={52} y={31} width={96} height={20} rx={10} fill={palette.window} />
+        <G clipPath={`url(#window-${id})`}>
+          <Circle cx={REEL_LEFT.x} cy={REEL_LEFT.y} r={PACK_R} fill={palette.tape} />
+          <Circle cx={REEL_RIGHT.x} cy={REEL_RIGHT.y} r={PACK_R} fill={palette.tape} />
+          <Rect
+            x={REEL_LEFT.x}
+            y={49}
+            width={REEL_RIGHT.x - REEL_LEFT.x}
+            height={1.6}
+            fill={palette.tape}
+          />
+          {[94, 97, 100, 103, 106].map((x) => (
+            <Line
+              key={x}
+              x1={x}
+              y1={x === 100 ? 34 : 35.5}
+              x2={x}
+              y2={x === 100 ? 41 : 39.5}
+              stroke={palette.hub}
+              strokeOpacity={0.35}
+              strokeWidth={0.8}
+            />
+          ))}
         </G>
-        <Rect
-          x={38}
-          y={26}
-          width={84}
-          height={24}
-          rx={12}
-          fill="none"
-          stroke={palette.ink}
-          strokeOpacity={0.4}
-        />
         {!spinning && (
           <>
-            <Reel cx={REEL_LEFT.x} cy={REEL_LEFT.y} palette={palette} />
-            <Reel cx={REEL_RIGHT.x} cy={REEL_RIGHT.y} palette={palette} />
+            <Hub cx={REEL_LEFT.x} cy={REEL_LEFT.y} palette={palette} />
+            <Hub cx={REEL_RIGHT.x} cy={REEL_RIGHT.y} palette={palette} />
           </>
         )}
 
-        {/* Head opening along the bottom. */}
-        <Path d="M34 99 L42 78 H118 L126 99 Z" fill={palette.window} fillOpacity={0.55} />
-        <Circle cx={54} cy={90} r={3.5} fill={palette.shell} />
-        <Circle cx={106} cy={90} r={3.5} fill={palette.shell} />
-        <Rect x={74} y={86} width={12} height={7} rx={1.5} fill={palette.shell} />
+        {/* Head opening: capstan holes, the center pad and guide notches. */}
+        <Path d="M50 124 L60 93 H140 L150 124 Z" fill={palette.shellShade} />
+        <Path d="M50 124 L60 93 H140 L150 124" fill="none" stroke="#ffffff" strokeOpacity={0.08} />
+        <Circle cx={74} cy={108} r={5} fill={palette.window} />
+        <Circle cx={126} cy={108} r={5} fill={palette.window} />
+        <Rect x={92} y={101} width={16} height={9} rx={2} fill={palette.window} />
+        <Rect x={63} y={114} width={5} height={5} rx={1} fill={palette.window} />
+        <Rect x={132} y={114} width={5} height={5} rx={1} fill={palette.window} />
       </Svg>
 
       {spinning && (
         <>
-          <SpinningReel center={REEL_LEFT} scale={scale} palette={palette} />
-          <SpinningReel center={REEL_RIGHT} scale={scale} palette={palette} />
+          <SpinningHub center={REEL_LEFT} scale={scale} palette={palette} />
+          <SpinningHub center={REEL_RIGHT} scale={scale} palette={palette} />
         </>
       )}
     </View>
   );
 }
 
-/** A reel hub with six teeth, centered at (cx, cy) in cassette units. */
-function Reel({ cx, cy, palette }: { cx: number; cy: number; palette: CassettePalette }) {
+function Screw({ cx, cy, palette }: { cx: number; cy: number; palette: CassettePalette }) {
   return (
     <G>
-      <Circle cx={cx} cy={cy} r={REEL_R} fill={palette.hub} />
-      <Circle cx={cx} cy={cy} r={REEL_R - 4.5} fill={palette.window} />
+      <Circle
+        cx={cx}
+        cy={cy}
+        r={3.4}
+        fill={palette.shellShade}
+        stroke="#000000"
+        strokeOpacity={0.35}
+        strokeWidth={0.6}
+      />
+      <Line
+        x1={cx - 2}
+        y1={cy}
+        x2={cx + 2}
+        y2={cy}
+        stroke="#ffffff"
+        strokeOpacity={0.35}
+        strokeWidth={0.8}
+      />
+      <Line
+        x1={cx}
+        y1={cy - 2}
+        x2={cx}
+        y2={cy + 2}
+        stroke="#ffffff"
+        strokeOpacity={0.35}
+        strokeWidth={0.8}
+      />
+    </G>
+  );
+}
+
+/** A reel hub with six teeth, centered at (cx, cy) in cassette units. */
+function Hub({ cx, cy, palette }: { cx: number; cy: number; palette: CassettePalette }) {
+  return (
+    <G>
+      <Circle cx={cx} cy={cy} r={HUB_R} fill={palette.hub} />
+      <Circle cx={cx} cy={cy} r={HUB_R - 3.2} fill={palette.window} />
       {[0, 60, 120, 180, 240, 300].map((angle) => (
         <Rect
           key={angle}
-          x={cx - 1.4}
-          y={cy - REEL_R + 4}
-          width={2.8}
-          height={3.2}
+          x={cx - 1}
+          y={cy - HUB_R + 2.4}
+          width={2}
+          height={2.6}
+          rx={0.4}
           fill={palette.hub}
           transform={`rotate(${angle} ${cx} ${cy})`}
         />
@@ -219,7 +284,7 @@ function Reel({ cx, cy, palette }: { cx: number; cy: number; palette: CassettePa
   );
 }
 
-function SpinningReel({
+function SpinningHub({
   center,
   scale,
   palette,
@@ -237,14 +302,14 @@ function SpinningReel({
   }, [reducedMotion, rotation]);
   const spin = useAnimatedStyle(() => ({ transform: [{ rotate: `${rotation.get()}deg` }] }));
 
-  const size = REEL_R * 2 * scale;
+  const size = HUB_R * 2 * scale;
   return (
     <Animated.View
       style={[
         {
           position: 'absolute',
-          left: (center.x - REEL_R) * scale,
-          top: (center.y - REEL_R) * scale,
+          left: (center.x - HUB_R) * scale,
+          top: (center.y - HUB_R) * scale,
           width: size,
           height: size,
         },
@@ -254,9 +319,9 @@ function SpinningReel({
       <Svg
         width={size}
         height={size}
-        viewBox={`${center.x - REEL_R} ${center.y - REEL_R} ${REEL_R * 2} ${REEL_R * 2}`}
+        viewBox={`${center.x - HUB_R} ${center.y - HUB_R} ${HUB_R * 2} ${HUB_R * 2}`}
       >
-        <Reel cx={center.x} cy={center.y} palette={palette} />
+        <Hub cx={center.x} cy={center.y} palette={palette} />
       </Svg>
     </Animated.View>
   );
