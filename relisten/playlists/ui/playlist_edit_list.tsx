@@ -24,12 +24,14 @@ import {
   type DragPlan,
   type DropSlot,
   type EditItem,
+  type EditMetrics,
   dragLead,
   dragSource,
   editItems,
   editMetrics,
   gaplessY,
   isFramed,
+  itemHeight,
   itemTops,
   nearestSlot,
   planGroupDrag,
@@ -104,12 +106,15 @@ export function PlaylistEditList({
   layout,
   header,
   initialAnchor,
+  onTopRowChange,
 }: {
   playlistId: string;
   layout: PlaylistLayout;
   header: ReactElement;
   /** The row the reading view had at the top; editing opens there. */
   initialAnchor?: PlaylistScrollAnchor | null;
+  /** The row now at the top, or null while the header still shows, so reading can reopen there. */
+  onTopRowChange?: (anchor: PlaylistScrollAnchor | null) => void;
 }) {
   'use no memo';
   const realm = useRealm();
@@ -134,6 +139,13 @@ export function PlaylistEditList({
   // than the anchor's offset at first and the scroll stops early. The target
   // is kept and retried as content grows, until reached or the listener scrolls.
   const pendingOffset = useRef<number | null>(null);
+  // Hidden until it reaches the anchor, so it never shows the top and jumps.
+  const [positioned, setPositioned] = useState(!initialAnchor);
+
+  const settle = () => {
+    pendingOffset.current = null;
+    setPositioned(true);
+  };
 
   const scrollToPending = (contentLength: number) => {
     const offset = pendingOffset.current;
@@ -145,7 +157,7 @@ export function PlaylistEditList({
     // near the end can't be scrolled to the top).
     const allRows = headerLayoutHeight.current + totalHeight(items, metrics);
     if (contentLength >= Math.min(offset + viewportHeight.current, allRows)) {
-      pendingOffset.current = null;
+      settle();
     }
   };
 
@@ -164,7 +176,19 @@ export function PlaylistEditList({
     if (index > 0) {
       pendingOffset.current = offsetShowingAtTop(itemTops(items, metrics)[index]);
       scrollToPending(0);
+    } else {
+      settle();
     }
+  };
+
+  // Reports the row at the top once a scroll comes to rest. Mid-drag the list
+  // shows a placeholder and the rows aren't where `items` puts them.
+  const reportTopRow = (offset: number) => {
+    if (dragRef.current) {
+      return;
+    }
+    const y = offset + topInset - headerLayoutHeight.current;
+    onTopRowChange?.(topRowAt(items, metrics, y));
   };
 
   // A row just added, such as text from Add Text, goes at the end, which can
@@ -544,6 +568,12 @@ export function PlaylistEditList({
     onScroll: (event) => {
       scrollY.value = event.contentOffset.y;
     },
+    onEndDrag: (event) => {
+      runOnJS(reportTopRow)(event.contentOffset.y);
+    },
+    onMomentumEnd: (event) => {
+      runOnJS(reportTopRow)(event.contentOffset.y);
+    },
   });
 
   const data = useMemo(() => listData(items, drag), [items, drag]);
@@ -601,7 +631,8 @@ export function PlaylistEditList({
               contentHeight.value = height;
               scrollToPending(height);
             }}
-            onScrollBeginDrag={() => (pendingOffset.current = null)}
+            onScrollBeginDrag={settle}
+            style={positioned ? undefined : styles.hidden}
             keyboardShouldPersistTaps="handled"
             contentContainerStyle={scrollProps.contentContainerStyle}
             contentInsetAdjustmentBehavior={scrollProps.contentInsetAdjustmentBehavior}
@@ -640,6 +671,25 @@ function anchorIndex(items: EditItem[], anchor: PlaylistScrollAnchor): number {
     (item) => item.kind === 'track' && item.row.entry.entryId === anchor.entryId
   );
   return entry === firstEntry ? groupStart : entry;
+}
+
+/**
+ * The anchor for content position `y`, the top of the visible rows: the first
+ * row mostly below it. A track names its entry; a link line, intro or text
+ * names its group, which reading opens at the group's first row. Null while
+ * the first row, and so the header, is at the top.
+ */
+function topRowAt(items: EditItem[], metrics: EditMetrics, y: number): PlaylistScrollAnchor | null {
+  const tops = itemTops(items, metrics);
+  const index = items.findIndex((item, i) => tops[i] + itemHeight(item, metrics) / 2 > y);
+  const item = items[index];
+  if (index <= 0 || !item) {
+    return null;
+  }
+  return {
+    segmentId: item.group.segment.segmentId,
+    entryId: item.kind === 'track' ? item.row.entry.entryId : undefined,
+  };
 }
 
 /**
@@ -712,6 +762,7 @@ function listData(items: EditItem[], drag: DragState | null): DisplayItem[] {
 }
 
 const styles = StyleSheet.create({
+  hidden: { opacity: 0 },
   floating: { position: 'absolute', left: 0, right: 0 },
   added: {
     ...StyleSheet.absoluteFill,

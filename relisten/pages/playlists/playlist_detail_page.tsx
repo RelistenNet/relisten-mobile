@@ -64,9 +64,14 @@ export default function PlaylistDetailPage() {
   // is a ref, so typing doesn't re-render the page.
   const changedDetails = useRef<Partial<Draft>>({});
   const [downloadedOnly, setDownloadedOnly] = useState(false);
-  // The reading view's top row, so Edit opens at the same place.
+  // The row at the top of whichever list shows, so switching between reading
+  // and editing keeps the listener's place. Both lists report it as scrolls
+  // settle; `openAt` is the place the list being switched to opens.
   const topRow = useRef<PlaylistScrollAnchor | null>(null);
-  const [editAnchor, setEditAnchor] = useState<PlaylistScrollAnchor | null>(null);
+  const [openAt, setOpenAt] = useState<PlaylistScrollAnchor | null>(null);
+  const reportTopRow = (anchor: PlaylistScrollAnchor | null) => {
+    topRow.current = anchor;
+  };
   const search = usePlaylistSearch();
   const nameInput = useRef<TextInputInstance>(null);
   const [focusName, setFocusName] = useState(false);
@@ -148,11 +153,12 @@ export default function PlaylistDetailPage() {
   };
   const startEditing = () => {
     changedDetails.current = {};
-    setEditAnchor(topRow.current);
+    setOpenAt(topRow.current);
     setInitialDraft({ name, description });
   };
   const finishEditing = () => {
     commitDetails(realm, playlistId, changedDetails);
+    setOpenAt(topRow.current);
     setInitialDraft(null);
     setFocusName(false);
     syncService.flush();
@@ -174,7 +180,8 @@ export default function PlaylistDetailPage() {
     setFocusName(true);
     changedDetails.current = {};
     // Rename starts at the top, where the name field is.
-    setEditAnchor(null);
+    topRow.current = null;
+    setOpenAt(null);
     setInitialDraft({ name, description });
   };
 
@@ -276,7 +283,8 @@ export default function PlaylistDetailPage() {
         <PlaylistEditList
           playlistId={playlistId}
           layout={layout}
-          initialAnchor={editAnchor}
+          initialAnchor={openAt}
+          onTopRowChange={reportTopRow}
           header={
             <EditHeader
               initialDraft={initialDraft}
@@ -295,9 +303,8 @@ export default function PlaylistDetailPage() {
           editable
           downloadedOnly={downloadedOnly}
           search={search}
-          onTopRowChange={(anchor) => {
-            topRow.current = anchor;
-          }}
+          initialAnchor={openAt}
+          onTopRowChange={reportTopRow}
           emptyText={
             isLoading(playlist)
               ? notLoadedText(online)

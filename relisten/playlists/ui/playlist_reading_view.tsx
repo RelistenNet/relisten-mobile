@@ -73,6 +73,7 @@ export function PlaylistReadingList({
   header,
   emptyText,
   emptyAction,
+  initialAnchor,
   onTopRowChange,
 }: {
   playlistId: string;
@@ -86,6 +87,8 @@ export function PlaylistReadingList({
   emptyText: string;
   /** A way out of an empty playlist, such as Add Tracks. */
   emptyAction?: { label: string; onPress: () => void };
+  /** A row to open with at the top, such as the one editing ended on. */
+  initialAnchor?: PlaylistScrollAnchor | null;
   /** The row now at the top, or null while the header still shows. */
   onTopRowChange?: (anchor: PlaylistScrollAnchor | null) => void;
 }) {
@@ -114,7 +117,14 @@ export function PlaylistReadingList({
       playlistViewRows(searchedGroups(downloadedOnly ? downloadedGroups(groups) : groups, query)),
     [groups, downloadedOnly, query]
   );
-  const topRow = useTopRowTracker(viewRows, useHeaderHeight(), onTopRowChange);
+  const headerHeight = useHeaderHeight();
+  const rowPositions = useRowPositions(
+    listRef,
+    viewRows,
+    headerHeight,
+    initialAnchor,
+    onTopRowChange
+  );
   const searching = query.trim() !== '';
   const playingSegmentId = playingEntryId
     ? layout.groups[layout.entryPositions.get(playingEntryId)?.groupIndex ?? -1]?.segment.segmentId
@@ -158,9 +168,11 @@ export function PlaylistReadingList({
       }
       keyboardShouldPersistTaps="handled"
       keyboardDismissMode="on-drag"
-      CellRendererComponent={topRow.CellRendererComponent}
-      onScrollEndDrag={topRow.report}
-      onMomentumScrollEnd={topRow.report}
+      style={rowPositions.style}
+      CellRendererComponent={rowPositions.CellRendererComponent}
+      onScrollBeginDrag={rowPositions.onScrollBeginDrag}
+      onScrollEndDrag={rowPositions.report}
+      onMomentumScrollEnd={rowPositions.report}
       ListEmptyComponent={
         <View className="items-center px-6 py-8" style={{ gap: 12 }}>
           <RelistenText className="text-center text-gray-400">
@@ -219,19 +231,37 @@ type CellProps = ComponentProps<
   NonNullable<FlatListProps<PlaylistViewRow>['CellRendererComponent']>
 >;
 
+/** How many estimated scrolls to try before showing the list wherever it is. */
+const OPEN_AT_ROW_TRIES = 8;
+/** How long after reaching the opening row to keep it there as rows above settle. */
+const OPEN_AT_ROW_SETTLE_MS = 300;
+
 /**
- * Reports the row at the top of the screen to `onTopRowChange` whenever a
- * scroll comes to rest. The list runs under the translucent navigation bar,
- * so the top is `headerHeight` below the scroll offset; rows tucked under the
- * bar don't count. Cells record their own positions, since the list only
- * knows which rows are mounted, not where. While the first row is at the top,
- * so is the header, and there is no place to keep.
+ * Tracks where rows are, for two jobs. It reports the row at the top of the
+ * screen to `onTopRowChange` whenever a scroll comes to rest, and it opens the
+ * list with `anchor`'s row at the top.
+ *
+ * The list runs under the translucent navigation bar, so the top is
+ * `headerHeight` below the scroll offset; rows tucked under the bar don't
+ * count. Cells record their own positions, since the list only knows which
+ * rows are mounted, not where. While the first row is at the top, so is the
+ * header, and there is no place to keep.
+ *
+ * Rows have no fixed height, and the list only renders rows near the scroll
+ * position, so the opening row's position isn't known until the list scrolls
+ * near it. Opening scrolls to an estimate from the nearest row that has laid
+ * out, and again as closer rows lay out, until the row itself has. The list
+ * stays hidden until then, so it never shows the top and jumps.
  */
-function useTopRowTracker(
+function useRowPositions(
+  listRef: React.RefObject<FlatList<PlaylistViewRow> | null>,
   rows: PlaylistViewRow[],
   headerHeight: number,
+  anchor: PlaylistScrollAnchor | null | undefined,
   onTopRowChange: ((anchor: PlaylistScrollAnchor | null) => void) | undefined
 ) {
+  const [target] = useState(() => (anchor ? rowIndex(rows, anchor) : -1));
+  const [positioned, setPositioned] = useState(target <= 0);
   const latest = useRef({ rows, headerHeight, onTopRowChange });
   useEffect(() => {
     latest.current = { rows, headerHeight, onTopRowChange };
@@ -241,6 +271,45 @@ function useTopRowTracker(
   const [tracker] = useState(() => {
     // By row index; a cell lays out again when rows above it change.
     const frames = new Map<number, { y: number; height: number }>();
+    const opening = { pending: target > 0, tries: 0, scheduled: false };
+
+    const finishOpening = () => {
+      opening.pending = false;
+      setPositioned(true);
+    };
+
+    const scrollTowardTarget = () => {
+      opening.scheduled = false;
+      if (!opening.pending) {
+        return;
+      }
+
+      const inset = latest.current.headerHeight;
+      const frame = frames.get(target);
+      if (frame) {
+        listRef.current?.scrollToOffset({ offset: frame.y - inset, animated: false });
+        setPositioned(true);
+        setTimeout(finishOpening, OPEN_AT_ROW_SETTLE_MS);
+        return;
+      }
+
+      opening.tries += 1;
+      const nearest = nearestFrame(frames, target);
+      if (!nearest || opening.tries > OPEN_AT_ROW_TRIES) {
+        finishOpening();
+        return;
+      }
+      const estimate = nearest.y + (target - nearest.index) * averageHeight(frames);
+      listRef.current?.scrollToOffset({ offset: estimate - inset, animated: false });
+    };
+
+    // Cells lay out in batches; scroll once per frame, after the batch.
+    const scheduleScroll = () => {
+      if (opening.pending && !opening.scheduled) {
+        opening.scheduled = true;
+        requestAnimationFrame(scrollTowardTarget);
+      }
+    };
 
     function CellRendererComponent({ index, onLayout, ...cell }: CellProps) {
       return (
@@ -250,6 +319,7 @@ function useTopRowTracker(
             onLayout?.(event);
             const { y, height } = event.nativeEvent.layout;
             frames.set(index, { y, height });
+            scheduleScroll();
           }}
         />
       );
@@ -277,10 +347,51 @@ function useTopRowTracker(
       );
     };
 
-    return { CellRendererComponent, report };
+    // The listener's own scroll wins over opening at the anchor.
+    const onScrollBeginDrag = () => {
+      if (opening.pending) {
+        finishOpening();
+      }
+    };
+
+    return { CellRendererComponent, report, onScrollBeginDrag };
   });
-  return tracker;
+
+  return { ...tracker, style: positioned ? undefined : HIDDEN };
 }
+
+function nearestFrame(frames: Map<number, { y: number; height: number }>, index: number) {
+  let nearest: { index: number; y: number } | undefined;
+  for (const [i, frame] of frames) {
+    if (nearest === undefined || Math.abs(i - index) < Math.abs(nearest.index - index)) {
+      nearest = { index: i, y: frame.y };
+    }
+  }
+  return nearest;
+}
+
+function averageHeight(frames: Map<number, { y: number; height: number }>): number {
+  let total = 0;
+  for (const frame of frames.values()) {
+    total += frame.height;
+  }
+  return frames.size > 0 ? total / frames.size : 0;
+}
+
+/** The row for an anchor: its entry, or the group's first row when there is none. */
+function rowIndex(rows: PlaylistViewRow[], anchor: PlaylistScrollAnchor): number {
+  if (anchor.entryId !== undefined) {
+    const entry = rows.findIndex(
+      (row) => row.kind === 'entry' && row.row.entry.entryId === anchor.entryId
+    );
+    if (entry >= 0) {
+      return entry;
+    }
+  }
+  return rows.findIndex((row) => row.segmentId === anchor.segmentId);
+}
+
+const HIDDEN = { opacity: 0 };
 
 /**
  * Search inside a playlist. The screen's toolbar opens it, which shows a
