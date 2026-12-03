@@ -1,0 +1,140 @@
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { computeRewind, longestStreak } from '@/relisten/rewind/compute_rewind';
+import { buildRewindDeck } from '@/relisten/rewind/rewind_deck';
+import type { RewindPart, RewindPlay } from '@/relisten/rewind/rewind_play';
+
+// Day boundaries are the device's; these cases are written in Pacific time.
+const originalTz = process.env.TZ;
+beforeAll(() => {
+  process.env.TZ = 'America/Los_Angeles';
+});
+afterAll(() => {
+  process.env.TZ = originalTz;
+});
+
+let counter = 0;
+function play(
+  playedAt: string,
+  overrides: Partial<Omit<RewindPlay, 'playedAt'>> & { parts?: RewindPart[] } = {}
+): RewindPlay {
+  counter += 1;
+  return {
+    playedAt: new Date(playedAt),
+    isSonos: false,
+    artist: { uuid: 'gd', name: 'Grateful Dead' },
+    show: { uuid: `show-${counter}`, displayDate: '1977-05-08' },
+    source: { uuid: `source-${counter}`, isSoundboard: true },
+    track: { uuid: `track-${counter}`, title: 'Track', durationSeconds: 300 },
+    normalized: (overrides.parts?.length ?? 0) > 0,
+    parts: [],
+    ...overrides,
+  };
+}
+
+const part = (ordinal: number, songId?: string, segueAfter = false): RewindPart => ({
+  ordinal,
+  songId,
+  songName: songId ? songId.toUpperCase() : undefined,
+  segueAfter,
+});
+
+describe('setlist', () => {
+  it('credits every song in a multi-part track', () => {
+    const stats = computeRewind(2026, [
+      play('2026-03-01T20:00:00', { parts: [part(0, 'scarlet', true), part(1, 'fire')] }),
+    ]);
+
+    expect(stats.setlist.songs.map((song) => song.id).sort()).toEqual(['fire', 'scarlet']);
+    expect(stats.setlist.segue).toMatchObject({ from: 'SCARLET', to: 'FIRE', plays: 1 });
+  });
+
+  it('makes no segue across an unmatched part', () => {
+    const stats = computeRewind(2026, [
+      play('2026-03-01T20:00:00', {
+        parts: [part(0, 'a', true), part(1, undefined, true), part(2, 'b')],
+      }),
+    ]);
+
+    expect(stats.setlist.segue).toBeUndefined();
+  });
+
+  it('reports coverage as the share of plays the catalog normalized', () => {
+    const stats = computeRewind(2026, [
+      play('2026-03-01T20:00:00', { parts: [part(0, 'a')] }),
+      play('2026-03-01T21:00:00'),
+    ]);
+
+    expect(stats.setlist.coverage).toBe(0.5);
+  });
+});
+
+describe('anniversaries', () => {
+  it('counts an 11 PM Pacific play on May 8 for a May 8 show', () => {
+    const stats = computeRewind(2026, [play('2026-05-08T23:00:00-07:00')]);
+
+    expect(stats.anniversaries).toHaveLength(1);
+  });
+
+  it('never matches a show with an unknown day', () => {
+    const stats = computeRewind(2026, [
+      play('2026-05-08T12:00:00', { show: { uuid: 'partial', displayDate: '1977-05-XX' } }),
+    ]);
+
+    expect(stats.anniversaries).toHaveLength(0);
+  });
+});
+
+describe('streaks', () => {
+  const streak = (...times: string[]) => longestStreak(times.map((time) => play(time)));
+
+  it('continues across consecutive days even 40 hours apart', () => {
+    expect(streak('2026-03-02T07:00:00', '2026-03-03T23:00:00')).toBe(2);
+  });
+
+  it('forgives one missing day under 36 hours and counts it', () => {
+    expect(streak('2026-03-02T23:00:00', '2026-03-04T09:00:00')).toBe(3);
+  });
+
+  it('breaks when a missing day leaves 36 hours or more between plays', () => {
+    expect(streak('2026-03-02T21:00:00', '2026-03-04T20:00:00')).toBe(1);
+  });
+
+  it('continues across the spring DST change', () => {
+    expect(streak('2026-03-07T22:00:00', '2026-03-08T22:00:00', '2026-03-09T22:00:00')).toBe(3);
+  });
+});
+
+describe('estimated listening time', () => {
+  it('caps each play at its track length and counts skips by the gap', () => {
+    const stats = computeRewind(2026, [
+      play('2026-03-01T20:00:00', { track: { uuid: 'a', title: 'A', durationSeconds: 1200 } }),
+      play('2026-03-01T20:04:00', { track: { uuid: 'b', title: 'B', durationSeconds: 300 } }),
+      play('2026-03-01T23:00:00', { track: { uuid: 'c', title: 'C', durationSeconds: 600 } }),
+    ]);
+
+    // 4 minutes (skip), 5 minutes (capped), 10 minutes (last play).
+    expect(stats.totals.estimatedSeconds).toBe(240 + 300 + 600);
+  });
+});
+
+describe('deck', () => {
+  it('opens a progress card below 20 shows', () => {
+    const deck = buildRewindDeck(computeRewind(2026, [play('2026-03-01T20:00:00')]));
+
+    expect(deck).toEqual({ kind: 'locked', shows: 1, needed: 20 });
+  });
+
+  it('leaves out the song cards when no songs matched and keeps the rest', () => {
+    const plays = Array.from({ length: 25 }, (_, day) =>
+      play(`2026-04-${String(day + 1).padStart(2, '0')}T20:00:00`)
+    );
+    const deck = buildRewindDeck(computeRewind(2026, plays));
+
+    expect(deck.kind).toBe('deck');
+    if (deck.kind === 'deck') {
+      expect(deck.cards).not.toContain('setlist');
+      expect(deck.cards).not.toContain('version_hunter');
+      expect(deck.cards).toEqual(expect.arrayContaining(['cover', 'tapes', 'clock', 'share']));
+    }
+  });
+});
