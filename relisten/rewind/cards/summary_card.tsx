@@ -10,6 +10,12 @@ import { formatCount, formatDuration, formatShortShowDate } from '@/relisten/rew
 const FG = '#ffffff';
 const ACCENT = RelistenBlue[300];
 const LOGO_ASPECT = 285 / 80;
+// The logo's letters fill its top 68%; the R's swoosh hangs below. The title
+// is sized so its capitals match the letters and nudged up so their tops and
+// baselines line up (measured on device: Archivo's caps sit about a tenth of
+// the font size below the top of the line box).
+const LOGO_HEIGHT = 38;
+const TITLE_SIZE = 38;
 
 interface SummaryRow {
   key: string;
@@ -101,7 +107,7 @@ export function SummaryCard({ stats }: { stats: RewindStats }) {
           resizeMode="contain"
           accessibilityLabel="Relisten"
         />
-        <Text style={styles.title} numberOfLines={1} adjustsFontSizeToFit>
+        <Text style={styles.title} numberOfLines={1}>
           Rewind <Text style={{ color: ACCENT }}>{stats.year}</Text>
         </Text>
       </View>
@@ -174,18 +180,19 @@ const styles = StyleSheet.create({
   },
   header: {
     flexDirection: 'row',
-    alignItems: 'flex-end',
-    gap: 12,
+    alignItems: 'flex-start',
+    gap: 10,
   },
   logo: {
-    height: 46,
-    width: 46 * LOGO_ASPECT,
+    height: LOGO_HEIGHT,
+    width: LOGO_HEIGHT * LOGO_ASPECT,
   },
   title: {
     flex: 1,
     fontFamily: DISPLAY_FONT,
-    fontSize: 42,
-    lineHeight: 46,
+    fontSize: TITLE_SIZE,
+    lineHeight: TITLE_SIZE,
+    marginTop: -Math.round(TITLE_SIZE * 0.1),
     color: FG,
     textTransform: 'uppercase',
     textAlign: 'right',
