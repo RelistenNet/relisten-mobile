@@ -33,7 +33,7 @@
           "audio"
         ]
       },
-      "buildNumber": "6060"
+      "buildNumber": "6061"
     },
     "android": {
       "playStoreUrl": "https://play.google.com/store/apps/details?id=net.relisten.android",
@@ -61,7 +61,7 @@
       },
       "icon": "./assets/ic_playstore.png",
       "package": "net.relisten.android",
-      "versionCode": 6060
+      "versionCode": 6061
     },
     "web": {
       "favicon": "./assets/favicon.png"
