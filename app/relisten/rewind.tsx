@@ -2,9 +2,15 @@ import { MaterialCommunityIcons } from '@expo/vector-icons';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import { useFonts } from 'expo-font';
-import { Pressable, StyleSheet, Text, View } from 'react-native';
-import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { Body, CardFrame, Display, Eyebrow } from '@/relisten/rewind/cards/card_kit';
+import { Pressable, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
+import {
+  Body,
+  CardFrame,
+  Display,
+  Eyebrow,
+  StoryViewportProvider,
+  useStoryViewport,
+} from '@/relisten/rewind/cards/card_kit';
 import { personaTitle } from '@/relisten/rewind/cards/persona_card';
 import { LIGHT_CARDS, RewindCard } from '@/relisten/rewind/cards/rewind_cards';
 import { Cassette } from '@/relisten/rewind/graphics/cassette';
@@ -17,6 +23,7 @@ import { shareCard } from '@/relisten/rewind/share/share_card';
 import { shareDetails } from '@/relisten/rewind/share/share_details';
 import { StoryPlayer } from '@/relisten/rewind/story_player';
 import { useRewind } from '@/relisten/rewind/use_rewind';
+import { PHONE_ASPECT, REWIND_IN_WINDOW } from '@/relisten/rewind/rewind_presentation';
 
 /**
  * Relisten Rewind: the listener's year as a full-screen story. Opens to a
@@ -67,11 +74,41 @@ export default function RewindScreen() {
   }
 
   const showsOwnChrome = state.phase === 'ready' && state.deck.kind === 'deck';
-  return (
+  const story = (
     <View style={styles.root}>
       <StatusBar style="light" />
       {content}
       {!showsOwnChrome && <CloseButton onPress={close} />}
+    </View>
+  );
+  return REWIND_IN_WINDOW ? <StoryWindow onClose={close}>{story}</StoryWindow> : story;
+}
+
+/**
+ * On iPad the story is a phone-shaped window over a dimmed backdrop; a
+ * full-screen story there stretched every card. Tapping outside closes it.
+ */
+function StoryWindow({ onClose, children }: { onClose: () => void; children: React.ReactNode }) {
+  const window = useWindowDimensions();
+  const height = Math.min(window.height - 96, 920);
+  const viewport = {
+    width: Math.round(height * PHONE_ASPECT),
+    height,
+    insetTop: 8,
+    insetBottom: 8,
+  };
+
+  return (
+    <View style={styles.backdrop}>
+      <Pressable
+        style={StyleSheet.absoluteFill}
+        onPress={onClose}
+        accessibilityRole="button"
+        accessibilityLabel="Close Rewind"
+      />
+      <View style={[styles.window, { width: viewport.width, height: viewport.height }]}>
+        <StoryViewportProvider value={viewport}>{children}</StoryViewportProvider>
+      </View>
     </View>
   );
 }
@@ -212,14 +249,14 @@ function MessageCard({
 }
 
 function CloseButton({ onPress, label = 'Close Rewind' }: { onPress: () => void; label?: string }) {
-  const insets = useSafeAreaInsets();
+  const { insetTop } = useStoryViewport();
   return (
     <Pressable
       accessibilityRole="button"
       accessibilityLabel={label}
       onPress={onPress}
       hitSlop={10}
-      style={[styles.close, { top: insets.top + 21 }]}
+      style={[styles.close, { top: insetTop + 21 }]}
     >
       <MaterialCommunityIcons name="close" size={22} color="white" />
     </Pressable>
@@ -230,6 +267,16 @@ const styles = StyleSheet.create({
   root: {
     flex: 1,
     backgroundColor: '#001d24',
+  },
+  backdrop: {
+    flex: 1,
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: 'rgba(0,0,0,0.75)',
+  },
+  window: {
+    borderRadius: 28,
+    overflow: 'hidden',
   },
   loading: {
     flex: 1,

@@ -7,6 +7,7 @@ import { useShouldMakeNetworkRequests } from '@/relisten/util/netinfo';
 import { useEffect } from 'react';
 import { Platform } from 'react-native';
 import { DownloadManager } from '@/relisten/offline/download_manager';
+import { REWIND_IN_WINDOW } from '@/relisten/rewind/rewind_presentation';
 
 export const unstable_settings = {
   anchor: 'tabs',
@@ -68,8 +69,13 @@ export default function TabLayout() {
       />
       <Stack.Screen
         name="rewind"
-        // Full screen like a story; the close button and a swipe down dismiss it.
-        options={{ presentation: 'fullScreenModal', animation: 'fade', gestureEnabled: true }}
+        // Full screen like a story on phones; on iPad a window over the app
+        // (see REWIND_IN_WINDOW). The close button and a swipe down dismiss it.
+        options={{
+          presentation: REWIND_IN_WINDOW ? 'transparentModal' : 'fullScreenModal',
+          animation: 'fade',
+          gestureEnabled: true,
+        }}
       />
       <Stack.Screen name="add-to-playlist" options={sheetOptions([0.6, 0.92])} />
       <Stack.Screen name="guide-text" options={sheetOptions([0.92])} />

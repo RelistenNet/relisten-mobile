@@ -9,14 +9,7 @@ import {
   type ReactNode,
   type RefObject,
 } from 'react';
-import {
-  AccessibilityInfo,
-  Platform,
-  Pressable,
-  StyleSheet,
-  useWindowDimensions,
-  View,
-} from 'react-native';
+import { AccessibilityInfo, Platform, Pressable, StyleSheet, View } from 'react-native';
 import Animated, {
   cancelAnimation,
   Easing,
@@ -28,8 +21,14 @@ import Animated, {
   withTiming,
   type SharedValue,
 } from 'react-native-reanimated';
-import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { CardSurfaceProvider, SHARE_FRAME, SHARE_SURFACE } from '@/relisten/rewind/cards/card_kit';
+import {
+  CardSurfaceProvider,
+  SHARE_FRAME,
+  SHARE_SURFACE,
+  SHARE_VIEWPORT,
+  StoryViewportProvider,
+  useStoryViewport,
+} from '@/relisten/rewind/cards/card_kit';
 
 const CARD_MS = 7000;
 
@@ -68,8 +67,7 @@ export function StoryPlayer({
   /** What VoiceOver reads for each card. */
   cardLabel: (index: number) => string;
 }) {
-  const insets = useSafeAreaInsets();
-  const { width } = useWindowDimensions();
+  const viewport = useStoryViewport();
   const reducedMotion = useReducedMotion();
   const screenReader = useScreenReaderEnabled();
   const autoAdvance = !reducedMotion && !screenReader;
@@ -134,7 +132,9 @@ export function StoryPlayer({
           accessibilityElementsHidden
           importantForAccessibility="no-hide-descendants"
         >
-          <CardSurfaceProvider value={SHARE_SURFACE}>{renderCard(index)}</CardSurfaceProvider>
+          <StoryViewportProvider value={SHARE_VIEWPORT}>
+            <CardSurfaceProvider value={SHARE_SURFACE}>{renderCard(index)}</CardSurfaceProvider>
+          </StoryViewportProvider>
         </View>
       )}
 
@@ -162,11 +162,11 @@ export function StoryPlayer({
           const { locationX } = event.nativeEvent;
           // The left third goes back; the rest goes forward. On the first card
           // there's nothing to go back to, so every tap goes forward.
-          goTo(index > 0 && locationX < width / 3 ? index - 1 : index + 1);
+          goTo(index > 0 && locationX < viewport.width / 3 ? index - 1 : index + 1);
         }}
       />
 
-      <View style={[styles.chrome, { paddingTop: insets.top + 8 }]} pointerEvents="box-none">
+      <View style={[styles.chrome, { paddingTop: viewport.insetTop + 8 }]} pointerEvents="box-none">
         <View
           style={styles.bars}
           accessibilityElementsHidden
@@ -188,7 +188,7 @@ export function StoryPlayer({
 
       {!autoAdvance && (
         <View
-          style={[styles.stepper, { paddingBottom: insets.bottom + 16 }]}
+          style={[styles.stepper, { paddingBottom: viewport.insetBottom + 16 }]}
           pointerEvents="box-none"
         >
           <ChromeButton

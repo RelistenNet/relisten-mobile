@@ -1,5 +1,5 @@
-import { Image, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
-import { SHARE_FRAME, useCardSurface } from '@/relisten/rewind/cards/card_kit';
+import { Image, StyleSheet, Text, View } from 'react-native';
+import { useCardSurface, useStoryViewport } from '@/relisten/rewind/cards/card_kit';
 import RelistenWhite from '@/assets/relisten_white.png';
 import { RelistenBlue } from '@/relisten/relisten_blue';
 import type { RewindStats } from '@/relisten/rewind/compute_rewind';
@@ -45,8 +45,7 @@ const SCREEN_PADDING = { top: 124, bottom: 28 };
  */
 export function SummaryCard({ stats }: { stats: RewindStats }) {
   const surface = useCardSurface();
-  const window = useWindowDimensions();
-  const height = surface.kind === 'share' ? SHARE_FRAME.height : window.height;
+  const { height } = useStoryViewport();
   const padding =
     surface.kind === 'share'
       ? { top: surface.insetTop, bottom: surface.insetBottom }

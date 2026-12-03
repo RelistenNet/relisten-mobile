@@ -14,6 +14,7 @@ import {
   type TextStyle,
   type ViewStyle,
 } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Svg, { Line } from 'react-native-svg';
 import { DISPLAY_FONT, LEAD_FONT, MONO_BOLD } from '@/relisten/rewind/graphics/fonts';
 
@@ -46,6 +47,13 @@ export const SCREEN_SURFACE: CardSurface = {
 /** The shared image's frame in points, rendered at 1080 × 1920 pixels. */
 export const SHARE_FRAME = { width: 405, height: 720, pixelWidth: 1080, pixelHeight: 1920 };
 
+export const SHARE_VIEWPORT: StoryViewport = {
+  width: SHARE_FRAME.width,
+  height: SHARE_FRAME.height,
+  insetTop: 0,
+  insetBottom: 0,
+};
+
 export const SHARE_SURFACE: CardSurface = {
   kind: 'share',
   insetTop: 76,
@@ -61,9 +69,39 @@ export function useCardSurface() {
   return useContext(CardSurfaceContext);
 }
 
+/**
+ * The area the story is drawn in and the insets the device takes from it:
+ * the phone's screen, the phone-shaped window Rewind opens in on iPad, or
+ * the share frame. Cards size themselves from this, never from the window.
+ */
+export interface StoryViewport {
+  width: number;
+  height: number;
+  insetTop: number;
+  insetBottom: number;
+}
+
+const StoryViewportContext = createContext<StoryViewport | undefined>(undefined);
+
+export const StoryViewportProvider = StoryViewportContext.Provider;
+
+/** The provided viewport, or the whole window and its safe-area insets. */
+export function useStoryViewport(): StoryViewport {
+  const window = useWindowDimensions();
+  const insets = useSafeAreaInsets();
+  return (
+    useContext(StoryViewportContext) ?? {
+      width: window.width,
+      height: window.height,
+      insetTop: insets.top,
+      insetBottom: insets.bottom,
+    }
+  );
+}
+
 /** The drawable width inside a card, for charts sized in points. */
 export function useCardContentWidth() {
-  const { width } = useWindowDimensions();
+  const { width } = useStoryViewport();
   return Math.min(width, 520) - CARD_PADDING_X * 2;
 }
 
