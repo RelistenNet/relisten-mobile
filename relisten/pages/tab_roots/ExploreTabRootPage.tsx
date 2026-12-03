@@ -1,4 +1,5 @@
 import { NonIdealState } from '@/relisten/components/non_ideal_state';
+import { usePlaylistsEnabled } from '@/relisten/feature_gates/playlists_gate';
 import { showDownloadedMode } from '@/relisten/library/downloaded_mode';
 import { DeepCutsSection, LiveSection } from '@/relisten/pages/explore/live_section';
 import { useLiveListeners } from '@/relisten/pages/explore/use_live_listeners';
@@ -19,6 +20,7 @@ import { ScrollView, View } from 'react-native';
  * requests: Always Offline or no network at all.
  */
 export default function ExploreTabRootPage() {
+  const playlistsEnabled = usePlaylistsEnabled();
   const scrollProps = usePlayerBottomScrollViewProps({});
   const online = useShouldMakeNetworkRequests();
   // Live and Deep Cuts read the same summary, so it's fetched once here.
@@ -33,7 +35,7 @@ export default function ExploreTabRootPage() {
           <>
             <LiveSection {...live} />
             <TodayInHistorySection />
-            <PopularPlaylistsSection />
+            {playlistsEnabled && <PopularPlaylistsSection />}
             <DeepCutsSection {...live} />
           </>
         ) : (

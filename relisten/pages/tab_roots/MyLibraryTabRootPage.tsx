@@ -1,4 +1,5 @@
 import { ListRow } from '@/relisten/components/list_row';
+import { usePlaylistsEnabled } from '@/relisten/feature_gates/playlists_gate';
 import { SubtitleText } from '@/relisten/components/row_subtitle';
 import { SectionHeader } from '@/relisten/components/section_header';
 import plur from 'plur';
@@ -34,6 +35,7 @@ import { TouchableOpacity, View } from 'react-native';
  * those tracks playable. The account is a header button rather than a row.
  */
 export default function MyLibraryTabRootPage() {
+  const playlistsEnabled = usePlaylistsEnabled();
   useEffect(() => {
     logTabRootDebug('myLibrary.page mount');
     return () => logTabRootDebug('myLibrary.page unmount');
@@ -55,7 +57,7 @@ export default function MyLibraryTabRootPage() {
           header={
             <View className="pt-2">
               <ActiveDownloads />
-              <MyPlaylistsSection downloadedOnly />
+              {playlistsEnabled && <MyPlaylistsSection downloadedOnly />}
             </View>
           }
         />
@@ -65,7 +67,7 @@ export default function MyLibraryTabRootPage() {
             <View className="pt-2">
               <AccountEntryCard />
               <ActiveDownloads />
-              <MyPlaylistsSection />
+              {playlistsEnabled && <MyPlaylistsSection />}
               <FavoriteVenues />
               <RecentListening />
             </View>

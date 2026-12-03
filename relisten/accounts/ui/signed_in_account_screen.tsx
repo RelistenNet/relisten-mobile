@@ -1,3 +1,7 @@
+import {
+  usePlaylistsEnabled,
+  useSyncedLibraryDescription,
+} from '@/relisten/feature_gates/playlists_gate';
 import { usePlayerBottomScrollViewProps } from '@/relisten/player/ui/player_bar_layout';
 import { AccountErrorNotice } from '@/relisten/accounts/ui/account_error_notice';
 import { AccountAvatar } from '@/relisten/accounts/ui/account_avatar';
@@ -60,6 +64,8 @@ export function SignedInAccountScreen({
   username,
   usernameReviewNeeded,
 }: SignedInAccountScreenProps) {
+  const playlistsEnabled = usePlaylistsEnabled();
+  const syncedLibrary = useSyncedLibraryDescription();
   const [showDiagnostics, setShowDiagnostics] = useState(false);
   // Keeps the last rows clear of the mini player now that this screen sits in a tab.
   const scrollProps = usePlayerBottomScrollViewProps({});
@@ -76,7 +82,7 @@ export function SignedInAccountScreen({
         <AccountAvatar username={username} size={72} />
         <RelistenText className="mt-3 text-2xl font-bold">@{username}</RelistenText>
         <RelistenText className="mt-1 text-center text-gray-400">
-          Your favorites and playlists sync to this account.
+          Your {syncedLibrary} sync to this account.
         </RelistenText>
       </View>
 
@@ -118,7 +124,7 @@ export function SignedInAccountScreen({
             valueClassName={syncValueClass(syncState)}
           />
         )}
-        <PlaylistSyncRow />
+        {playlistsEnabled && <PlaylistSyncRow />}
       </SettingsGroup>
 
       <ConnectedAppsGroup />
@@ -180,7 +186,7 @@ export function SignedInAccountScreen({
       {showDiagnostics && (
         <View className="pb-8">
           <FavoriteDiagnostics />
-          <PlaylistDiagnostics />
+          {playlistsEnabled && <PlaylistDiagnostics />}
         </View>
       )}
     </ScrollView>

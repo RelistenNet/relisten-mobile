@@ -92,6 +92,10 @@ vi.mock('@/relisten/player/relisten_player_queue_hooks', () => ({
 }));
 vi.mock('@/relisten/player/relisten_player_hooks', () => ({ useRelistenPlayer: () => ({}) }));
 vi.mock('@/relisten/playlists/playlist_hooks', () => ({ trackIdForSourceTrack: vi.fn() }));
+vi.mock('@/relisten/feature_gates/playlists_gate', () => ({
+  usePlaylistsEnabled: () => true,
+  withoutPlaylistActions: (actions: unknown) => actions,
+}));
 vi.mock('@/relisten/util/push_show', () => ({
   usePushShowRespectingUserSettings: () => ({ pushShow: harness.pushShow }),
 }));

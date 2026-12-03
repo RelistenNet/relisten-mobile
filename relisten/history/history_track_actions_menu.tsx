@@ -1,4 +1,8 @@
 import { nativeMenuIcons } from '@/relisten/components/menus/native_menu_icons';
+import {
+  usePlaylistsEnabled,
+  withoutPlaylistActions,
+} from '@/relisten/feature_gates/playlists_gate';
 import { NativeMenuView, type MenuAction } from '@/relisten/components/menus/native_menu_view';
 import {
   showHistoryQueueConfirmation,
@@ -89,6 +93,7 @@ export function HistoryTrackActionsMenu({
   onSelect,
   sourceTrack,
 }: HistoryTrackActionsMenuProps) {
+  const playlistsEnabled = usePlaylistsEnabled();
   const player = useRelistenPlayer();
   const router = useRouter();
   const goToShow = useGoToShow();
@@ -151,7 +156,7 @@ export function HistoryTrackActionsMenu({
       accessibilityHint={accessibilityHint}
       accessibilityLabel={accessibilityLabel}
       accessibilityRole={accessibilityRole}
-      actions={actions}
+      actions={withoutPlaylistActions(actions, playlistsEnabled)}
       onPressAction={({ nativeEvent }) => {
         if (!handleSongAction(nativeEvent.event)) {
           handleAction(nativeEvent.event as HistoryTrackActionId);

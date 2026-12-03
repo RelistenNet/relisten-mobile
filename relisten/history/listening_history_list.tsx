@@ -1,4 +1,5 @@
 import { type HistorySelection } from '@/relisten/history/history_selection';
+import { usePlaylistsEnabled } from '@/relisten/feature_gates/playlists_gate';
 import {
   RelistenSectionList,
   type RelistenSectionData,
@@ -27,6 +28,8 @@ export function ListeningHistoryList({
   stickySectionHeadersEnabled = true,
   ...props
 }: ListeningHistoryListProps) {
+  // Selecting history rows only adds them to a playlist.
+  const startSelection = usePlaylistsEnabled() ? onStartSelection : undefined;
   const sections = useMemo<RelistenSectionData<PlaybackHistoryEntry>>(() => {
     const byDate = new Map<string, PlaybackHistoryEntry[]>();
 
@@ -55,9 +58,9 @@ export function ListeningHistoryList({
 
   const renderItem = useCallback(
     ({ item }: Parameters<ListRenderItem<PlaybackHistoryEntry>>[0]): ReactElement => (
-      <ListeningHistoryRow entry={item} selection={selection} onStartSelection={onStartSelection} />
+      <ListeningHistoryRow entry={item} selection={selection} onStartSelection={startSelection} />
     ),
-    [onStartSelection, selection]
+    [startSelection, selection]
   );
 
   return (

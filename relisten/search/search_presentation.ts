@@ -46,6 +46,8 @@ export interface PresentSearchOptions {
   mode: SearchMode;
   /** Whether this device has a visible row for the playlist. */
   hasLocalPlaylist: (playlistId: string) => boolean;
+  /** False while the playlists gate is off: no playlist rows, local or remote. */
+  includePlaylists?: boolean;
 }
 
 /**
@@ -60,12 +62,14 @@ export interface PresentSearchOptions {
  */
 export function presentSearch(
   state: SearchSessionState,
-  { online, mode, hasLocalPlaylist }: PresentSearchOptions
+  { online, mode, hasLocalPlaylist, includePlaylists = true }: PresentSearchOptions
 ): SearchPresentation {
   const { inputs, response, responseInputs } = state;
   const wantsCatalog = inputs.scope !== 'playlists';
   const wantsPlaylists =
-    mode === 'explore' && (inputs.scope === 'all' || inputs.scope === 'playlists');
+    includePlaylists &&
+    mode === 'explore' &&
+    (inputs.scope === 'all' || inputs.scope === 'playlists');
   const catalogOr = (catalog: CatalogPresentation): CatalogPresentation =>
     wantsCatalog ? catalog : { kind: 'none' };
   const playlistsOr = (playlists: PlaylistPresentation): PlaylistPresentation =>

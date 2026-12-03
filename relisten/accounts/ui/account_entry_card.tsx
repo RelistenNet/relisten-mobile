@@ -1,3 +1,4 @@
+import { useSyncedLibraryDescription } from '@/relisten/feature_gates/playlists_gate';
 import { accountPath } from '@/relisten/accounts/ui/account_routes';
 import { useAccount } from '@/relisten/accounts/account_context';
 import { RelistenButton } from '@/relisten/components/relisten_button';
@@ -26,6 +27,7 @@ export function AccountEntryCard() {
 }
 
 function SignInPrompt() {
+  const syncedLibrary = useSyncedLibraryDescription();
   const router = useRouter();
   const playlists = usePlaylists();
   const shows = useLibraryShowCatalogUuids();
@@ -52,7 +54,7 @@ function SignInPrompt() {
         <View className="flex-1 pr-2">
           <RelistenText className="font-semibold">Keep your library safe</RelistenText>
           <RelistenText className="mt-1 text-sm text-gray-400">
-            Sign in to save your favorites and playlists and use them on your other devices.
+            Sign in to save your {syncedLibrary} and use them on your other devices.
           </RelistenText>
         </View>
         <TouchableOpacity

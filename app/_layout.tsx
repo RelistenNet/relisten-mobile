@@ -46,6 +46,7 @@ import {
   useRootUserSettingsStore,
 } from '@/relisten/realm/root_services';
 import { AccountProvider, useAccountScope } from '@/relisten/accounts/account_context';
+import { StatsigUserSync } from '@/relisten/feature_gates/playlists_gate';
 import { FavoriteSyncCoordinator } from '@/relisten/library/favorite_sync_coordinator';
 import { PlaylistSyncCoordinator } from '@/relisten/playlists/sync/playlist_sync_coordinator';
 import { SonosCoordinator } from '@/relisten/sonos/sonos_coordinator';
@@ -222,6 +223,7 @@ function TabLayout() {
             <RelistenApiProvider>
               <RelistenPlayerProvider>
                 <RelistenCastProvider>
+                  <StatsigUserSync />
                   <PlaybackHistoryReporterComponent />
                   <FavoriteSyncCoordinator />
                   <PlaylistSyncCoordinator />

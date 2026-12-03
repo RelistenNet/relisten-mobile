@@ -1,3 +1,4 @@
+import { playlistsEnabled } from '@/relisten/feature_gates/playlists_gate';
 import { useEffect, useState } from 'react';
 import { AppState } from 'react-native';
 import { useAccountScope } from '@/relisten/accounts/account_context';
@@ -31,7 +32,10 @@ export function PlaylistSyncCoordinator() {
     }
     const claimed = realm.write(() => claimDevicePlaylists(realm, userId));
     if (claimed > 0) {
-      showToast('Saving your playlists to your account.');
+      // Sync runs while the playlists gate is off; only the toast is hidden.
+      if (playlistsEnabled()) {
+        showToast('Saving your playlists to your account.');
+      }
       service.flush();
     }
   }, [realm, service, userId]);

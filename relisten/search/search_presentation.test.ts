@@ -79,6 +79,16 @@ describe('presentSearch', () => {
     expect(presentation.rows).toMatchObject([{ playlist: { name: 'Public jams' } }]);
   });
 
+  it('drops playlist rows the server returns while the playlists gate is off', () => {
+    const presentation = presentSearch(
+      state(response({ results: [card({ name: 'Public jams' })] })),
+      { ...explore, includePlaylists: false }
+    );
+
+    expect(presentation.rows).toEqual([]);
+    expect(presentation.playlists).toEqual({ kind: 'none' });
+  });
+
   it('keeps a successful empty answer empty, and offers a retry for an unavailable half', () => {
     const presentation = presentSearch(
       state(

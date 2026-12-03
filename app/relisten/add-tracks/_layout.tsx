@@ -2,6 +2,7 @@ import { useGlobalSearchParams } from 'expo-router';
 import { Stack } from 'expo-router/stack';
 import { useState } from 'react';
 import { View } from 'react-native';
+import { playlistsGatedRoute } from '@/relisten/feature_gates/playlists_gate';
 import { RelistenBlue } from '@/relisten/relisten_blue';
 import { AddTracksProvider } from '@/relisten/search/ui/add_tracks_context';
 import { AddTracksNoticeBar } from '@/relisten/search/ui/add_tracks_controls';
@@ -13,7 +14,7 @@ import { isRelistenTabGroupSegment } from '@/relisten/util/routes';
  * draws the header, so the sheet's own header stays hidden, and the notice
  * bar sits over every screen because the sheet covers the app's toast.
  */
-export default function AddTracksLayout() {
+function AddTracksLayout() {
   const params = useGlobalSearchParams<{ playlistId: string; tab?: string }>();
   // Global params follow the focused screen, and inner screens push their own,
   // so the sheet keeps the playlist and tab it was opened with.
@@ -44,3 +45,5 @@ export default function AddTracksLayout() {
     </AddTracksProvider>
   );
 }
+
+export default playlistsGatedRoute(AddTracksLayout);
