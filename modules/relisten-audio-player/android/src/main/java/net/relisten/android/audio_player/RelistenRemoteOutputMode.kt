@@ -36,41 +36,34 @@ internal object RelistenRemoteOutput {
 
 /**
  * Remote mode: while a remote output (a Sonos room) plays the listener's queue, the media session
- * fronts the room instead of ExoPlayer.
+ * fronts the room instead of the phone's player.
  *
  * Entering swaps the session's player for a [RelistenRemoteOutputPlayer], so the notification,
  * lock screen, Bluetooth and Android Auto show the room and send their commands to JavaScript.
  * Exiting swaps the local player back. Media3 keeps the service in the foreground while the
- * session's player reports playing, so the remote player's play state drives that too.
+ * session's player reports playing, so the remote player's play state drives that too. The
+ * JavaScript player drives the local player directly, so the swap never changes what it sees.
  *
- * While the room plays, this holds a partial wake lock. ExoPlayer released its own when local
- * playback stopped, and without one the CPU sleeps with the screen off, so JavaScript stops
- * reading the room. The lock follows the reported play state, optimistic commands included, so a
- * Play pressed on the lock screen keeps the CPU awake until JavaScript has reached the room.
+ * While JavaScript has work to do for the room ([RelistenRemoteOutputPlayer.needsJavaScript]),
+ * this holds a partial wake lock. ExoPlayer released its own when local playback stopped, and
+ * without one the CPU sleeps with the screen off, so JavaScript stops reading the room and can't
+ * reach it to carry out a lock-screen command.
  */
 internal class RelistenRemoteOutputMode(
     context: Context,
     private val session: MediaSession,
     private val localSessionPlayer: Player,
-    private val localExoPlayer: Player,
-    private val controllerOrigin: RelistenControllerOrigin,
-    private val onPlayingChanged: () -> Unit
+    private val onNeedsJavaScriptChanged: () -> Unit
 ) {
     private val wakeLock: PowerManager.WakeLock =
         context.getSystemService(PowerManager::class.java)
             .newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "Relisten:RemoteOutput")
             .apply { setReferenceCounted(false) }
 
-    private val playingListener = object : Player.Listener {
-        override fun onIsPlayingChanged(isPlaying: Boolean) {
-            playingChanged()
-        }
-    }
-
     private var remotePlayer: RelistenRemoteOutputPlayer? = null
 
-    val isPlaying: Boolean
-        get() = remotePlayer?.isPlaying == true
+    val needsJavaScript: Boolean
+        get() = remotePlayer?.needsJavaScript == true
 
     fun apply(state: RemoteOutputState?) {
         if (state == null) {
@@ -98,21 +91,14 @@ internal class RelistenRemoteOutputMode(
     private fun enter(state: RemoteOutputState) {
         Log.i(RELISTEN_AUDIO_PLAYER_LOG_TAG, "remote output mode entered")
 
-        // JavaScript stops the local stream before a room takes over. Its stop reaches ExoPlayer
-        // through the app's controller and may land after the swap, where the remote player
-        // drops it, so clear the local queue here: remote mode never coexists with local audio.
-        localExoPlayer.stop()
-        localExoPlayer.clearMediaItems()
-
         // Fill the player before the swap so the session never fronts an empty, idle player,
         // which would drop the notification and the foreground service.
-        val player = RelistenRemoteOutputPlayer(localSessionPlayer.applicationLooper, controllerOrigin)
+        val player = RelistenRemoteOutputPlayer(localSessionPlayer.applicationLooper, ::needsJavaScriptChanged)
         player.update(state)
-        player.addListener(playingListener)
         session.player = player
         remotePlayer = player
 
-        playingChanged()
+        needsJavaScriptChanged()
     }
 
     private fun exit() {
@@ -121,20 +107,20 @@ internal class RelistenRemoteOutputMode(
         Log.i(RELISTEN_AUDIO_PLAYER_LOG_TAG, "remote output mode exited")
         remotePlayer = null
         session.player = localSessionPlayer
-        player.removeListener(playingListener)
         player.release()
 
-        playingChanged()
+        needsJavaScriptChanged()
     }
 
-    private fun playingChanged() {
-        if (isPlaying && !wakeLock.isHeld) {
-            // No timeout: the room can play for hours. Pause, exit and service teardown release it.
+    private fun needsJavaScriptChanged() {
+        if (needsJavaScript && !wakeLock.isHeld) {
+            // No timeout: the room can play for hours. The remote player stops needing JavaScript
+            // once its report goes stale, so a silent JavaScript can't hold the lock for long.
             wakeLock.acquire()
-        } else if (!isPlaying && wakeLock.isHeld) {
+        } else if (!needsJavaScript && wakeLock.isHeld) {
             wakeLock.release()
         }
 
-        onPlayingChanged()
+        onNeedsJavaScriptChanged()
     }
 }

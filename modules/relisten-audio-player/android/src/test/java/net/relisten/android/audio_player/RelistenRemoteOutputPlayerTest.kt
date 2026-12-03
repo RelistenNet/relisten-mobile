@@ -2,7 +2,9 @@ package net.relisten.android.audio_player
 
 import androidx.media3.common.Player
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class RelistenRemoteOutputPlayerTest {
@@ -21,11 +23,36 @@ class RelistenRemoteOutputPlayerTest {
 
     @Test
     fun playingPlayheadAdvancesFromTheObservationAndStopsAtTheEnd() {
-        val playhead = RemoteOutputPlayhead.from(state(playing = true), nowWallMs = 1_005_000)
+        val playhead = RemoteOutputPlayhead.from(state(playing = true, elapsedSeconds = 280.0), nowWallMs = 1_005_000)
 
-        assertEquals(10_000L, playhead.positionAt(1_000_000))
-        assertEquals(15_000L, playhead.positionAt(1_005_000))
-        assertEquals(300_000L, playhead.positionAt(2_000_000))
+        assertEquals(280_000L, playhead.positionAt(1_000_000))
+        assertEquals(285_000L, playhead.positionAt(1_005_000))
+        assertEquals(300_000L, playhead.positionAt(1_040_000))
+    }
+
+    @Test
+    fun aPlayingReportGoesStaleAndHoldsWhereItWas() {
+        val playhead = RemoteOutputPlayhead.from(state(playing = true), nowWallMs = 1_000_000)
+        val staleAt = 1_000_000 + RemoteOutputPlayhead.STALE_AFTER_MS
+
+        assertTrue(playhead.isPlayingAt(staleAt - 1))
+        assertFalse(playhead.isPlayingAt(staleAt))
+        assertEquals(55_000L, playhead.positionAt(staleAt))
+        assertEquals(55_000L, playhead.positionAt(staleAt + 3_600_000))
+    }
+
+    @Test
+    fun optimisticCommandsOnAStaleReportStartFromWhereItHeld() {
+        val stale = RemoteOutputPlayhead.from(state(playing = true), nowWallMs = 1_000_000)
+        val now = 2_000_000L
+
+        val played = stale.withPlaying(true, now)
+        assertTrue(played.isPlayingAt(now + 3_600_000))
+        assertEquals(57_000L, played.positionAt(now + 2_000))
+
+        val seeked = stale.seekedTo(120_000, now)
+        assertFalse(seeked.isPlayingAt(now))
+        assertEquals(120_000L, seeked.positionAt(now + 2_000))
     }
 
     @Test
@@ -39,10 +66,13 @@ class RelistenRemoteOutputPlayerTest {
 
     @Test
     fun unknownDurationIsNotCapped() {
-        val playhead = RemoteOutputPlayhead.from(state(playing = true, durationSeconds = null), nowWallMs = 0)
+        val playhead = RemoteOutputPlayhead.from(
+            state(playing = true, elapsedSeconds = 3_600.0, durationSeconds = null),
+            nowWallMs = 1_000_000
+        )
 
         assertEquals(null, playhead.durationMs)
-        assertEquals(1_010_000L, playhead.positionAt(2_000_000))
+        assertEquals(3_640_000L, playhead.positionAt(1_040_000))
     }
 
     @Test

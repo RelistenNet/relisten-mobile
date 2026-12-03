@@ -6,11 +6,13 @@ import android.os.Looper
 import android.util.Log
 import androidx.media3.common.MediaItem
 import androidx.media3.common.Player
+import androidx.annotation.OptIn
+import androidx.media3.common.util.UnstableApi
+import androidx.media3.common.util.Util
 import expo.modules.kotlin.AppContext
 import kotlinx.coroutines.MainScope
 import kotlinx.coroutines.launch
 import net.relisten.android.audio_player.gapless.internal.ExoPlayerLifecycle
-import net.relisten.android.audio_player.isRelistenRemoteOutputMediaItem
 import net.relisten.android.audio_player.gapless.internal.PlaybackUpdates
 import net.relisten.android.audio_player.gapless.internal.StreamManagement
 import java.util.UUID
@@ -55,10 +57,7 @@ class RelistenGaplessAudioPlayer(internal val appContext: AppContext) {
     /** Capture identity, seconds and transport state together on the controller looper. */
     internal fun emitPlaybackSnapshot(checkpoint: Boolean = false) {
         val controller = exoPlayer ?: return
-        // In remote mode the session reports a room, which is not a local track: report Stopped.
-        val identifier = controller.currentMediaItem
-            ?.takeUnless(::isRelistenRemoteOutputMediaItem)
-            ?.mediaId
+        val identifier = controller.currentMediaItem?.mediaId
         val stream = listOfNotNull(activeStream, nextStream)
             .firstOrNull { it.streamable.identifier == identifier }
         val elapsed = stream?.let { (controller.currentPosition / 1000.0).coerceAtLeast(0.0) }
@@ -239,10 +238,12 @@ class RelistenGaplessAudioPlayer(internal val appContext: AppContext) {
         }
     }
 
+    @OptIn(UnstableApi::class)
     fun resume() {
         if (exoPlayer != null) {
             scope.launch {
-                exoPlayer?.play()
+                // Like a play button: re-prepares after an error and restarts after the end.
+                exoPlayer?.let(Util::handlePlayButtonAction)
             }
         }
     }
@@ -300,10 +301,7 @@ class RelistenGaplessAudioPlayer(internal val appContext: AppContext) {
         val duration = currentDuration
         if (activeStream != null && exoPlayer != null && duration != null) {
             scope.launch {
-                exoPlayer?.let {
-                    it.seekTo((percent * duration * 1000L).toLong())
-                    it.play()
-                }
+                exoPlayer?.seekTo((percent * duration * 1000L).toLong())
             }
         }
     }
@@ -317,10 +315,7 @@ class RelistenGaplessAudioPlayer(internal val appContext: AppContext) {
             }
 
             scope.launch {
-                exoPlayer?.let {
-                    it.seekTo(timeMs)
-                    it.play()
-                }
+                exoPlayer?.seekTo(timeMs)
             }
         }
     }

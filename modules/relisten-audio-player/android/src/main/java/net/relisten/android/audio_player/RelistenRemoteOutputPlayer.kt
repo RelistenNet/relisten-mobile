@@ -17,13 +17,6 @@ import com.google.common.util.concurrent.ListenableFuture
 import kotlin.math.abs
 import kotlin.math.roundToLong
 
-/** Media IDs of the remote player's items, so the app's own controller can tell them from local tracks. */
-internal const val RELISTEN_REMOTE_OUTPUT_MEDIA_ID_PREFIX = "relisten-remote-output:"
-
-internal fun isRelistenRemoteOutputMediaItem(mediaItem: MediaItem?): Boolean {
-    return mediaItem?.mediaId?.startsWith(RELISTEN_REMOTE_OUTPUT_MEDIA_ID_PREFIX) == true
-}
-
 /** What JavaScript reports a remote output (a Sonos room) is playing. Mirrors `RelistenRemoteOutputState` in index.ts. */
 internal data class RemoteOutputState(
     val generation: Long,
@@ -49,17 +42,30 @@ internal data class RemoteOutputState(
 /**
  * The room's playhead, anchored at a wall-clock instant. JavaScript observes the room on its own
  * clock (`Date.now()`), so extrapolation uses wall-clock time rather than elapsedRealtime.
+ *
+ * A playing report goes stale at [staleAtWallMs]. JavaScript reads a playing room on a schedule
+ * (`BACKGROUND_READ_MS` in sonos_room_reads.ts) and shows it paused itself once its readings go
+ * stale (`STALE_READING_MS`); [STALE_AFTER_MS] is set above both, so a report that old means
+ * JavaScript stopped running: its runtime died or was frozen. From then on the room counts as paused, the playhead holds, and the service lets
+ * the CPU sleep. An optimistic playhead has no staleness; it lasts only until JavaScript answers
+ * the command or the confirmed state returns.
  */
 internal data class RemoteOutputPlayhead(
     val positionMs: Long,
     val anchorWallMs: Long,
     val playing: Boolean,
-    val durationMs: Long?
+    val durationMs: Long?,
+    val staleAtWallMs: Long?
 ) {
+    fun isPlayingAt(nowWallMs: Long): Boolean {
+        return playing && (staleAtWallMs == null || nowWallMs < staleAtWallMs)
+    }
+
     fun positionAt(nowWallMs: Long): Long {
+        val advancedUntil = staleAtWallMs?.coerceAtMost(nowWallMs) ?: nowWallMs
         val advanced =
             if (playing) {
-                positionMs + (nowWallMs - anchorWallMs).coerceAtLeast(0)
+                positionMs + (advancedUntil - anchorWallMs).coerceAtLeast(0)
             } else {
                 positionMs
             }
@@ -68,21 +74,30 @@ internal data class RemoteOutputPlayhead(
         return capped.coerceAtLeast(0)
     }
 
-    /** The playhead after an optimistic command, starting from where it is now. */
+    /** The playhead after an optimistic play or pause, starting from where it is now. */
     fun withPlaying(playing: Boolean, nowWallMs: Long): RemoteOutputPlayhead {
-        return copy(positionMs = positionAt(nowWallMs), anchorWallMs = nowWallMs, playing = playing)
+        return RemoteOutputPlayhead(positionAt(nowWallMs), nowWallMs, playing, durationMs, staleAtWallMs = null)
     }
 
+    /** The playhead after an optimistic seek, keeping the play state shown now. */
     fun seekedTo(positionMs: Long, nowWallMs: Long): RemoteOutputPlayhead {
-        return copy(positionMs = positionMs, anchorWallMs = nowWallMs)
+        return RemoteOutputPlayhead(positionMs, nowWallMs, isPlayingAt(nowWallMs), durationMs, staleAtWallMs = null)
     }
 
     companion object {
+        const val STALE_AFTER_MS = 45_000L
+
         fun from(state: RemoteOutputState, nowWallMs: Long): RemoteOutputPlayhead {
             val elapsedMs = state.elapsedSeconds?.takeIf { it.isFinite() }?.let { (it * 1000).roundToLong() } ?: 0L
             val observedAtMs = if (state.observedAtMs > 0) state.observedAtMs else nowWallMs
 
-            return RemoteOutputPlayhead(elapsedMs, observedAtMs, state.playing, state.durationMs)
+            return RemoteOutputPlayhead(
+                elapsedMs,
+                observedAtMs,
+                state.playing,
+                state.durationMs,
+                staleAtWallMs = observedAtMs + STALE_AFTER_MS
+            )
         }
     }
 }
@@ -110,13 +125,16 @@ internal fun remoteControlMethodForSeek(seekCommand: Int, mediaItemIndex: Int, c
  * every command, and if none arrives within [OPTIMISTIC_COMMAND_TIMEOUT_MS] the last confirmed
  * state returns.
  *
+ * Only listeners' controllers reach this player: the JavaScript player drives the local player
+ * directly, so every command here is the listener's.
+ *
  * Media3's `seekToNext`/`seekToPrevious` are final and only seek when a neighboring item exists, so
  * the playlist is the current track between two placeholders. COMMAND_GET_TIMELINE is withheld,
  * so controllers (Android Auto's queue included) see only the current track.
  */
 internal class RelistenRemoteOutputPlayer(
     looper: Looper,
-    private val controllerOrigin: RelistenControllerOrigin,
+    private val onNeedsJavaScriptChanged: () -> Unit,
     private val nowWallMs: () -> Long = System::currentTimeMillis
 ) : SimpleBasePlayer(looper) {
     private val handler = Handler(looper)
@@ -125,7 +143,12 @@ internal class RelistenRemoteOutputPlayer(
 
         Log.i(RELISTEN_AUDIO_PLAYER_LOG_TAG, "remote output command unconfirmed; restoring last state")
         playhead = RemoteOutputPlayhead.from(confirmed, nowWallMs())
-        invalidateState()
+        awaitingConfirmation = false
+        changed()
+    }
+    private val reportWentStale = Runnable {
+        Log.i(RELISTEN_AUDIO_PLAYER_LOG_TAG, "remote output report went stale; showing the room paused")
+        changed()
     }
 
     private var confirmed: RemoteOutputState? = null
@@ -133,9 +156,21 @@ internal class RelistenRemoteOutputPlayer(
     private var trackVersion = 0
     private var pendingDiscontinuity = false
 
+    /** Set by an optimistic command until JavaScript sends a state or [restoreConfirmedState] runs. */
+    private var awaitingConfirmation = false
+
+    /**
+     * Whether JavaScript has to keep running for the room: its latest report says the room plays
+     * and isn't stale, or a command waits for its answer. An optimistic Pause counts until it is
+     * confirmed, so JavaScript can still reach the room with the screen off.
+     */
+    val needsJavaScript: Boolean
+        get() = awaitingConfirmation || playhead?.isPlayingAt(nowWallMs()) == true
+
     /** Applies a state JavaScript read from the room. Main thread only. */
     fun update(state: RemoteOutputState) {
         handler.removeCallbacks(restoreConfirmedState)
+        handler.removeCallbacks(reportWentStale)
 
         val now = nowWallMs()
         val previous = confirmed
@@ -155,7 +190,14 @@ internal class RelistenRemoteOutputPlayer(
 
         confirmed = state
         playhead = newPlayhead
-        invalidateState()
+        awaitingConfirmation = false
+
+        val staleAtWallMs = newPlayhead.staleAtWallMs
+        if (newPlayhead.isPlayingAt(now) && staleAtWallMs != null) {
+            handler.postDelayed(reportWentStale, staleAtWallMs - now)
+        }
+
+        changed()
     }
 
     override fun getState(): State {
@@ -172,7 +214,7 @@ internal class RelistenRemoteOutputPlayer(
             .setPlaylist(playlist(state))
             .setCurrentMediaItemIndex(CURRENT_ITEM_INDEX)
             .setPlaybackState(Player.STATE_READY)
-            .setPlayWhenReady(playhead.playing, Player.PLAY_WHEN_READY_CHANGE_REASON_REMOTE)
+            .setPlayWhenReady(playhead.isPlayingAt(nowWallMs()), Player.PLAY_WHEN_READY_CHANGE_REASON_REMOTE)
             .setContentPositionMs { playhead.positionAt(nowWallMs()) }
 
         if (pendingDiscontinuity) {
@@ -216,21 +258,13 @@ internal class RelistenRemoteOutputPlayer(
 
     override fun handleRelease(): ListenableFuture<*> {
         handler.removeCallbacks(restoreConfirmedState)
+        handler.removeCallbacks(reportWentStale)
         return Futures.immediateVoidFuture()
     }
 
-    /**
-     * Sends a listener's command to JavaScript with the generation it was meant for. Commands from
-     * the app's own controller are dropped: that controller is the local JavaScript player, which
-     * has no business steering the room through the session.
-     */
+    /** Sends a listener's command to JavaScript with the generation it was meant for. */
     private fun forwardToJavaScript(method: String, positionSeconds: Double? = null): Boolean {
         val state = confirmed ?: return false
-
-        if (!controllerOrigin.isExternal()) {
-            Log.w(RELISTEN_AUDIO_PLAYER_LOG_TAG, "remote output ignoring app-originated $method")
-            return false
-        }
 
         return RelistenRemoteControlEvents.emit(
             RelistenRemoteControlEvent(method, generation = state.generation, positionSeconds = positionSeconds)
@@ -241,8 +275,15 @@ internal class RelistenRemoteOutputPlayer(
         val current = playhead ?: return
 
         playhead = change(current)
+        awaitingConfirmation = true
         handler.removeCallbacks(restoreConfirmedState)
         handler.postDelayed(restoreConfirmedState, OPTIMISTIC_COMMAND_TIMEOUT_MS)
+        onNeedsJavaScriptChanged()
+    }
+
+    private fun changed() {
+        invalidateState()
+        onNeedsJavaScriptChanged()
     }
 
     private fun availableCommands(state: RemoteOutputState): Player.Commands {
@@ -265,7 +306,7 @@ internal class RelistenRemoteOutputPlayer(
         val current = MediaItemData.Builder("track-$trackVersion")
             .setMediaItem(
                 MediaItem.Builder()
-                    .setMediaId("$RELISTEN_REMOTE_OUTPUT_MEDIA_ID_PREFIX$trackVersion")
+                    .setMediaId("track-$trackVersion")
                     .setMediaMetadata(metadata(state))
                     .build()
             )
@@ -294,7 +335,7 @@ internal class RelistenRemoteOutputPlayer(
 
     private fun placeholder(name: String): MediaItemData {
         return MediaItemData.Builder(name)
-            .setMediaItem(MediaItem.Builder().setMediaId("$RELISTEN_REMOTE_OUTPUT_MEDIA_ID_PREFIX$name").build())
+            .setMediaItem(MediaItem.Builder().setMediaId(name).build())
             .setIsPlaceholder(true)
             .build()
     }

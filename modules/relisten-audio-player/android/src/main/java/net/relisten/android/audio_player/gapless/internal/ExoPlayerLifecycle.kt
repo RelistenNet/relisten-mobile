@@ -12,22 +12,27 @@ import androidx.media3.session.MediaController
 import androidx.media3.session.SessionToken
 import com.google.common.util.concurrent.ListenableFuture
 import com.google.common.util.concurrent.MoreExecutors
+import java.util.concurrent.CompletableFuture
 import net.relisten.android.audio_player.RelistenPlaybackService
-import net.relisten.android.audio_player.isRelistenRemoteOutputMediaItem
 import net.relisten.android.audio_player.gapless.RelistenGaplessAudioPlayer
 import net.relisten.android.audio_player.gapless.RelistenPlaybackState
 import net.relisten.android.audio_player.gapless.relistenPlaybackStateFromPlayer
 
 
+/**
+ * Connects the JavaScript player to the playback service's local player.
+ *
+ * The MediaController only binds the service, which creates it and keeps it alive while JavaScript
+ * runs. Commands go straight to the service's [RelistenPlaybackService.localPlayer] in this
+ * process, not through the media session: in remote mode the session fronts a Sonos room instead,
+ * and the JavaScript player must keep seeing only the phone's own playback.
+ *
+ * If the service goes away while JavaScript still runs, its session disconnects the controller and
+ * its player is released. This drops that player, reports Stopped, and binds again, which creates
+ * a new service with a new local player.
+ */
 class ExoPlayerLifecycle internal constructor(private val player: RelistenGaplessAudioPlayer) :
     Player.Listener {
-    /**
-     * This controller is connected to the media session, which fronts a remote output (a Sonos
-     * room) in remote mode. The room is not local playback, so while the session reports it this
-     * player stays Stopped and reports no track changes.
-     */
-    private var frontingRemoteOutput = false
-
     internal fun maybeSetupExoPlayer(): Player {
         val exoPlayer = player.exoPlayer
         if (exoPlayer != null) {
@@ -37,47 +42,76 @@ class ExoPlayerLifecycle internal constructor(private val player: RelistenGaples
         return player.exoPlayerFuture.get()
     }
 
-    var controllerFuture: ListenableFuture<MediaController>? = null
+    /** The controller holding the service binding; null once JavaScript tears the player down. */
+    private var controller: ListenableFuture<MediaController>? = null
 
     internal fun setupExoPlayer() {
         val appContext = player.reactContext.applicationContext
         val sessionToken =
             SessionToken(appContext, ComponentName(appContext, RelistenPlaybackService::class.java))
         val controllerFuture = MediaController.Builder(appContext, sessionToken)
-            .setApplicationLooper(appContext.mainLooper).buildAsync()
+            .setApplicationLooper(appContext.mainLooper)
+            .setListener(object : MediaController.Listener {
+                override fun onDisconnected(controller: MediaController) {
+                    serviceDisconnected()
+                }
+            })
+            .buildAsync()
         controllerFuture.addListener(
             {
-                val mediaController = controllerFuture.get()
-                mediaController.addListener(this@ExoPlayerLifecycle)
+                // Throws if the service refused the connection.
+                controllerFuture.get()
 
-                player.exoPlayer = mediaController
-                player.exoPlayerFuture.complete(mediaController)
+                // Connecting ran the service's onCreate, on this same main thread.
+                val localPlayer = checkNotNull(RelistenPlaybackService.localPlayer) {
+                    "playback service connected without a local player"
+                }
+                localPlayer.addListener(this@ExoPlayerLifecycle)
+
+                player.exoPlayer = localPlayer
+                player.exoPlayerFuture.complete(localPlayer)
             },
             MoreExecutors.directExecutor()
         )
 
-        this.controllerFuture = controllerFuture
+        controller = controllerFuture
     }
 
     internal fun maybeTearDownExoPlayer() {
         player.activeStream = null
         player.nextStream = null
 
+        // The local player belongs to the service and outlives this JavaScript player.
         player.exoPlayer?.let {
+            it.removeListener(this)
             it.stop()
-            it.release()
+        }
+        player.exoPlayer = null
+
+        val controllerFuture = controller
+        controller = null
+        controllerFuture?.let(MediaController::releaseFuture)
+    }
+
+    private fun serviceDisconnected() {
+        // Teardown releases the controller on purpose; only an unexpected disconnect reconnects.
+        if (controller == null) {
+            return
         }
 
+        Log.w("relisten-audio-player", "playback service disconnected; reconnecting")
+        player.exoPlayer?.removeListener(this)
         player.exoPlayer = null
+        player.exoPlayerFuture = CompletableFuture()
+        player.activeStream = null
+        player.nextStream = null
+        player.currentState = RelistenPlaybackState.Stopped
+
+        setupExoPlayer()
     }
 
     private fun updatePlaybackState() {
         val exoPlayer = player.exoPlayer ?: return
-
-        if (isRelistenRemoteOutputMediaItem(exoPlayer.currentMediaItem)) {
-            player.currentState = RelistenPlaybackState.Stopped
-            return
-        }
 
         player.currentState = relistenPlaybackStateFromPlayer(exoPlayer)
     }
@@ -120,21 +154,6 @@ class ExoPlayerLifecycle internal constructor(private val player: RelistenGaples
         reason: @Player.MediaItemTransitionReason Int
     ) {
         Log.i("relisten-audio-player", "exoplayer.onMediaItemTransition: $mediaItem $reason")
-
-        if (isRelistenRemoteOutputMediaItem(mediaItem)) {
-            frontingRemoteOutput = true
-            return
-        }
-
-        if (frontingRemoteOutput) {
-            frontingRemoteOutput = false
-
-            // Leaving remote mode returns the session to the empty local player. That is not a
-            // local track ending, and JavaScript may already be starting the phone's stream.
-            if (mediaItem == null) {
-                return
-            }
-        }
 
         val previousStream = player.activeStream
         val nextStream = player.nextStream
