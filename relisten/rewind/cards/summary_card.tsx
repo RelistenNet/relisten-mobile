@@ -1,66 +1,79 @@
-import { StyleSheet, Text, View } from 'react-native';
+import { Image, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
+import RelistenWhite from '@/assets/relisten_white.png';
+import { RelistenBlue } from '@/relisten/relisten_blue';
 import type { RewindStats } from '@/relisten/rewind/compute_rewind';
 import { CardGradient } from '@/relisten/rewind/graphics/charts';
 import { Cassette, CASSETTE_PALETTES } from '@/relisten/rewind/graphics/cassette';
 import { DISPLAY_FONT, LEAD_FONT, MONO, MONO_BOLD } from '@/relisten/rewind/graphics/fonts';
-import { formatCount, formatShortShowDate } from '@/relisten/rewind/rewind_format';
+import { formatCount, formatDuration, formatShortShowDate } from '@/relisten/rewind/rewind_format';
 
-const FG = '#fff6e8';
-const ACCENT = '#ffd23f';
+const FG = '#ffffff';
+const ACCENT = RelistenBlue[300];
+const LOGO_ASPECT = 285 / 80;
+
+interface SummaryRow {
+  key: string;
+  primary: string;
+  secondary?: string;
+  plays: number;
+}
 
 /**
- * The last card: the year on one screen, made to be shared. Totals across
- * the top, then the top five artists, songs, shows, long jams (tracks over
- * 15 minutes) and venues, each with its play count.
- * Lists the listener doesn't have (no matched songs, no long tracks) drop
- * out, and the grid closes up.
+ * The last card: the year on one screen, made to be shared, in Relisten's
+ * blues with its logo. Totals across the top, then the top artists, songs,
+ * shows, jams (tracks over 15 minutes) and venues, each row with a second
+ * line saying who, when or where. Phones too short for five rows a list get
+ * three, so nothing is cut off. Lists the listener has nothing for drop out;
+ * an odd count leaves a slot, which holds the cassette and the site address.
  */
 export function SummaryCard({ stats }: { stats: RewindStats }) {
+  const { height } = useWindowDimensions();
+  const perList = height >= 800 ? 5 : 3;
   const hours = Math.round(stats.totals.estimatedSeconds / 3600);
-  // Each row is one line: the thing, then how many times it was played.
-  const lists: {
-    title: string;
-    wide?: boolean;
-    rows: { key: string; label: string; plays: number }[];
-  }[] = [
+
+  const lists: { title: string; rows: SummaryRow[] }[] = [
     {
       title: 'Top artists',
-      rows: stats.topArtists.slice(0, 5).map((artist) => ({
+      rows: stats.topArtists.slice(0, perList).map((artist) => ({
         key: artist.uuid,
-        label: artist.name,
+        primary: artist.name,
+        secondary: `${formatCount(artist.shows)} ${artist.shows === 1 ? 'show' : 'shows'}`,
         plays: artist.plays,
       })),
     },
     {
       title: 'Top songs',
-      rows: stats.setlist.songs.slice(0, 5).map((song) => ({
+      rows: stats.setlist.songs.slice(0, perList).map((song) => ({
         key: song.id,
-        label: song.name,
+        primary: song.name,
+        secondary: song.artistName,
         plays: song.plays,
       })),
     },
     {
       title: 'Top shows',
-      rows: stats.topShows.slice(0, 5).map((show) => ({
+      rows: stats.topShows.slice(0, perList).map((show) => ({
         key: show.uuid,
-        label: `${formatShortShowDate(show.displayDate)} ${show.venueName ?? show.artistName}`,
+        primary: `${formatShortShowDate(show.displayDate)} ${show.venueName ?? ''}`.trim(),
+        secondary: [show.artistName, show.venueLocation].filter(Boolean).join(' · '),
         plays: show.plays,
       })),
     },
     {
       title: 'Top jams',
-      rows: (stats.jam?.topLongTracks ?? []).slice(0, 5).map((track) => ({
+      rows: (stats.jam?.topLongTracks ?? []).slice(0, perList).map((track) => ({
         key: track.uuid,
-        label: `${track.title} ${formatShortShowDate(track.displayDate)}`,
+        primary: track.title,
+        secondary: `${formatShortShowDate(track.displayDate)} · ${formatDuration(track.seconds)}`,
         plays: track.plays,
       })),
     },
     {
       title: 'Top venues',
-      wide: true,
-      rows: stats.venues.top.slice(0, 5).map((venue) => ({
+      rows: stats.venues.top.slice(0, perList).map((venue) => ({
         key: venue.key,
-        label: venue.location ? `${venue.name}, ${venue.location}` : venue.name,
+        primary: venue.name,
+        secondary: venue.location,
         plays: venue.plays,
       })),
     },
@@ -70,21 +83,27 @@ export function SummaryCard({ stats }: { stats: RewindStats }) {
     <View style={styles.root}>
       <View style={StyleSheet.absoluteFill}>
         <CardGradient
-          kind="linear"
-          angle="diagonal"
+          kind="radial"
+          center={{ x: 0.85, y: 0.05 }}
+          radius={{ x: 1.3, y: 0.9 }}
           stops={[
-            [0, '#3b0a3f'],
-            [0.55, '#12122a'],
-            [1, '#003b4a'],
+            [0, RelistenBlue[700]],
+            [0.45, RelistenBlue[800]],
+            [1, RelistenBlue[950]],
           ]}
         />
       </View>
+
       <View style={styles.header}>
-        <View style={{ flex: 1 }}>
-          <Text style={styles.kicker}>RELISTEN REWIND</Text>
-          <Text style={styles.title}>My {stats.year}</Text>
-        </View>
-        <Cassette width={104} palette={CASSETTE_PALETTES.cover} title={`Rewind ${stats.year}`} />
+        <Image
+          source={RelistenWhite}
+          style={styles.logo}
+          resizeMode="contain"
+          accessibilityLabel="Relisten"
+        />
+        <Text style={styles.title} numberOfLines={1} adjustsFontSizeToFit>
+          Rewind <Text style={{ color: ACCENT }}>{stats.year}</Text>
+        </Text>
       </View>
 
       <View style={styles.totals}>
@@ -96,22 +115,39 @@ export function SummaryCard({ stats }: { stats: RewindStats }) {
 
       <View style={styles.grid}>
         {lists.map((list) => (
-          <View key={list.title} style={[styles.list, list.wide && styles.wideList]}>
+          <View key={list.title} style={styles.list}>
             <Text style={styles.listTitle}>{list.title.toUpperCase()}</Text>
             {list.rows.map((row, index) => (
               <View key={row.key} style={styles.row}>
                 <Text style={styles.rank}>{index + 1}</Text>
-                <Text style={styles.label} numberOfLines={1}>
-                  {row.label}
-                </Text>
-                <Text style={styles.plays}>×{row.plays}</Text>
+                <View style={{ flex: 1 }}>
+                  <View style={styles.primaryLine}>
+                    <Text style={styles.primary} numberOfLines={1}>
+                      {row.primary}
+                    </Text>
+                    <Text style={styles.plays}>×{row.plays}</Text>
+                  </View>
+                  {row.secondary ? (
+                    <Text style={styles.secondary} numberOfLines={1}>
+                      {row.secondary}
+                    </Text>
+                  ) : null}
+                </View>
               </View>
             ))}
           </View>
         ))}
+        {lists.length % 2 === 1 && (
+          <View style={[styles.list, styles.brandTile]}>
+            <Cassette
+              width={132}
+              palette={CASSETTE_PALETTES.cover}
+              title={`Rewind ${stats.year}`}
+            />
+            <Text style={styles.brandUrl}>relisten.net</Text>
+          </View>
+        )}
       </View>
-
-      <Text style={styles.footer}>relisten.net</Text>
     </View>
   );
 }
@@ -130,9 +166,10 @@ function Total({ value, label }: { value: number; label: string }) {
 const styles = StyleSheet.create({
   root: {
     flex: 1,
-    paddingHorizontal: 22,
-    paddingTop: 100,
-    paddingBottom: 40,
+    paddingHorizontal: 20,
+    // Clear of the story's share and close buttons, which aren't captured.
+    paddingTop: 124,
+    paddingBottom: 28,
     overflow: 'hidden',
   },
   header: {
@@ -140,29 +177,30 @@ const styles = StyleSheet.create({
     alignItems: 'flex-end',
     gap: 12,
   },
-  kicker: {
-    fontFamily: MONO_BOLD,
-    fontSize: 11,
-    letterSpacing: 2.5,
-    color: ACCENT,
+  logo: {
+    height: 46,
+    width: 46 * LOGO_ASPECT,
   },
   title: {
+    flex: 1,
     fontFamily: DISPLAY_FONT,
-    fontSize: 56,
-    lineHeight: 62,
+    fontSize: 42,
+    lineHeight: 46,
     color: FG,
     textTransform: 'uppercase',
+    textAlign: 'right',
   },
   totals: {
     flexDirection: 'row',
-    marginTop: 14,
-    borderTopWidth: 1,
-    borderBottomWidth: 1,
-    borderColor: 'rgba(255,246,232,0.25)',
-    paddingVertical: 10,
+    gap: 8,
+    marginTop: 12,
   },
   total: {
     flex: 1,
+    alignItems: 'center',
+    paddingVertical: 8,
+    borderRadius: 12,
+    backgroundColor: 'rgba(60,219,255,0.12)',
   },
   totalValue: {
     fontFamily: DISPLAY_FONT,
@@ -179,54 +217,69 @@ const styles = StyleSheet.create({
   grid: {
     flexDirection: 'row',
     flexWrap: 'wrap',
-    columnGap: 18,
-    rowGap: 16,
+    columnGap: 16,
+    rowGap: 14,
     marginTop: 16,
   },
   list: {
     width: '46%',
     flexGrow: 1,
   },
-  wideList: {
-    width: '100%',
-  },
   listTitle: {
     fontFamily: MONO_BOLD,
     fontSize: 10,
     letterSpacing: 1.5,
     color: ACCENT,
-    marginBottom: 5,
+    marginBottom: 4,
   },
   row: {
     flexDirection: 'row',
-    alignItems: 'baseline',
     gap: 7,
-    height: 21,
+    height: 30,
   },
   rank: {
     fontFamily: MONO_BOLD,
     fontSize: 11,
+    lineHeight: 17,
     color: ACCENT,
     width: 9,
   },
-  label: {
+  primaryLine: {
+    flexDirection: 'row',
+    alignItems: 'baseline',
+    gap: 4,
+  },
+  primary: {
     flex: 1,
     fontFamily: LEAD_FONT,
-    fontSize: 15,
+    fontSize: 14,
+    lineHeight: 17,
     color: FG,
   },
   plays: {
     fontFamily: MONO,
-    fontSize: 10,
+    fontSize: 9.5,
+    color: FG,
+    opacity: 0.55,
+  },
+  secondary: {
+    fontFamily: MONO,
+    fontSize: 9.5,
+    lineHeight: 12,
     color: FG,
     opacity: 0.6,
   },
-  footer: {
-    marginTop: 'auto',
+  brandTile: {
+    justifyContent: 'center',
+    alignItems: 'center',
+    gap: 8,
+    borderRadius: 14,
+    backgroundColor: 'rgba(60,219,255,0.1)',
+  },
+  brandUrl: {
     fontFamily: MONO_BOLD,
-    fontSize: 11,
+    fontSize: 12,
     letterSpacing: 1.5,
     color: FG,
-    opacity: 0.7,
   },
 });
