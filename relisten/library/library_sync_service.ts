@@ -207,7 +207,8 @@ export class LibrarySyncService {
           this.favorites.requested = false;
           await this.syncFavorites(capture);
         }
-        if (this.playPull && this.isReady(this.plays)) {
+        // An account switch during the favorites step leaves the pull for the new account's run.
+        if (this.playPull && this.isReady(this.plays) && this.captureMatchesEnvironment(capture)) {
           this.plays.requested = false;
           await this.pullPlayHistory(capture, this.playPull);
         }
