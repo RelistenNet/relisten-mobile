@@ -15,11 +15,11 @@ import Animated, {
 } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
-const CARD_MS = 5000;
+const CARD_MS = 7000;
 
 /**
  * Full-screen story playback: progress bars, tap the right or left of the
- * screen to move, hold to pause, about five seconds per card. With Reduce
+ * screen to move, hold to pause, about seven seconds per card. With Reduce
  * Motion or VoiceOver on, cards don't advance on their own and explicit
  * previous and next buttons appear.
  */
@@ -116,8 +116,9 @@ export function StoryPlayer({
         onPressOut={() => setPaused(false)}
         onPress={(event) => {
           const { locationX } = event.nativeEvent;
-          // The left third goes back; the rest goes forward.
-          goTo(locationX < width / 3 ? index - 1 : index + 1);
+          // The left third goes back; the rest goes forward. On the first card
+          // there's nothing to go back to, so every tap goes forward.
+          goTo(index > 0 && locationX < width / 3 ? index - 1 : index + 1);
         }}
       />
 
