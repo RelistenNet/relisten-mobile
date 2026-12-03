@@ -66,6 +66,11 @@ export default function TabLayout() {
           title: 'Listening History',
         }}
       />
+      <Stack.Screen
+        name="rewind"
+        // Full screen like a story; the close button and a swipe down dismiss it.
+        options={{ presentation: 'fullScreenModal', animation: 'fade', gestureEnabled: true }}
+      />
       <Stack.Screen name="add-to-playlist" options={sheetOptions([0.6, 0.92])} />
       <Stack.Screen name="guide-text" options={sheetOptions([0.92])} />
       <Stack.Screen
