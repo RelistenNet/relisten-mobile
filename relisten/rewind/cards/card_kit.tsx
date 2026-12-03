@@ -8,7 +8,7 @@ import {
   type ViewStyle,
 } from 'react-native';
 import Svg, { Line } from 'react-native-svg';
-import { DISPLAY_FONT, MONO_BOLD } from '@/relisten/rewind/graphics/fonts';
+import { DISPLAY_FONT, LEAD_FONT, MONO_BOLD } from '@/relisten/rewind/graphics/fonts';
 
 export const CARD_PADDING_X = 24;
 
@@ -137,9 +137,9 @@ export const styles = StyleSheet.create({
     letterSpacing: -0.5,
   },
   lead: {
-    fontSize: 22,
-    lineHeight: 26,
-    fontWeight: '800',
+    fontFamily: LEAD_FONT,
+    fontSize: 26,
+    lineHeight: 30,
   },
   body: {
     fontSize: 16,

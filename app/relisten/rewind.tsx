@@ -1,12 +1,14 @@
 import { MaterialCommunityIcons } from '@expo/vector-icons';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
+import { useFonts } from 'expo-font';
 import { useState } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Body, CardFrame, Display, Eyebrow } from '@/relisten/rewind/cards/card_kit';
 import { LIGHT_CARDS, personaTitle, RewindCard } from '@/relisten/rewind/cards/rewind_cards';
 import { Cassette } from '@/relisten/rewind/graphics/cassette';
+import { REWIND_FONT_FILES } from '@/relisten/rewind/graphics/fonts';
 import type { RewindStats } from '@/relisten/rewind/compute_rewind';
 import type { RewindCardKind } from '@/relisten/rewind/rewind_deck';
 import { formatCount } from '@/relisten/rewind/rewind_format';
@@ -24,7 +26,11 @@ export default function RewindScreen() {
   const router = useRouter();
   const params = useLocalSearchParams<{ year?: string }>();
   const year = Number(params.year) || rewindYearFor(new Date());
-  const state = useRewind(year);
+  const rewind = useRewind(year);
+  // Bundled fonts load while the history is prepared; the deck waits for both.
+  const [fontsLoaded, fontError] = useFonts(REWIND_FONT_FILES);
+  const state: typeof rewind =
+    rewind.phase === 'ready' && !fontsLoaded && !fontError ? { phase: 'computing' } : rewind;
   const [sharing, setSharing] = useState(false);
   const close = () => router.back();
 
