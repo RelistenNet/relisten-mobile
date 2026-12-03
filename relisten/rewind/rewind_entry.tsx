@@ -17,20 +17,22 @@ export function RewindTray() {
 
   return (
     <Link href={{ pathname: '/relisten/rewind', params: { year: String(year) } }} asChild>
-      <Pressable
-        accessibilityRole="button"
-        accessibilityLabel={`Open Relisten Rewind ${year}`}
-        style={styles.tray}
-      >
-        <View style={styles.trayText}>
-          <Text style={styles.trayEyebrow}>RELISTEN REWIND</Text>
-          <Text style={styles.trayTitle}>Your {year} on Relisten</Text>
-          <Text style={styles.traySubtitle}>
-            {inProgress
-              ? 'What you listened to this year, so far'
-              : 'What you listened to last year'}
-          </Text>
-        </View>
+      <Pressable accessibilityRole="button" accessibilityLabel={`Open Relisten Rewind ${year}`}>
+        {/* Link's asChild drops a style function, so the pressed style goes on a child. */}
+        {({ pressed }) => (
+          // The same press feedback as show cards.
+          <View style={[styles.tray, pressed && styles.trayPressed]}>
+            <View style={styles.trayText}>
+              <Text style={styles.trayTitle}>Relisten Rewind {year}</Text>
+              <Text style={styles.traySubtitle}>
+                {inProgress
+                  ? 'What you listened to this year, so far'
+                  : 'What you listened to last year'}
+              </Text>
+            </View>
+            <MaterialCommunityIcons name="chevron-right" size={26} color="#7fe6ff" />
+          </View>
+        )}
       </Pressable>
     </Link>
   );
@@ -41,16 +43,16 @@ export function RewindLibraryRow() {
   const year = rewindYearFor(new Date());
   return (
     <Link href={{ pathname: '/relisten/rewind', params: { year: String(year) } }} asChild>
-      <Pressable
-        accessibilityRole="button"
-        accessibilityLabel={`Open Relisten Rewind ${year}`}
-        style={styles.row}
-      >
-        <View style={styles.trayText}>
-          <Text style={styles.rowTitle}>Rewind {year}</Text>
-          <Text style={styles.rowSubtitle}>What you listened to in {year}</Text>
-        </View>
-        <MaterialCommunityIcons name="chevron-right" size={22} color="#8fa9b0" />
+      <Pressable accessibilityRole="button" accessibilityLabel={`Open Relisten Rewind ${year}`}>
+        {({ pressed }) => (
+          <View style={[styles.row, pressed && styles.rowPressed]}>
+            <View style={styles.trayText}>
+              <Text style={styles.rowTitle}>Relisten Rewind {year}</Text>
+              <Text style={styles.rowSubtitle}>What you listened to in {year}</Text>
+            </View>
+            <MaterialCommunityIcons name="chevron-right" size={22} color="#8fa9b0" />
+          </View>
+        )}
       </Pressable>
     </Link>
   );
@@ -68,20 +70,17 @@ const styles = StyleSheet.create({
     backgroundColor: '#003b4a',
     gap: 12,
   },
+  trayPressed: {
+    backgroundColor: '#00576b',
+    transform: [{ scale: 0.975 }],
+  },
   trayText: {
     flex: 1,
-  },
-  trayEyebrow: {
-    color: '#7fe6ff',
-    fontSize: 11,
-    letterSpacing: 2,
-    fontWeight: '700',
   },
   trayTitle: {
     color: '#e9fbff',
     fontSize: 22,
     fontWeight: '900',
-    marginTop: 4,
   },
   traySubtitle: {
     color: '#b5dfe9',
@@ -94,6 +93,9 @@ const styles = StyleSheet.create({
     paddingHorizontal: 16,
     paddingVertical: 12,
     gap: 14,
+  },
+  rowPressed: {
+    backgroundColor: 'rgba(255,255,255,0.08)',
   },
   rowTitle: {
     color: 'white',
