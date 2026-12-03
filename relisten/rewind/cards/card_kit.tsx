@@ -1,4 +1,4 @@
-import type { PropsWithChildren, ReactNode } from 'react';
+import { Children, useState, type PropsWithChildren, type ReactNode } from 'react';
 import {
   StyleSheet,
   Text,
@@ -41,7 +41,21 @@ export function Eyebrow({ color, children }: PropsWithChildren<{ color: string }
   return <Text style={[styles.eyebrow, { color }]}>{children}</Text>;
 }
 
-/** Heavy condensed type for big numbers and names, as in the mockups. */
+/**
+ * The widest an Archivo Extra Condensed Black capital runs, as a fraction of
+ * the font size. Measured on device, rounded up so wide words (W, M) fit too.
+ */
+const DISPLAY_GLYPH_WIDTH = 0.56;
+
+/**
+ * Heavy condensed type for big numbers and names, as in the mockups.
+ *
+ * Text wraps between words, but iOS breaks a single word that is wider than
+ * the line in the middle ("REWIND / ER") before `adjustsFontSizeToFit`
+ * shrinks anything. So Display measures its width and caps the font size
+ * at what fits the longest word on one line; the shrink-to-fit then only
+ * handles text that needs more than `lines` lines.
+ */
 export function Display({
   color,
   size,
@@ -56,25 +70,41 @@ export function Display({
   lines?: number;
   uppercase?: boolean;
 }>) {
+  const [width, setWidth] = useState<number>();
+  const fontSize = width === undefined ? size : fitLongestWord(size, width, textOf(children));
+
   return (
-    <Text
-      style={[
-        styles.display,
-        {
-          color,
-          fontSize: size,
-          lineHeight: Math.round(size * 1.08),
-          textTransform: uppercase ? 'uppercase' : 'none',
-        },
-        style,
-      ]}
-      numberOfLines={lines}
-      adjustsFontSizeToFit
-      minimumFontScale={0.5}
-    >
-      {children}
-    </Text>
+    <View style={styles.displayBox} onLayout={(event) => setWidth(event.nativeEvent.layout.width)}>
+      <Text
+        style={[
+          styles.display,
+          {
+            color,
+            fontSize,
+            lineHeight: Math.round(fontSize * 1.08),
+            textTransform: uppercase ? 'uppercase' : 'none',
+          },
+          style,
+        ]}
+        numberOfLines={lines}
+        adjustsFontSizeToFit
+        minimumFontScale={0.5}
+      >
+        {children}
+      </Text>
+    </View>
   );
+}
+
+function fitLongestWord(size: number, width: number, text: string) {
+  const longest = Math.max(1, ...text.split(/\s+/).map((word) => word.length));
+  return Math.min(size, Math.floor(width / (longest * DISPLAY_GLYPH_WIDTH)));
+}
+
+function textOf(children: ReactNode): string {
+  return Children.toArray(children)
+    .filter((child) => typeof child === 'string' || typeof child === 'number')
+    .join('');
 }
 
 /** A bold sentence-case lead-in, like "Your home venue". */
@@ -135,6 +165,9 @@ export const styles = StyleSheet.create({
     letterSpacing: 2,
     textTransform: 'uppercase',
     marginBottom: 10,
+  },
+  displayBox: {
+    alignSelf: 'stretch',
   },
   display: {
     fontFamily: DISPLAY_FONT,
