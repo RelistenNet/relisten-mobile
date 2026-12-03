@@ -1,7 +1,6 @@
 import { MaterialCommunityIcons } from '@expo/vector-icons';
 import { Link } from 'expo-router';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
-import { Cassette, CASSETTE_PALETTES } from '@/relisten/rewind/graphics/cassette';
 import { isRewindSeason, rewindYearFor } from '@/relisten/rewind/rewind_year';
 
 /**
@@ -25,12 +24,13 @@ export function RewindTray() {
       >
         <View style={styles.trayText}>
           <Text style={styles.trayEyebrow}>RELISTEN REWIND</Text>
-          <Text style={styles.trayTitle}>Your {year} in shows</Text>
+          <Text style={styles.trayTitle}>Your {year} on Relisten</Text>
           <Text style={styles.traySubtitle}>
-            {inProgress ? 'The year so far, from what you played' : 'Your finished year is ready'}
+            {inProgress
+              ? 'What you listened to this year, so far'
+              : 'What you listened to last year'}
           </Text>
         </View>
-        <Cassette width={84} detail="icon" palette={CASSETTE_PALETTES.bright} />
       </Pressable>
     </Link>
   );
@@ -46,10 +46,9 @@ export function RewindLibraryRow() {
         accessibilityLabel={`Open Relisten Rewind ${year}`}
         style={styles.row}
       >
-        <Cassette width={44} detail="icon" palette={CASSETTE_PALETTES.bright} />
         <View style={styles.trayText}>
           <Text style={styles.rowTitle}>Rewind {year}</Text>
-          <Text style={styles.rowSubtitle}>Your year in shows</Text>
+          <Text style={styles.rowSubtitle}>What you listened to in {year}</Text>
         </View>
         <MaterialCommunityIcons name="chevron-right" size={22} color="#8fa9b0" />
       </Pressable>
