@@ -138,6 +138,51 @@ describe('long tracks', () => {
   });
 });
 
+describe('persona', () => {
+  // Recent audience recordings at noon, so only one artist (The Loyalist)
+  // stands out unless a test says otherwise.
+  const plain = (counter: number) => ({
+    show: { uuid: `recent-${counter}`, displayDate: '2020-01-01' },
+    source: { uuid: `aud-${counter}`, isSoundboard: false },
+  });
+  const days = (count: number, overrides: Parameters<typeof play>[1] = {}) =>
+    Array.from({ length: count }, (_, day) =>
+      play(`2026-04-${String(day + 1).padStart(2, '0')}T12:00:00`, {
+        ...plain(day),
+        ...overrides,
+      })
+    );
+
+  it('earns a trait only at its threshold', () => {
+    const sonos = days(3, { isSonos: true });
+    const phone = days(7);
+
+    expect(computeRewind(2026, [...sonos, ...phone]).persona.traits).toContain('living_room_dj');
+    expect(computeRewind(2026, [...sonos.slice(1), ...phone]).persona.traits).not.toContain(
+      'living_room_dj'
+    );
+  });
+
+  it('leads with the trait furthest past its threshold', () => {
+    // Every play is one artist (1.0 / 0.8 = 1.25) and goes to Sonos (1.0 / 0.3 ≈ 3.3).
+    const stats = computeRewind(2026, days(5, { isSonos: true }));
+
+    expect(stats.persona.traits).toEqual(['living_room_dj', 'loyalist']);
+  });
+
+  it('counts a show as revisited once per day, however many tracks were played', () => {
+    const show = { uuid: 'msg', displayDate: '2020-01-01' };
+    const stats = computeRewind(2026, [
+      ...days(5, { show }),
+      play('2026-04-05T13:00:00', { ...plain(5), show }),
+      play('2026-04-05T14:00:00', { ...plain(6), show }),
+    ]);
+
+    expect(stats.persona.measures.rewinder).toBe(5);
+    expect(stats.persona.traits).toContain('rewinder');
+  });
+});
+
 describe('deck', () => {
   it('opens a progress card below 20 shows', () => {
     const deck = buildRewindDeck(computeRewind(2026, [play('2026-03-01T20:00:00')]));

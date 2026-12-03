@@ -108,15 +108,25 @@ export interface Clock {
   longestStreak: number;
 }
 
-export type PersonaTrait = 'night_owl' | 'board_purist' | 'time_traveler' | 'regular';
+export type PersonaTrait =
+  | 'night_owl'
+  | 'early_bird'
+  | 'weekend_warrior'
+  | 'board_purist'
+  | 'time_traveler'
+  | 'jam_chaser'
+  | 'loyalist'
+  | 'explorer'
+  | 'deep_diver'
+  | 'rewinder'
+  | 'regular'
+  | 'living_room_dj';
 
 export interface Persona {
+  /** Earned traits, strongest first (see `computePersona`), at most three. */
   traits: PersonaTrait[];
-  /** Shares of plays, 0–1, behind each trait, so the card can quote them. */
-  nightShare: number;
-  soundboardShare: number;
-  oldRecordingShare: number;
-  longestStreak: number;
+  /** The number behind every trait, earned or not, so the card can quote it. */
+  measures: Record<PersonaTrait, number>;
 }
 
 const UNKNOWN_DURATION_CAP_SECONDS = 4 * 60;
@@ -160,16 +170,19 @@ export function computeRewind(year: number, input: readonly RewindPlay[]): Rewin
  * `plays` must be sorted by `playedAt`.
  */
 export function estimateListeningSeconds(plays: readonly RewindPlay[]): number {
-  let total = 0;
-  for (let index = 0; index < plays.length; index++) {
-    const cap = plays[index].track.durationSeconds ?? UNKNOWN_DURATION_CAP_SECONDS;
+  return Math.round(listenedSeconds(plays).reduce((sum, seconds) => sum + seconds, 0));
+}
+
+/** The estimate above for each play, in the same order. */
+function listenedSeconds(plays: readonly RewindPlay[]): number[] {
+  return plays.map((play, index) => {
+    const cap = play.track.durationSeconds ?? UNKNOWN_DURATION_CAP_SECONDS;
     const next = plays[index + 1];
     const gap = next
-      ? Math.max(0, (next.playedAt.getTime() - plays[index].playedAt.getTime()) / 1000)
+      ? Math.max(0, (next.playedAt.getTime() - play.playedAt.getTime()) / 1000)
       : Infinity;
-    total += Math.min(gap, cap);
-  }
-  return Math.round(total);
+    return Math.min(gap, cap);
+  });
 }
 
 /** Ranks by plays, then by the most recent play. */
@@ -549,39 +562,87 @@ function computeAnniversaries(plays: readonly RewindPlay[]): RankedShow[] {
   return rankShows(matching);
 }
 
+/**
+ * The number each trait is judged on, and the least that earns it. Shares
+ * are of plays unless noted; hours are the device's.
+ */
+const PERSONA_THRESHOLDS: Record<PersonaTrait, number> = {
+  night_owl: 0.6, // plays started 9 PM to 4 AM
+  early_bird: 0.4, // plays started 5 AM to 10 AM
+  weekend_warrior: 0.6, // plays on Saturday or Sunday
+  board_purist: 0.7, // soundboard plays
+  time_traveler: 0.5, // plays of recordings 40 or more years old
+  jam_chaser: 0.25, // share of listening time in tracks over 15 minutes
+  loyalist: 0.8, // plays of the top artist
+  explorer: 10, // different artists
+  deep_diver: 100, // different shows
+  rewinder: 5, // different days the most-revisited show was played
+  regular: 14, // longest streak of days with a play
+  living_room_dj: 0.3, // plays sent to Sonos
+};
+
+const PERSONA_TRAITS = Object.keys(PERSONA_THRESHOLDS) as PersonaTrait[];
+
+/**
+ * A listener earns every trait whose measure meets its threshold. Earned
+ * traits are ranked by how far past the threshold they are (measure ÷
+ * threshold), so the badge names what stands out most about this listener
+ * rather than whichever trait is listed first.
+ */
 function computePersona(plays: readonly RewindPlay[]): Persona {
+  const measures = personaMeasures(plays);
+  const strength = (trait: PersonaTrait) => measures[trait] / PERSONA_THRESHOLDS[trait];
+  const traits = PERSONA_TRAITS.filter((trait) => strength(trait) >= 1)
+    .sort((a, b) => strength(b) - strength(a))
+    .slice(0, 3);
+
+  return { traits, measures };
+}
+
+function personaMeasures(plays: readonly RewindPlay[]): Record<PersonaTrait, number> {
   const share = (predicate: (play: RewindPlay) => boolean) =>
     plays.length === 0 ? 0 : plays.filter(predicate).length / plays.length;
+  const hour = (play: RewindPlay) => play.playedAt.getHours();
 
-  const nightShare = share(
-    (play) => play.playedAt.getHours() >= 21 || play.playedAt.getHours() < 4
+  const seconds = listenedSeconds(plays);
+  const totalSeconds = seconds.reduce((sum, value) => sum + value, 0);
+  const longTrackSeconds = seconds.reduce(
+    (sum, value, index) =>
+      (plays[index].track.durationSeconds ?? 0) > LONG_TRACK_SECONDS ? sum + value : sum,
+    0
   );
-  const soundboardShare = share((play) => play.source.isSoundboard);
-  const oldRecordingShare = share((play) => {
-    const year = parseRecordingDate(play.show.displayDate).year;
-    return year !== undefined && play.playedAt.getFullYear() - year >= 40;
-  });
-  const streak = longestStreak(plays);
 
-  const traits: PersonaTrait[] = [];
-  if (nightShare >= 0.6) {
-    traits.push('night_owl');
-  }
-  if (soundboardShare >= 0.7) {
-    traits.push('board_purist');
-  }
-  if (oldRecordingShare >= 0.5) {
-    traits.push('time_traveler');
-  }
-  if (streak >= 14) {
-    traits.push('regular');
+  const artistPlays = countBy(plays, (play) => play.artist.uuid);
+  const showDays = new Map<string, Set<string>>();
+  for (const play of plays) {
+    const days = showDays.get(play.show.uuid) ?? new Set<string>();
+    days.add(play.playedAt.toDateString());
+    showDays.set(play.show.uuid, days);
   }
 
   return {
-    traits: traits.slice(0, 3),
-    nightShare,
-    soundboardShare,
-    oldRecordingShare,
-    longestStreak: streak,
+    night_owl: share((play) => hour(play) >= 21 || hour(play) < 4),
+    early_bird: share((play) => hour(play) >= 5 && hour(play) < 10),
+    weekend_warrior: share((play) => [0, 6].includes(play.playedAt.getDay())),
+    board_purist: share((play) => play.source.isSoundboard),
+    time_traveler: share((play) => {
+      const year = parseRecordingDate(play.show.displayDate).year;
+      return year !== undefined && play.playedAt.getFullYear() - year >= 40;
+    }),
+    jam_chaser: totalSeconds === 0 ? 0 : longTrackSeconds / totalSeconds,
+    loyalist: plays.length === 0 ? 0 : Math.max(0, ...artistPlays.values()) / plays.length,
+    explorer: artistPlays.size,
+    deep_diver: showDays.size,
+    rewinder: Math.max(0, ...[...showDays.values()].map((days) => days.size)),
+    regular: longestStreak(plays),
+    living_room_dj: share((play) => play.isSonos),
   };
+}
+
+function countBy<T>(items: readonly T[], key: (item: T) => string): Map<string, number> {
+  const counts = new Map<string, number>();
+  for (const item of items) {
+    counts.set(key(item), (counts.get(key(item)) ?? 0) + 1);
+  }
+  return counts;
 }

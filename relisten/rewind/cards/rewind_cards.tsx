@@ -535,32 +535,77 @@ function AnniversariesCard({ stats }: { stats: RewindStats }) {
   );
 }
 
-/** Each trait's name, the number behind it, and what that number counts. */
-const TRAITS: Record<
-  PersonaTrait,
-  { title: string; value: (persona: Persona) => string; unit: string }
-> = {
+/**
+ * Each trait's name, how to show the number behind it, and what that number
+ * counts. Shares show as percentages; counts as plain numbers.
+ */
+const TRAITS: Record<PersonaTrait, { title: string; format: 'share' | 'count'; unit: string }> = {
   night_owl: {
     title: 'The Night Owl',
-    value: (persona) => percent(persona.nightShare),
+    format: 'share',
     unit: 'of plays started between 9 PM and 4 AM',
+  },
+  early_bird: {
+    title: 'The Early Bird',
+    format: 'share',
+    unit: 'of plays started between 5 and 10 AM',
+  },
+  weekend_warrior: {
+    title: 'The Weekend Warrior',
+    format: 'share',
+    unit: 'of plays were on a Saturday or Sunday',
   },
   board_purist: {
     title: 'The Board Purist',
-    value: (persona) => percent(persona.soundboardShare),
+    format: 'share',
     unit: 'of plays were soundboard recordings',
   },
   time_traveler: {
     title: 'The Time Traveler',
-    value: (persona) => percent(persona.oldRecordingShare),
+    format: 'share',
     unit: 'of plays were recorded 40 or more years earlier',
+  },
+  jam_chaser: {
+    title: 'The Jam Chaser',
+    format: 'share',
+    unit: 'of listening time was tracks over 15 minutes',
+  },
+  loyalist: {
+    title: 'The Loyalist',
+    format: 'share',
+    unit: 'of plays were your top artist',
+  },
+  explorer: {
+    title: 'The Explorer',
+    format: 'count',
+    unit: 'different artists',
+  },
+  deep_diver: {
+    title: 'The Deep Diver',
+    format: 'count',
+    unit: 'different shows',
+  },
+  rewinder: {
+    title: 'The Rewinder',
+    format: 'count',
+    unit: 'days you played your most-replayed show',
   },
   regular: {
     title: 'The Regular',
-    value: (persona) => String(persona.longestStreak),
+    format: 'count',
     unit: 'days in a row with at least one play',
   },
+  living_room_dj: {
+    title: 'The Living Room DJ',
+    format: 'share',
+    unit: 'of plays went to Sonos',
+  },
 };
+
+function traitValue(trait: PersonaTrait, persona: Persona) {
+  const measure = persona.measures[trait];
+  return TRAITS[trait].format === 'share' ? percent(measure) : formatCount(measure);
+}
 
 function percent(share: number) {
   return `${Math.round(share * 100)}%`;
@@ -600,7 +645,7 @@ function PersonaCard({ stats }: { stats: RewindStats }) {
         {traits.map((trait) => (
           <View key={trait} style={cardStyles.trait}>
             <Text style={[cardStyles.traitValue, { color: ink }]}>
-              {TRAITS[trait].value(stats.persona)}
+              {traitValue(trait, stats.persona)}
             </Text>
             <View style={{ flex: 1 }}>
               <Text style={[cardStyles.traitTitle, { color: ink }]}>{TRAITS[trait].title}</Text>
