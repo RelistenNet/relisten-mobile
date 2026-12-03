@@ -78,3 +78,85 @@ function nextBackgroundReadAt({ playback, lastReadAt, now }: RoomReadMoment): nu
     );
   return Math.min(regular, ...timed);
 }
+
+/**
+ * The room's readings as they arrive from the store: how fresh the latest
+ * is, and which crossed the play threshold.
+ *
+ * Readings are told apart by `observedAt`, which the server stamps on each
+ * read; the store also copies a reading for its own changes (a saved queue, a
+ * repeat mode), and a copy isn't news of the room.
+ */
+export class SonosRoomReadings {
+  /** When the room was last read, on this phone's clock. */
+  private lastReadAt = 0;
+  private lastObservedAt: number | null = null;
+  /**
+   * The occurrence of the last reading and whether it was past the play
+   * threshold. A play counts when the next reading of the same occurrence is
+   * past it, so each crossing counts once.
+   */
+  private playPass: { occurrenceId: string; past: boolean } | undefined;
+  /** Whether `becameStale` has reported the current stretch without readings. */
+  private staleReported = false;
+
+  /** Notes a state from the store and returns whether it is a new reading. */
+  note(playback: SonosPlayback, now = Date.now()): boolean {
+    if (playback.observedAt === null || playback.observedAt === this.lastObservedAt) {
+      return false;
+    }
+    this.lastObservedAt = playback.observedAt;
+    this.lastReadAt = now;
+    this.staleReported = false;
+    return true;
+  }
+
+  /** Whether the last reading is too old to show as live (`STALE_READING_MS`). */
+  isStale(now = Date.now()): boolean {
+    return now - this.lastReadAt > STALE_READING_MS;
+  }
+
+  /** True once when readings go stale, until a new reading arrives. */
+  becameStale(now = Date.now()): boolean {
+    if (this.staleReported || !this.isStale(now)) {
+      return false;
+    }
+    this.staleReported = true;
+    return true;
+  }
+
+  /**
+   * Whether a new reading crossed the play threshold: a Sonos play.
+   *
+   * Readings, not the extrapolated playhead, decide: the playhead keeps
+   * running after a failed read or across a seek. Readings come every few
+   * seconds, plus one timed just after the threshold in the background
+   * (`isRoomReadDue`), so most plays are seen crossing. A track shorter than
+   * the gap between readings can pass unreported, which undercounts rather
+   * than inventing a play. The first reading of an occurrence never counts:
+   * the room may have been past the threshold before this phone took
+   * control. A paused reading past the threshold waits for the room to play
+   * on, as a paused scrub on the phone does.
+   */
+  crossedPlayThreshold(playback: SonosPlayback): boolean {
+    const occurrenceId = playback.occurrence?.occurrenceId;
+    if (!occurrenceId || playback.positionMillis === null) {
+      this.playPass = undefined;
+      return false;
+    }
+
+    const past =
+      playback.positionMillis >= playThresholdMillis(playback.occurrence?.durationMillis);
+    const previous = this.playPass?.occurrenceId === occurrenceId ? this.playPass : undefined;
+    if (past && !isSonosPlaying(playback) && previous) {
+      return false;
+    }
+    this.playPass = { occurrenceId, past };
+    return past && previous !== undefined && !previous.past;
+  }
+
+  /** A room took over; no earlier reading starts a crossing. */
+  forgetPlays() {
+    this.playPass = undefined;
+  }
+}

@@ -1,4 +1,5 @@
 import { nativePlayer, RelistenStreamable } from '@/modules/relisten-audio-player';
+import { PlaybackSource } from '@/relisten/player/shared_state';
 import {
   PlayerQueueTrack,
   PlayerRepeatState,
@@ -16,6 +17,14 @@ export interface PlaybackQueueContext {
 
 export interface PlaybackDriver {
   name: string;
+  /** Where the queue plays while this driver holds the player. */
+  readonly source: PlaybackSource;
+  /**
+   * Whether the player counts plays from this driver's progress. A Sonos
+   * room's plays are counted from its readings (`SonosRemoteOutput`) and by
+   * the account from Sonos's own reports, so its progress never counts.
+   */
+  readonly countsPlaysFromProgress: boolean;
   /**
    * Whether the player pauses the current stream before asking for another.
    * A Sonos room switches tracks itself and keeps play or pause, so pausing
@@ -50,16 +59,17 @@ export interface PlaybackDriver {
    */
   moveOnFromSelected?(identifier: string): boolean;
   /**
-   * Whether a system command (lock screen, Control Center, headset) carrying
-   * `generation` was meant for this remote player. Only a remote player the
-   * lock screen shows (`setRemoteOutput`) sends commands with a generation;
-   * a driver without this drops them.
+   * Another remote driver took the player (`RelistenPlayer.routeToRemote`).
+   * This one stops its output, so the queue never plays in two places, and
+   * must no longer publish to the player.
    */
-  acceptsRemoteCommand?(generation: number): boolean;
+  released?(): void;
 }
 
 export class NativePlaybackDriver implements PlaybackDriver {
   name = 'native';
+  readonly source = PlaybackSource.Native;
+  readonly countsPlaysFromProgress = true;
   readonly pausesBeforeSwitching = true;
   readonly keepsPlayedOrder = false;
 

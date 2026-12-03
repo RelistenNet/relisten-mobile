@@ -1,5 +1,6 @@
 import type { RelistenStreamable } from '@/modules/relisten-audio-player';
 import type { PlaybackDriver, PlaybackQueueContext } from '@/relisten/player/playback_driver';
+import { PlaybackSource } from '@/relisten/player/shared_state';
 import type { SonosSession } from './sonos_session';
 
 /**
@@ -9,6 +10,8 @@ import type { SonosSession } from './sonos_session';
  */
 export class SonosPlaybackDriver implements PlaybackDriver {
   readonly name = 'sonos';
+  readonly source = PlaybackSource.Sonos;
+  readonly countsPlaysFromProgress = false;
   readonly pausesBeforeSwitching = false;
   readonly keepsPlayedOrder = true;
 
@@ -51,7 +54,7 @@ export class SonosPlaybackDriver implements PlaybackDriver {
     return this.session.moveOnFromSelected(identifier);
   }
 
-  acceptsRemoteCommand(generation: number): boolean {
-    return this.session.acceptsRemoteCommand(generation);
+  released() {
+    this.session.leaveForAnotherOutput();
   }
 }

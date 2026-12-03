@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 
 vi.mock('@/modules/relisten-audio-player', () => ({ nativePlayer: {} }));
+vi.mock('expo-crypto', () => ({ getRandomValues: (bytes: Uint8Array) => bytes }));
 vi.mock('@/relisten/events', () => ({ sharedStatsigClient: vi.fn() }));
 vi.mock('@/relisten/util/logging', () => ({
   log: { extend: () => ({ debug: vi.fn() }) },

@@ -48,6 +48,7 @@ vi.mock('@/relisten/util/logging', () => ({
 vi.mock('@/relisten/components/toast', () => ({ showToast: vi.fn() }));
 
 import { RelistenPlaybackErrorKind, RelistenPlaybackState } from '@/modules/relisten-audio-player';
+import type { PlaybackDriver } from './playback_driver';
 import { RelistenPlayer } from './relisten_player';
 import { PlayerQueueTrack, PlayerShuffleState } from './relisten_player_queue';
 import type { PlayerStateProps } from '@/relisten/realm/models/player_state';
@@ -187,11 +188,35 @@ function deferredOperation() {
 }
 
 let scenario: PlaybackScenario;
+/** A remote output's driver whose commands are recorded and never confirm. */
+function remoteDriver(
+  source: PlaybackSource,
+  { countsPlaysFromProgress = true }: { countsPlaysFromProgress?: boolean } = {}
+) {
+  return {
+    name: source,
+    source,
+    countsPlaysFromProgress,
+    pausesBeforeSwitching: true,
+    keepsPlayedOrder: false,
+    isActive: () => true,
+    play: vi.fn(async () => {}),
+    pause: vi.fn(async () => {}),
+    resume: vi.fn(async () => {}),
+    stop: vi.fn(async () => {}),
+    seekTo: vi.fn(async () => {}),
+    seekToTime: vi.fn(async () => {}),
+    setNextStream: vi.fn(),
+  } satisfies PlaybackDriver;
+}
+
 let player: RelistenPlayer;
 let minglewood: PlayerQueueTrack;
 let loser: PlayerQueueTrack;
 
 beforeEach(() => {
+  // A test that routes to a remote driver leaves its source published.
+  playbackSource.setState(PlaybackSource.Native);
   scenario = new PlaybackScenario();
   ({ player, minglewood, loser } = scenario);
 });
@@ -359,6 +384,18 @@ describe('native requests and confirmation', () => {
 
 describe('commands interrupted by later user actions', () => {
   beforeEach(() => scenario.startPlayingQueue());
+
+  it('drops a phone request a remote output took over from, so later choices reach it', async () => {
+    player.playTrackAtIndex(1);
+    await vi.advanceTimersByTimeAsync(0);
+    const cast = remoteDriver(PlaybackSource.Cast);
+    player.routeToRemote(cast);
+
+    player.playTrackAtIndex(1);
+    await vi.advanceTimersByTimeAsync(1000);
+
+    expect(cast.play).toHaveBeenCalledTimes(1);
+  });
 
   it.each(['pause', 'togglePauseResume'] as const)(
     'honors Pause through %s while Next is still waiting for native pause',
@@ -574,14 +611,30 @@ describe('progress publication and listening history', () => {
   });
 
   describe('while a Sonos room plays the queue', () => {
-    beforeEach(() => playbackSource.setState(PlaybackSource.Sonos));
-    afterEach(() => playbackSource.setState(PlaybackSource.Native));
+    let sonos: PlaybackDriver;
+    beforeEach(() => {
+      sonos = remoteDriver(PlaybackSource.Sonos, { countsPlaysFromProgress: false });
+      player.routeToRemote(sonos);
+    });
 
     it('doesn’t count the room’s progress as a play on this phone', () => {
       const report = vi.fn();
       player.onShouldReportTrack.addListener(report);
 
       progress.setState({ elapsed: 200, duration: 381, percent: 200 / 381 });
+
+      expect(report).not.toHaveBeenCalled();
+    });
+
+    it('doesn’t count a crossing the room made once the phone carries on with the track', () => {
+      const report = vi.fn();
+      player.onShouldReportTrack.addListener(report);
+      progress.setState({ elapsed: 185, duration: 381, percent: 185 / 381 });
+      progress.setState({ elapsed: 195, duration: 381, percent: 195 / 381 });
+
+      player.releaseRemote(sonos);
+      scenario.emit({ playbackState: RelistenPlaybackState.Playing, elapsed: 196, duration: 381 });
+      scenario.emit({ playbackState: RelistenPlaybackState.Playing, elapsed: 197, duration: 381 });
 
       expect(report).not.toHaveBeenCalled();
     });
@@ -1059,20 +1112,8 @@ describe('seeking', () => {
   it('keeps the fractional and absolute driver contracts without resuming paused playback', async () => {
     scenario.startPlayingQueue();
     scenario.emit({ playbackState: RelistenPlaybackState.Paused });
-    const driver = {
-      name: 'cast',
-      isActive: () => true,
-      play: vi.fn(async () => {}),
-      pause: vi.fn(async () => {}),
-      resume: vi.fn(async () => {}),
-      stop: vi.fn(async () => {}),
-      seekTo: vi.fn(async () => {}),
-      seekToTime: vi.fn(async () => {}),
-      setNextStream: vi.fn(),
-      pausesBeforeSwitching: true,
-      keepsPlayedOrder: false,
-    };
-    player.setPlaybackDriver(driver);
+    const driver = remoteDriver(PlaybackSource.Cast);
+    player.routeToRemote(driver);
 
     await player.seekTo(0.5);
     await player.seekToTime(500);

@@ -114,6 +114,8 @@ class FakeRoom {
   private playbackState = 'PLAYBACK_STATE_PLAYING';
   private occurrenceId = '';
   private positionMillis = 0;
+  /** Each reading is observed at its own time, as the server stamps it; fake timers stand still. */
+  private readings = 0;
   private handedOff: { handle: string; occurrenceIds: string[] } | undefined;
 
   subscribe = (listener: () => void) => {
@@ -265,7 +267,7 @@ class FakeRoom {
       status: 'active',
       playbackState: this.playbackState,
       positionMillis: this.positionMillis,
-      observedAt: Date.now(),
+      observedAt: Date.now() + this.readings++,
       queueVersion: this.queue.version,
       repeatMode: 'off',
       canRepeat: true,
@@ -286,6 +288,14 @@ const settle = async () => {
 };
 
 const messages = () => mocks.showToast.mock.calls.map(([message]) => message);
+
+/** A Chromecast's driver, as far as the player and the session see it. */
+const castDriver = () =>
+  ({
+    name: 'cast',
+    source: PlaybackSource.Cast,
+    countsPlaysFromProgress: true,
+  }) as unknown as PlaybackDriver;
 
 describe('SonosSession', () => {
   let player: RelistenPlayer;
@@ -342,6 +352,7 @@ describe('SonosSession', () => {
     const lockScreen = { supportsRemoteOutput: true, setRemoteOutput: vi.fn() };
     let gateOn: boolean;
     let reported: RelistenPlayerReportTrackEvent[];
+    let stopReporting: () => void;
 
     const lastShown = () => lockScreen.setRemoteOutput.mock.calls.at(-1)?.[0];
 
@@ -356,8 +367,10 @@ describe('SonosSession', () => {
         new SonosRemoteOutput(lockScreen, () => gateOn)
       );
       stop = session.start(buildRoomQueue);
-      player.onShouldReportTrack.addListener((event) => reported.push(event));
+      stopReporting = player.onShouldReportTrack.addListener((event) => reported.push(event));
     });
+
+    afterEach(() => stopReporting());
 
     it('shows the room’s track and clears it when control ends', async () => {
       room.plays(tracks[1].identifier, { positionMillis: 42000 });
@@ -389,19 +402,26 @@ describe('SonosSession', () => {
       expect(session.followsInBackground).toBe(false);
     });
 
-    it('sends a lock-screen command to the room, and drops one meant for an earlier room', async () => {
+    it('sends a lock-screen command to the room and shows the room again after it', async () => {
       room.plays(tracks[1].identifier);
       await settle();
-
-      remoteControlEvent.setState({ method: 'pause', generation: 99 });
-      await settle();
-      expect(room.command).not.toHaveBeenCalled();
 
       remoteControlEvent.setState({ method: 'pause', generation: 1 });
       await settle();
       expect(room.command).toHaveBeenCalledWith({ action: 'pause' });
       // The state goes back to the lock screen after the command, confirming or undoing its optimistic Pause.
       expect(lastShown()).toMatchObject({ generation: 1, playing: false });
+    });
+
+    it('gives another room a new generation, so a press meant for the first can’t reach it', async () => {
+      room.plays(tracks[1].identifier);
+      await settle();
+      room.handle = 'h2';
+
+      room.plays(tracks[1].identifier);
+      await settle();
+
+      expect(lastShown()).toMatchObject({ generation: 2 });
     });
 
     it('sends a lock-screen seek to the room', async () => {
@@ -470,9 +490,8 @@ describe('SonosSession', () => {
     it('leaves the lock screen to a Chromecast that took over', async () => {
       room.plays(tracks[1].identifier);
       await settle();
-      player.routeToRemote({ name: 'cast' } as unknown as PlaybackDriver, PlaybackSource.Cast);
 
-      room.publish();
+      player.routeToRemote(castDriver());
       await settle();
 
       expect(lastShown()).toBeNull();
@@ -523,19 +542,17 @@ describe('SonosSession', () => {
       expect(messages()).toEqual(['Office is no longer playing your queue.']);
     });
 
-    it('leaves a Chromecast that took over in control when the room ends', async () => {
+    it('leaves and pauses the room when a Chromecast takes the player', async () => {
       room.plays(tracks[1].identifier);
       await settle();
-      const cast = { name: 'cast' } as unknown as PlaybackDriver;
-      player.routeToRemote(cast, PlaybackSource.Cast);
-      mocks.native.stop.mockClear();
 
-      room.end('stopped');
+      player.routeToRemote(castDriver());
       await settle();
 
+      expect(room.release).toHaveBeenCalled();
+      expect(room.pauseRoomLeftBehind).toHaveBeenCalled();
       expect(playbackSource.lastState()).toBe(PlaybackSource.Cast);
-      expect(player.isDrivenBy(cast)).toBe(true);
-      expect(mocks.native.stop).not.toHaveBeenCalled();
+      expect(messages()).toEqual([]);
     });
 
     it('asks for the Sonos link again when control ended because it lapsed', async () => {

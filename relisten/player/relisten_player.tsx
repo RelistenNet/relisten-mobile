@@ -12,7 +12,6 @@ import {
   latestError,
   PlaybackContextProgress,
   isRemotePlayback,
-  PlaybackSource,
   playbackSource,
   progress as sharedStateProgress,
   remoteControlEvent,
@@ -129,49 +128,78 @@ export class RelistenPlayer {
     return this._queue;
   }
 
-  setPlaybackDriver(driver: PlaybackDriver) {
-    if (this.playbackDriver === driver) {
-      return;
-    }
-
-    logger.debug(`Switching playback driver to ${driver.name}`);
-    this.playbackDriver = driver;
-    this.queue.flushPlayerState();
-  }
-
   getNativePlaybackDriver() {
     return this.nativeDriver;
   }
 
+  // region Outputs
+  //
+  // The player plays through one driver at a time: the phone's own, or a
+  // remote one (a Chromecast or a Sonos room). Only these two methods change
+  // it. Only the driver holding the player can hand it to the phone, so an
+  // output that lost the player can't pull it away from the one that replaced it.
+
   /**
-   * Plays through a remote driver. The phone never plays alongside a remote
-   * player, so its own stream stops rather than pauses: a paused stream keeps
-   * its buffered audio and its lock-screen and notification controls, and
-   * their Play would start the phone under the remote player. The queue and
-   * the remote player's progress stay here, so the phone can resume from them.
-   * The download progress the phone showed no longer applies.
+   * Plays through a remote driver. A remote driver it replaces is told
+   * (`PlaybackDriver.released`) and stops its own output.
+   *
+   * The phone's stream stops rather than pauses: a paused stream keeps its
+   * buffered audio and its lock-screen and notification controls, and their
+   * Play would start the phone under the remote player. The queue and the
+   * remote player's progress stay here, so the phone can resume from them.
    */
-  routeToRemote(driver: PlaybackDriver, source: PlaybackSource) {
-    playbackSource.setState(source);
-    this.setPlaybackDriver(driver);
+  routeToRemote(driver: PlaybackDriver) {
+    const previous = this.playbackDriver;
+    if (previous === driver) {
+      return;
+    }
+
+    this.switchDriver(driver);
+    if (previous !== this.nativeDriver) {
+      previous.released?.();
+    }
     void this.nativeDriver.stop();
     activeTrackDownloadProgress.setState({ downloadedBytes: 0, totalBytes: 1, percent: 0 });
   }
 
   /**
-   * Plays on the phone again. Its stream stopped when the remote player took
-   * over, so the player is Stopped and the next Play starts a stream.
+   * Gives the player back to the phone, if `driver` still holds it, and
+   * returns whether it did. The phone's stream stopped when the remote player
+   * took over, so the player is Stopped and the next Play starts a stream.
+   * A track the listener chose that the remote player hadn't confirmed yet
+   * stays selected, so the phone carries on with it.
    */
-  routeToNative() {
-    this.setPlaybackDriver(this.nativeDriver);
-    playbackSource.setState(PlaybackSource.Native);
+  releaseRemote(driver: PlaybackDriver): boolean {
+    if (this.playbackDriver !== driver) {
+      return false;
+    }
+
+    // `switchDriver` cancels the unconfirmed request, which shows the confirmed track again.
+    const chosen = this.shownTrackIdentifier;
+    this.switchDriver(this.nativeDriver);
     state.setState(RelistenPlaybackState.Stopped);
+    if (chosen !== undefined && chosen !== currentTrackIdentifier.lastState()) {
+      currentTrackIdentifier.setState(chosen);
+    }
+    return true;
   }
 
-  /** Whether `driver` plays for the player now; a remote player may have taken over since. */
-  isDrivenBy(driver: PlaybackDriver): boolean {
-    return this.playbackDriver === driver;
+  /**
+   * Requests issued through the old driver are cancelled: their confirmation
+   * would have come from the old output. The new output's first progress is
+   * a baseline for counting plays, not a crossing (`countPlay`).
+   */
+  private switchDriver(driver: PlaybackDriver) {
+    logger.debug(`Switching playback driver to ${driver.name}`);
+    this.cancelPendingPlayRequests('outputChanged');
+    this.playbackDriver = driver;
+    playbackSource.setState(driver.source);
+    this.progressIsPlaceholder = true;
+    this.pausedCrossingPending = false;
+    this.queue.flushPlayerState();
   }
+
+  // endregion
 
   /** Whether the player keeps played tracks in place (see `PlaybackDriver.keepsPlayedOrder`). */
   get keepsPlayedOrder(): boolean {
@@ -814,10 +842,13 @@ ${indentString(this.queue.debugState(true))}
     progress: PlaybackContextProgress,
     playbackState: RelistenPlaybackState
   ) {
+    if (!this.playbackDriver.countsPlaysFromProgress) {
+      return;
+    }
+
     const wasEligible = isPastPlayThreshold(previous);
     const nowEligible = isPastPlayThreshold(progress);
-    const listening =
-      isPlaybackUnderway(playbackState) && playbackSource.lastState() !== PlaybackSource.Sonos;
+    const listening = isPlaybackUnderway(playbackState);
 
     if (!nowEligible) {
       this.pausedCrossingPending = false;
@@ -1086,15 +1117,6 @@ ${indentString(this.queue.debugState(true))}
 
   private onRemoteControlEvent = (event: RelistenRemoteControlEvent) => {
     logger.debug('onRemoteControlEvent', event.method);
-
-    if (
-      event.generation !== undefined &&
-      !this.playbackDriver.acceptsRemoteCommand?.(event.generation)
-    ) {
-      // Pressed on a lock screen that showed an earlier remote player.
-      logger.debug(`dropping remote command for generation ${event.generation}`);
-      return;
-    }
 
     if (event.method === 'seek' && event.positionSeconds !== undefined) {
       void this.seekToTime(event.positionSeconds);

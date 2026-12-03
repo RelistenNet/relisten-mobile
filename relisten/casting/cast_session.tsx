@@ -26,6 +26,14 @@ function isConnected(castState?: CastState | null) {
   return castState === CastState.CONNECTED;
 }
 
+/**
+ * Whether Cast holds the player. A Cast session can stay connected for a
+ * moment after another output, such as a Sonos room, took the player and
+ * asked it to end (`CastPlaybackDriver.released`); meanwhile it must not
+ * publish to the player or load the queue onto the receiver.
+ */
+const castHoldsPlayer = () => sharedStates.playbackSource.lastState() === PlaybackSource.Cast;
+
 export function useRelistenCastSession(player: RelistenPlayer) {
   const castState = useCastState();
   const client = useRemoteMediaClient();
@@ -36,6 +44,11 @@ export function useRelistenCastSession(player: RelistenPlayer) {
   const castDriver = useMemo(() => (client ? new CastPlaybackDriver(client) : undefined), [client]);
 
   const wasCastingRef = useRef(false);
+  /**
+   * The driver that took the player. The client, and with it `castDriver`, is
+   * gone by the time a disconnect hands the player back, so it is kept here.
+   */
+  const routedDriverRef = useRef<CastPlaybackDriver | undefined>(undefined);
   const lastCastElapsedRef = useRef<number | undefined>(undefined);
   const lastCastStateRef = useRef<RelistenPlaybackState | undefined>(undefined);
   const lastCastWasPlayingRef = useRef(false);
@@ -251,7 +264,8 @@ export function useRelistenCastSession(player: RelistenPlayer) {
     shouldLoadFromLocalRef.current = wasPlaying || player.playbackIntentStarted;
     isAdoptingCastSessionRef.current = !shouldLoadFromLocalRef.current;
     hasInitializedCastRef.current = true;
-    player.routeToRemote(castDriver, PlaybackSource.Cast);
+    routedDriverRef.current = castDriver;
+    player.routeToRemote(castDriver);
     resetCastResumeState();
     lastQueueSignatureRef.current = undefined;
     const existingQueueItems = mediaStatus?.queueItems ?? [];
@@ -310,7 +324,7 @@ export function useRelistenCastSession(player: RelistenPlayer) {
   // Consume Cast media status and translate it into the app's shared playback state.
   // Also reconcile initial queue load if Cast starts on an unexpected item/time.
   useEffect(() => {
-    if (!isCasting) {
+    if (!isCasting || !castHoldsPlayer()) {
       return;
     }
 
@@ -379,7 +393,7 @@ export function useRelistenCastSession(player: RelistenPlayer) {
 
   // Keep progress in sync from Cast, and reset download progress (not relevant when casting).
   useEffect(() => {
-    if (!isCasting) {
+    if (!isCasting || !castHoldsPlayer()) {
       return;
     }
 
@@ -439,6 +453,36 @@ export function useRelistenCastSession(player: RelistenPlayer) {
     return () => subscription.remove();
   }, [clearDisconnectTimeout, client]);
 
+  /**
+   * Carries on with Cast's last track and position on the phone, playing if
+   * Cast was playing. The phone's stream stopped when Cast took over, so a
+   * Play starts it again; without Cast's position, the phone's own is used.
+   */
+  const continueOnPhone = useCallback(() => {
+    const lastIdentifier = lastCastIdentifierRef.current;
+    if (!lastIdentifier) {
+      return;
+    }
+    const index = player.queue.orderedTracks.findIndex(
+      (track) => track.identifier === lastIdentifier
+    );
+    if (index < 0) {
+      // The queue changed since; Play starts its current track.
+      if (lastCastWasPlayingRef.current) {
+        player.resume();
+      }
+      return;
+    }
+
+    const elapsed =
+      lastCastElapsedRef.current ?? player.checkpointProgress(lastIdentifier)?.elapsed;
+    if (lastCastWasPlayingRef.current) {
+      player.playTrackAtIndex(index, elapsed);
+    } else if (elapsed !== undefined && player.queue.currentTrack?.identifier === lastIdentifier) {
+      void player.seekToTime(elapsed);
+    }
+  }, [player]);
+
   useEffect(() => {
     if (isCasting || !wasCastingRef.current) {
       wasCastingRef.current = isCasting;
@@ -477,28 +521,11 @@ export function useRelistenCastSession(player: RelistenPlayer) {
         return;
       }
 
-      player.routeToNative();
-
-      const elapsed = lastCastElapsedRef.current;
-      const lastIdentifier = lastCastIdentifierRef.current;
-      const shouldResume = lastCastWasPlayingRef.current;
-      const isCurrentTrack = player.queue.currentTrack?.identifier === lastIdentifier;
-
-      if (shouldResume && lastIdentifier) {
-        const orderedTracks = player.queue.orderedTracks;
-        const index = orderedTracks.findIndex((track) => track.identifier === lastIdentifier);
-
-        if (index >= 0) {
-          // The phone's stream stopped when Cast took over, so it starts again here.
-          player.playTrackAtIndex(index, elapsed);
-        } else if (elapsed !== undefined) {
-          player.seekToTime(elapsed).then(() => {});
-          player.resume();
-        } else {
-          player.resume();
-        }
-      } else if (elapsed !== undefined && lastIdentifier && isCurrentTrack) {
-        player.seekToTime(elapsed).then(() => {});
+      // Another output, such as a Sonos room, may have taken the player since; it keeps it.
+      const driver = routedDriverRef.current;
+      routedDriverRef.current = undefined;
+      if (driver && player.releaseRemote(driver)) {
+        continueOnPhone();
       }
 
       resetCastResumeState();
@@ -508,7 +535,7 @@ export function useRelistenCastSession(player: RelistenPlayer) {
       hasInitializedCastRef.current = false;
       wasCastingRef.current = false;
     }, 3000) as unknown as number;
-  }, [castState, clearDisconnectTimeout, isCasting, player, resetCastResumeState]);
+  }, [castState, clearDisconnectTimeout, continueOnPhone, isCasting, player, resetCastResumeState]);
 
   // Whenever the local queue changes while casting, reload the Cast queue snapshot
   // with repeat/shuffle forced off (the UI doesn't expose those modes).
@@ -518,6 +545,9 @@ export function useRelistenCastSession(player: RelistenPlayer) {
     }
 
     const orderedTracksTeardown = player.queue.onOrderedTracksChanged.addListener(() => {
+      if (!castHoldsPlayer()) {
+        return;
+      }
       if (isAdoptingCastSessionRef.current && !player.playbackIntentStarted) {
         return;
       }

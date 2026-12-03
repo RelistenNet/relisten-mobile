@@ -1,10 +1,10 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef } from 'react';
 import { AppState } from 'react-native';
 import { useRealm } from '@/relisten/realm/schema';
 import { useRelistenPlayerCurrentTrack } from '@/relisten/player/relisten_player_queue_hooks';
 import {
+  useRelistenPlayer,
   useRelistenPlayerPlaybackState,
-  useRelistenReportTrackEvent,
 } from '@/relisten/player/relisten_player_hooks';
 import { RelistenPlaybackState } from '@/modules/relisten-audio-player';
 import { LastFmService } from '@/relisten/lastfm/lastfm_service';
@@ -80,11 +80,10 @@ function useLastFmConnectivity(serviceRef: React.MutableRefObject<LastFmService 
 
 export function LastFmReporterComponent() {
   const currentTrack = useRelistenPlayerCurrentTrack();
-  const reportTrackEvent = useRelistenReportTrackEvent();
+  const player = useRelistenPlayer();
   const playbackState = useRelistenPlayerPlaybackState();
   const serviceRef = useLastFmService();
   const settings = useLastFmConnectivity(serviceRef);
-  const [lastScrobbleEvent, setLastScrobbleEvent] = useState(reportTrackEvent);
   const lastNowPlayingIdRef = useRef<string | undefined>(undefined);
 
   useEffect(() => {
@@ -105,16 +104,24 @@ export function LastFmReporterComponent() {
     serviceRef.current.handleTrackStart(currentTrack, settings);
   }, [currentTrack, playbackState, settings]);
 
+  // The listener reads the latest settings without resubscribing on every render.
+  const latestSettings = useRef(settings);
   useEffect(() => {
-    if (!serviceRef.current || !settings || !reportTrackEvent) {
-      return;
-    }
+    latestSettings.current = settings;
+  }, [settings]);
 
-    if (reportTrackEvent !== lastScrobbleEvent) {
-      setLastScrobbleEvent(reportTrackEvent);
-      serviceRef.current.handleScrobbleEvent(reportTrackEvent, settings);
-    }
-  }, [reportTrackEvent, lastScrobbleEvent, settings]);
+  // Listens to the player directly rather than through React state, so two
+  // plays reported in one render (a short track, then the next) both scrobble.
+  useEffect(() => {
+    const teardown = player.onShouldReportTrack.addListener((event) => {
+      if (serviceRef.current && latestSettings.current) {
+        serviceRef.current.handleScrobbleEvent(event, latestSettings.current);
+      }
+    });
+    return () => {
+      teardown();
+    };
+  }, [player, serviceRef]);
 
   return <></>;
 }

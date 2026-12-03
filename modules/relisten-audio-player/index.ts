@@ -148,14 +148,16 @@ export interface RelistenRemoteControlEvent {
  * room; it continues for a minute after the room pauses. On an AirPlay or
  * CarPlay route iOS plays no silence and shows no tile, since silence would
  * take the TV or the car, though commands still arrive. On Android, the
- * playback service holds a wake lock while `playing` is true.
+ * playback service holds a wake lock while `playing` is true and while a
+ * command waits for the state that answers it. A `playing` state more than
+ * 45 seconds old shows as paused there and releases the lock.
  *
  * Send the state again after every command, even when nothing changed: a
  * command's effect on the system's play button is shown at once and undone
  * if no state confirms it within a few seconds.
  */
 export interface RelistenRemoteOutputState {
-  /** Increases each time a room takes over; commands carry it back. */
+  /** Changes whenever a different room is shown; commands carry it back. */
   generation: number;
   playing: boolean;
   title: string;
@@ -232,10 +234,22 @@ class RelistenGaplessPlayer {
     return emitter.addListener('onTrackChanged', listener);
   }
 
+  /**
+   * Commands from system controls. A command carrying a generation was
+   * pressed on a remote output's lock screen; it is dropped unless that
+   * output is still the one shown (`setRemoteOutput`), so a late press never
+   * reaches a room or an output that replaced it.
+   */
   addRemoteControlListener(
     listener: (event: RelistenRemoteControlEvent) => void
   ): EventSubscription {
-    return emitter.addListener('onRemoteControl', listener);
+    return emitter.addListener('onRemoteControl', (event) => {
+      if (event.generation !== undefined && event.generation !== this.remoteOutputGeneration) {
+        logger.debug(`dropping remote command for generation ${event.generation}`);
+        return;
+      }
+      listener(event);
+    });
   }
 
   addTrackStreamingCacheCompleteListener(
@@ -349,11 +363,15 @@ class RelistenGaplessPlayer {
     return typeof RelistenAudioPlayerModule.setRemoteOutput === 'function';
   }
 
+  /** The generation of the remote output shown now, if any; see `addRemoteControlListener`. */
+  private remoteOutputGeneration: number | undefined;
+
   /** Shows a remote output's state as the app's own, or ends remote mode with `null`. See `RelistenRemoteOutputState`. */
   setRemoteOutput(state: RelistenRemoteOutputState | null) {
     if (!this.supportsRemoteOutput) {
       return;
     }
+    this.remoteOutputGeneration = state?.generation;
     RelistenAudioPlayerModule.setRemoteOutput(state);
   }
 

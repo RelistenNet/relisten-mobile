@@ -14,6 +14,7 @@ import {
   PlayerShuffleState,
 } from '@/relisten/player/relisten_player_queue';
 import { PlaybackDriver, PlaybackQueueContext } from '@/relisten/player/playback_driver';
+import { PlaybackSource } from '@/relisten/player/shared_state';
 import { log } from '@/relisten/util/logging';
 
 const logger = log.extend('cast-driver');
@@ -88,6 +89,8 @@ export function buildQueueData(queueContext: PlaybackQueueContext): MediaQueueDa
 
 export class CastPlaybackDriver implements PlaybackDriver {
   name = 'cast';
+  readonly source = PlaybackSource.Cast;
+  readonly countsPlaysFromProgress = true;
   readonly pausesBeforeSwitching = true;
   readonly keepsPlayedOrder = false;
 
@@ -113,6 +116,13 @@ export class CastPlaybackDriver implements PlaybackDriver {
 
   isActive() {
     return true;
+  }
+
+  /** Another output took the player: stop the receiver and end the Cast session. */
+  released() {
+    void GoogleCast.getSessionManager()
+      .endCurrentSession(true)
+      .catch((error) => logger.warn('Ending the Cast session failed', error));
   }
 
   async play(streamable: RelistenStreamable, queueContext?: PlaybackQueueContext): Promise<void> {
