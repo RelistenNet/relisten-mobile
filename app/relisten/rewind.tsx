@@ -158,7 +158,7 @@ function LockedCard({ year, shows, needed }: { year: number; shows: number; need
       body={
         inProgress
           ? `A few more shows this year and your Rewind unlocks.`
-          : `Your ${year} had ${formatCount(shows)} ${shows === 1 ? 'show' : 'shows'}. Rewind needs ${needed}; ${year + 1} starts now.`
+          : `Your ${year} had ${formatCount(shows)} ${shows === 1 ? 'show' : 'shows'}. Rewind needs ${needed}.`
       }
     >
       <View style={styles.meter}>

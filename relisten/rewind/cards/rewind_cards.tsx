@@ -350,8 +350,7 @@ function VersionHunterCard({ stats }: { stats: RewindStats }) {
       </Display>
       <Body color={ink} style={{ fontWeight: '600' }}>
         {plural(hunter.showCount, 'different show')}
-        {years.length > 1 ? `, from ${Math.min(...years)} to ${Math.max(...years)}` : ''}. The ones
-        you played most:
+        {years.length > 1 ? `, from ${Math.min(...years)} to ${Math.max(...years)}` : ''}.
       </Body>
       <View style={{ marginTop: 16 }}>
         <VersionBars rows={rows} barColor="#c13b2b" textColor={ink} />
