@@ -179,18 +179,12 @@ export function HourClock({
       <Circle cx={c} cy={c} r={inner - 4} fill="none" stroke={faceColor} strokeWidth={1.5} />
       {byHour.map((count, hour) => {
         const angle = (hour / 24) * Math.PI * 2 - Math.PI / 2;
-        const r1 = inner + (count / max) * reach;
         return (
-          <Line
+          <Path
             key={hour}
-            x1={c + Math.cos(angle) * inner}
-            y1={c + Math.sin(angle) * inner}
-            x2={c + Math.cos(angle) * Math.max(inner + 1, r1)}
-            y2={c + Math.sin(angle) * Math.max(inner + 1, r1)}
-            stroke={hour === peakHour ? peakColor : barColor}
-            strokeOpacity={count === 0 ? 0.35 : 1}
-            strokeWidth={7}
-            strokeLinecap="round"
+            d={clockBarPath(c, inner, inner + (count / max) * reach, angle, 3.5)}
+            fill={hour === peakHour ? peakColor : barColor}
+            fillOpacity={count === 0 ? 0.35 : 1}
           />
         );
       })}
@@ -220,6 +214,31 @@ export function HourClock({
       })}
     </Svg>
   );
+}
+
+/**
+ * One clock bar: straight sides, a rounded outer end, and a base that follows
+ * the dial's circle so it sits flush against it.
+ */
+function clockBarPath(c: number, base: number, reach: number, angle: number, halfWidth: number) {
+  const ux = Math.cos(angle);
+  const uy = Math.sin(angle);
+  const nx = -uy;
+  const ny = ux;
+  const point = (along: number, side: number) =>
+    `${(c + along * ux + side * nx).toFixed(2)} ${(c + along * uy + side * ny).toFixed(2)}`;
+
+  // Where the bar's edges meet the circle, and where the rounded cap begins.
+  const baseAlong = Math.sqrt(base * base - halfWidth * halfWidth);
+  const capAlong = Math.max(baseAlong + halfWidth * 0.5, reach - halfWidth);
+  return [
+    `M ${point(baseAlong, -halfWidth)}`,
+    `L ${point(capAlong, -halfWidth)}`,
+    `A ${halfWidth} ${halfWidth} 0 0 1 ${point(capAlong, halfWidth)}`,
+    `L ${point(baseAlong, halfWidth)}`,
+    `A ${base} ${base} 0 0 0 ${point(baseAlong, -halfWidth)}`,
+    'Z',
+  ].join(' ');
 }
 
 /** Seven columns, Monday first, with the top day highlighted. */
