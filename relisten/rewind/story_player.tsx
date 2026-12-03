@@ -31,7 +31,10 @@ export function StoryPlayer({
   cardLabel,
   paused: pausedFromOutside = false,
   isLightCard,
+  isInteractive,
 }: {
+  /** Cards with their own buttons; the tap layer leaves them reachable. */
+  isInteractive?: (index: number) => boolean;
   /** Light cards get dark progress bars so they stay visible. */
   isLightCard?: (index: number) => boolean;
   /** Holds the current card, e.g. while the share panel covers the story. */
@@ -86,8 +89,27 @@ export function StoryPlayer({
 
   return (
     <View style={styles.root}>
-      <Pressable
+      <Animated.View
+        key={index}
         style={StyleSheet.absoluteFill}
+        entering={reducedMotion ? undefined : FadeIn.duration(220)}
+        accessible
+        accessibilityLabel={cardLabel(index)}
+      >
+        {renderCard(index)}
+      </Animated.View>
+
+      {/*
+        The tap layer sits above the card rather than wrapping it: the card
+        remounts on every change, which would cancel a press in flight. On an
+        interactive card it covers only the left third, so the card's own
+        buttons work and a tap on the left still goes back.
+      */}
+      <Pressable
+        style={[
+          StyleSheet.absoluteFill,
+          isInteractive?.(index) && { right: undefined, width: width / 3 },
+        ]}
         accessible={false}
         delayLongPress={300}
         onLongPress={() => setPaused(true)}
@@ -97,17 +119,7 @@ export function StoryPlayer({
           // The left third goes back; the rest goes forward.
           goTo(locationX < width / 3 ? index - 1 : index + 1);
         }}
-      >
-        <Animated.View
-          key={index}
-          style={StyleSheet.absoluteFill}
-          entering={reducedMotion ? undefined : FadeIn.duration(220)}
-          accessible
-          accessibilityLabel={cardLabel(index)}
-        >
-          {renderCard(index)}
-        </Animated.View>
-      </Pressable>
+      />
 
       <View style={[styles.chrome, { paddingTop: insets.top + 8 }]} pointerEvents="box-none">
         <View
