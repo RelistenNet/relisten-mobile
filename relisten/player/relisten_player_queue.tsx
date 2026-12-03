@@ -300,6 +300,9 @@ export class RelistenPlayerQueue {
       // timestamp link), or the queue is being cleared. Selecting the first
       // track here would pin it in front when shuffle turns on.
       this.onCurrentTrackIdentifierChanged(undefined);
+      if (newQueue.length === 0) {
+        this.onCurrentTrackChanged.dispatch(undefined);
+      }
 
       if (this.player.playbackIntentStarted) {
         this.player.stop();
@@ -738,23 +741,26 @@ ${indentString(tracks)}
 
   /**
    * A queue at rest with tracks always has one selected, so the player never
-   * shows tracks with nothing playing. With none selected, this selects the
-   * first track, stopped: listeners hear of it, and no native stream is
-   * prepared until an explicit Play. An empty queue announces no selection.
+   * shows tracks with nothing playing. With none selected, this selects
+   * `preferredIdentifier` if the queue holds it, else the first track,
+   * stopped: listeners hear of it, and no native stream is prepared until an
+   * explicit Play. An empty queue announces no selection.
    *
    * `replaceQueue` without a start index is the one brief exception (see the
    * comment there): its caller starts playback right after.
    */
-  private ensureSelection() {
+  ensureSelection(preferredIdentifier?: string) {
     if (this.currentTrack) {
       return;
     }
-    const first = this.orderedTracks[0];
-    if (first) {
-      this.recalculateTrackIndexes(first.identifier);
+    const track =
+      this.orderedTracks.find((entry) => entry.identifier === preferredIdentifier) ??
+      this.orderedTracks[0];
+    if (track) {
+      this.recalculateTrackIndexes(track.identifier);
     }
     this.forgetPreparedNextTrack();
-    this.onCurrentTrackChanged.dispatch(first);
+    this.onCurrentTrackChanged.dispatch(track);
   }
 
   // endregion

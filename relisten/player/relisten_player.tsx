@@ -320,9 +320,9 @@ export class RelistenPlayer {
 
   public cancelPendingPlayRequests(reason: string) {
     const currentTrack = this._queue.currentTrack;
+    const previewIdentifier = this.activePlayRequest?.identifier;
     const hasUnconfirmedPreview =
-      this.activePlayRequest !== undefined &&
-      this.activePlayRequest.identifier !== currentTrack?.identifier;
+      previewIdentifier !== undefined && previewIdentifier !== currentTrack?.identifier;
     const confirmedProgress = this.progress;
     this.playRequestVersion += 1;
     this.currentlyProcessingPlayRequest = undefined;
@@ -330,12 +330,16 @@ export class RelistenPlayer {
     this.nextPlayRequest = undefined;
     this.requestedTrackIdentifier = undefined;
 
-    if (hasUnconfirmedPreview) {
+    if (hasUnconfirmedPreview && currentTrack) {
       // Restore the UI without publishing native identity or preparing another stream.
       this._queue.onCurrentTrackChanged.dispatch(currentTrack);
       if (confirmedProgress) {
         sharedStateProgress.setState(confirmedProgress);
       }
+    } else if (hasUnconfirmedPreview) {
+      // A new queue's first track never started. It stays selected, stopped,
+      // rather than leaving a queue with tracks and nothing to show.
+      this._queue.ensureSelection(previewIdentifier);
     }
     logger.debug('cancelPendingPlayRequests', {
       reason,

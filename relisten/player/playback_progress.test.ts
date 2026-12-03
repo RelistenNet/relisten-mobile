@@ -342,6 +342,22 @@ describe('native requests and confirmation', () => {
     expect(player.queue.displayedTrack).toBe(minglewood);
   });
 
+  it('keeps a new queue’s requested track selected when its first play stops before starting', async () => {
+    player.queue.replaceQueue([minglewood, loser], 1);
+    await vi.advanceTimersByTimeAsync(0);
+    await player.stop();
+
+    expect(player.queue.currentTrack).toBe(loser);
+    expect(player.queue.displayedTrack).toBe(loser);
+    expect(mocks.native.play).toHaveBeenCalledTimes(1);
+  });
+
+  it('shows nothing once the queue is cleared', () => {
+    player.queue.replaceQueue([], undefined);
+
+    expect(player.queue.displayedTrack).toBeUndefined();
+  });
+
   it('ignores previous-track callbacks and progress while a new track is pending', () => {
     player.next();
     scenario.emit({ identifier: minglewood.identifier });
