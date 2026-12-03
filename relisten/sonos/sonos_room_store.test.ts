@@ -337,15 +337,53 @@ describe('SonosRoomStore', () => {
       });
     });
 
-    it('runs one command at a time', async () => {
+    it('sends a pause tapped while a play is on its way once the play has been sent', async () => {
       const { server, remote } = await adopted();
       const release = server.holdNext('POST /v1/integrations/sonos/playback/h1/commands');
 
-      const first = remote.command({ action: 'play' });
+      const play = remote.command({ action: 'play' });
       await flush();
-      expect(await remote.command({ action: 'pause' })).toBe(false);
+      const pause = remote.command({ action: 'pause' });
+      await flush();
+      // Sent together, the pause could reach Sonos first and the room would end up playing.
+      expect(server.commands().map((command) => command.action)).toEqual(['play']);
       release();
-      await first;
+
+      expect(await play).toBe(false);
+      expect(await pause).toBe(true);
+      expect(server.commands().map((command) => command.action)).toEqual(['play', 'pause']);
+      expect(server.room.playbackState).toBe('PLAYBACK_STATE_PAUSED');
+      expect(shown(remote)?.pending).toBeUndefined();
+      expect(shown(remote)?.commandError).toBeUndefined();
+    });
+
+    it('sends a pause tapped while the room has yet to show a play', async () => {
+      const { server, remote } = await adopted();
+      const release = server.holdNext('GET /v1/integrations/sonos/playback/h1');
+
+      const play = remote.command({ action: 'play' });
+      await flush();
+      expect(shown(remote)?.pending).toBe('play');
+      const pause = remote.command({ action: 'pause' });
+      await flush();
+      release();
+
+      expect(await play).toBe(false);
+      expect(await pause).toBe(true);
+      expect(server.room.playbackState).toBe('PLAYBACK_STATE_PAUSED');
+      expect(shown(remote)?.playback.playbackState).toBe('PLAYBACK_STATE_PAUSED');
+      expect(shown(remote)?.commandError).toBeUndefined();
+    });
+
+    it('drops a seek or skip tapped while another command is on its way', async () => {
+      const { server, remote } = await adopted();
+      const release = server.holdNext('POST /v1/integrations/sonos/playback/h1/commands');
+
+      const play = remote.command({ action: 'play' });
+      await flush();
+      expect(await remote.command({ action: 'seek', positionMillis: 60_000 })).toBe(false);
+      release();
+      await play;
 
       expect(server.commands().map((command) => command.action)).toEqual(['play']);
     });

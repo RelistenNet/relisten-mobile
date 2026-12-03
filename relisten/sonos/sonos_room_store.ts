@@ -181,6 +181,13 @@ export class SonosRoomStore {
   private handedOff: { handle: string; occurrenceIds: readonly string[] } | undefined;
   /** The read of the current handle in flight; polls and confirmations share it. */
   private reading: { handle: string; playback: Promise<SonosPlayback | undefined> } | undefined;
+  /**
+   * Counts transport commands; a command whose number is no longer the
+   * latest was taken over by a newer play or pause and stops waiting.
+   */
+  private latestCommand = 0;
+  /** The last transport command's send; the next one waits for it (`sendAfterEarlierCommands`). */
+  private sending: Promise<unknown> = Promise.resolve();
   /** Each group's last volume this run, shown while the room is read again. */
   private readonly volumes = new Map<string, SonosVolume>();
   private readonly subscribers = new Set<Subscriber>();
@@ -585,13 +592,22 @@ export class SonosRoomStore {
    * response may still have reached Sonos, so it is retried once with the
    * same command ID and body (the server reconciles rather than repeats it).
    * If that is lost too, the room is read the same way before the user is
-   * offered a retry. One command runs at a time; one sent while another is
-   * pending is dropped.
+   * offered a retry.
+   *
+   * While a command is pending, a seek or skip is dropped: it was chosen from
+   * a room that is about to change. A play or pause takes over instead, since
+   * only the listener's latest wish matters (a pause tapped a moment after
+   * play must still pause). It is sent once any earlier command has been
+   * sent, so Sonos receives them in order, and the command it replaced stops
+   * waiting for the room and resolves false.
    */
   async command(transport: SonosTransport): Promise<boolean> {
     const room = this.roomScope();
     const current = this.state;
-    if (!room || current.kind !== 'active' || current.pending) {
+    if (!room || current.kind !== 'active') {
+      return false;
+    }
+    if (current.pending && !takesOverPendingCommand(transport)) {
       return false;
     }
     const itemId = current.playback.occurrence?.itemId;
@@ -610,30 +626,38 @@ export class SonosRoomStore {
       itemId,
       queueVersion: current.playback.queueVersion,
     });
+    const command = ++this.latestCommand;
     this.set({ ...current, pending: transport.action, commandError: undefined });
 
-    const sent = await this.send(room, body);
+    const sent = await this.sendAfterEarlierCommands(room, body);
+    if (command !== this.latestCommand) {
+      return false;
+    }
     if (sent.kind === 'refused') {
       await this.refresh();
       this.finishCommand(room.handle, sent.message);
       return false;
     }
-    return this.confirmTransport(room, transport, itemId);
+    return this.confirmTransport(room, transport, itemId, command);
   }
 
   /** Reads the room until it shows `transport`, or gives up and offers a retry. */
   private async confirmTransport(
     room: RoomScope,
     transport: SonosTransport,
-    itemId: string
+    itemId: string,
+    command: number
   ): Promise<boolean> {
+    // A newer play or pause owns `pending` from the moment it is tapped.
+    const stillWaiting = () => room.stillCurrent() && command === this.latestCommand;
+
     for (let attempt = 0; attempt < this.timing.confirmAttempts; attempt += 1) {
       await this.timing.wait(this.timing.confirmIntervalMs);
-      if (!room.stillCurrent()) {
+      if (!stillWaiting()) {
         return false;
       }
       const latest = await this.refresh();
-      if (!room.stillCurrent()) {
+      if (!stillWaiting()) {
         return false;
       }
       if (latest && reachedTransport(latest, transport, itemId)) {
@@ -803,6 +827,16 @@ export class SonosRoomStore {
   }
 
   /** Sends a command body, retrying a lost response once with the same body. */
+  /** Sends `body` once the command sent before it has been sent, so Sonos receives them in order. */
+  private sendAfterEarlierCommands(
+    room: RoomScope,
+    body: Record<string, unknown>
+  ): Promise<SendResult> {
+    const sending = this.sending.then(() => this.send(room, body));
+    this.sending = sending;
+    return sending;
+  }
+
   private async send(room: RoomScope, body: Record<string, unknown>): Promise<SendResult> {
     try {
       await this.retryIfLost(room, () => sendSonosCommand(room.api, room.handle, body));
@@ -1092,4 +1126,9 @@ export function useSonosHandoffInFlight(): SonosRoomChoice | undefined {
     sonosRoom.getHandoffInFlight,
     sonosRoom.getHandoffInFlight
   );
+}
+
+/** Whether `transport` replaces a pending command rather than being dropped (see `command`). */
+function takesOverPendingCommand(transport: SonosTransport) {
+  return transport.action === 'play' || transport.action === 'pause';
 }
