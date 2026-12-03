@@ -4,6 +4,7 @@ import { DeepCutsSection, LiveSection } from '@/relisten/pages/explore/live_sect
 import { useLiveListeners } from '@/relisten/pages/explore/use_live_listeners';
 import { PopularPlaylistsSection } from '@/relisten/pages/explore/popular_playlists_section';
 import { RandomShowMenu } from '@/relisten/pages/explore/random_show_menu';
+import { RewindTray } from '@/relisten/rewind/rewind_entry';
 import { TodayInHistorySection } from '@/relisten/pages/explore/today_in_history_section';
 import { usePlayerBottomScrollViewProps } from '@/relisten/player/ui/player_bar_layout';
 import { useShouldMakeNetworkRequests } from '@/relisten/util/netinfo';
@@ -26,6 +27,7 @@ export default function ExploreTabRootPage() {
   return (
     <ScrollView {...scrollProps}>
       {online && <RandomShowMenu />}
+      <RewindTray />
       <View className="pt-2">
         {online ? (
           <>

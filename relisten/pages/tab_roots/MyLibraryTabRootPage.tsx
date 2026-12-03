@@ -14,6 +14,7 @@ import { DownloadedShowsList, LibraryShowsList } from '@/relisten/pages/library/
 import { useDownloadedMode } from '@/relisten/library/downloaded_mode';
 import { DownloadedOnlyLinksContext } from '@/relisten/util/push_show';
 import { MyPlaylistsSection } from '@/relisten/playlists/ui/my_playlists_section';
+import { RewindLibraryRow } from '@/relisten/rewind/rewind_entry';
 import { useHistoryRecentlyPlayedShows } from '@/relisten/realm/models/history/playback_history_entry_repo';
 import {
   useFavoriteCatalogUuids,
@@ -173,6 +174,8 @@ function RecentListening() {
             : undefined
         }
       />
+
+      <RewindLibraryRow />
 
       {recentlyPlayedShows.length === 0 ? (
         <SubtitleText className="px-4 py-3">Shows you play will show up here.</SubtitleText>
