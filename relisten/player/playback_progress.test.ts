@@ -327,6 +327,21 @@ describe('native requests and confirmation', () => {
     expect(mocks.snapshotListenerRemove).toHaveBeenCalledTimes(1);
   });
 
+  it('shows a requested track while it loads, before native confirms it', () => {
+    player.next();
+    expect(player.queue.currentTrack).toBe(minglewood);
+    expect(player.queue.displayedTrack).toBe(loser);
+
+    // A new queue has no confirmed selection until native reports one.
+    player.queue.replaceQueue([minglewood, loser], 0);
+    expect(player.queue.currentTrack).toBeUndefined();
+    expect(player.queue.displayedTrack).toBe(minglewood);
+
+    scenario.emit({ identifier: minglewood.identifier });
+    expect(player.queue.currentTrack).toBe(minglewood);
+    expect(player.queue.displayedTrack).toBe(minglewood);
+  });
+
   it('ignores previous-track callbacks and progress while a new track is pending', () => {
     player.next();
     scenario.emit({ identifier: minglewood.identifier });

@@ -1,5 +1,5 @@
 import { useRelistenPlayer } from '@/relisten/player/relisten_player_hooks';
-import React, { useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useState, useSyncExternalStore } from 'react';
 import {
   PlayerQueueTrack,
   PlayerRepeatState,
@@ -72,20 +72,17 @@ export function useRelistenPlayerRepeatState(): [
   return [repeatState, setRepeatState];
 }
 
+/**
+ * The track the player shows, including a requested track that is still
+ * loading. Every screen reads the same value, so a full player opened
+ * mid-load shows what the mini player already shows.
+ */
 export function useRelistenPlayerCurrentTrack(): PlayerQueueTrack | undefined {
   const queue = useRelistenPlayerQueue();
+  const subscribe = useCallback(
+    (onChange: () => void) => queue.onCurrentTrackChanged.addListener(onChange),
+    [queue]
+  );
 
-  const [currentTrack, setCurrentTrack] = useState(() => queue.currentTrack);
-
-  useEffect(() => {
-    const teardown = queue.onCurrentTrackChanged.addListener((newCurrentTrack) => {
-      setCurrentTrack(newCurrentTrack);
-    });
-
-    return () => {
-      teardown();
-    };
-  }, [queue, setCurrentTrack]);
-
-  return currentTrack;
+  return useSyncExternalStore(subscribe, () => queue.displayedTrack);
 }

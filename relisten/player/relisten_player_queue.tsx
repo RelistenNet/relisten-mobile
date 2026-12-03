@@ -158,7 +158,11 @@ export class PlayerQueueTrack {
 }
 
 export class RelistenPlayerQueue {
-  constructor(public readonly player: RelistenPlayer) {}
+  constructor(public readonly player: RelistenPlayer) {
+    this.onCurrentTrackChanged.addListener((track) => {
+      this._displayedTrack = track;
+    });
+  }
 
   // region Private fields
   private _shuffleState = PlayerShuffleState.SHUFFLE_OFF;
@@ -172,6 +176,8 @@ export class RelistenPlayerQueue {
 
   private shuffledTracks: PlayerQueueTrack[] = [];
   private shuffledTracksCurrentIndex?: number;
+
+  private _displayedTrack?: PlayerQueueTrack;
 
   /**
    * Occurrences shuffle added on a player that keeps played tracks in place
@@ -414,6 +420,17 @@ export class RelistenPlayerQueue {
 
   get repeatState() {
     return this._repeatState;
+  }
+
+  /**
+   * The track the player shows: the last one `onCurrentTrackChanged`
+   * announced. While a requested track loads it is that track, even though
+   * `currentTrack` keeps the previous selection (or none, after
+   * `replaceQueue`) until native playback confirms the switch. Screens that
+   * mount mid-load read this so they match the screens already showing it.
+   */
+  get displayedTrack() {
+    return this._displayedTrack;
   }
 
   get currentTrack() {
