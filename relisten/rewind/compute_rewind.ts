@@ -61,7 +61,8 @@ export interface TimeMachine {
 
 export interface Setlist {
   /**
-   * Plays per canonical song, one per matched part, most first; up to ten.
+   * Plays per song, most first; up to ten. Matched parts count toward their
+   * canonical song; tracks without normalization count under their title.
    * Songs belong to an artist, so the same title by two bands is two songs.
    */
   songs: { id: string; name: string; artistName: string; plays: number }[];
@@ -311,28 +312,73 @@ function computeVenues(plays: readonly RewindPlay[]) {
   return { top, knownCount: venues.size };
 }
 
+/**
+ * A track title as a song name when the catalog hasn't matched it: segue
+ * marks ("Scarlet Begonias ->") come off the end.
+ */
+export function songNameFromTitle(title: string) {
+  return title.replace(/\s*-*>+\s*$/, '').trim();
+}
+
+/**
+ * Plays per song. Matched parts count toward their canonical song. A track
+ * the catalog hasn't normalized counts under its own title, and joins a
+ * matched song of the same name by the same band, so bands without
+ * normalization still get a setlist.
+ */
 function computeSetlist(plays: readonly RewindPlay[]): Setlist {
-  const songs = new Map<
-    string,
-    { id: string; name: string; artistName: string; plays: number; lastPlayedAt: number }
-  >();
+  type Tally = {
+    id: string;
+    name: string;
+    artistName: string;
+    plays: number;
+    lastPlayedAt: number;
+  };
+  const songs = new Map<string, Tally>();
+  // Band and lowercased name → the song's key, so a title finds its matched song.
+  const byName = new Map<string, string>();
+  const nameKey = (artistUuid: string, name: string) => `${artistUuid}|${name.toLowerCase()}`;
+
+  const count = (play: RewindPlay, key: string, name: string) => {
+    const song = songs.get(key) ?? {
+      id: key,
+      name,
+      artistName: play.artist.name,
+      plays: 0,
+      lastPlayedAt: 0,
+    };
+    song.plays += 1;
+    song.lastPlayedAt = play.playedAt.getTime();
+    songs.set(key, song);
+  };
 
   for (const play of plays) {
     for (const part of play.parts) {
-      if (!part.songId) {
-        continue;
+      if (part.songId) {
+        byName.set(nameKey(play.artist.uuid, part.songName ?? ''), part.songId);
       }
-      const song = songs.get(part.songId) ?? {
-        id: part.songId,
-        name: part.songName ?? '',
-        artistName: play.artist.name,
-        plays: 0,
-        lastPlayedAt: 0,
-      };
-      song.plays += 1;
-      song.lastPlayedAt = play.playedAt.getTime();
-      songs.set(part.songId, song);
     }
+  }
+
+  for (const play of plays) {
+    const matched = play.parts.filter((part) => part.songId);
+    if (matched.length > 0) {
+      for (const part of matched) {
+        count(play, part.songId!, part.songName ?? '');
+      }
+      continue;
+    }
+    if (play.normalized) {
+      // Normalized but unmatched: the catalog looked and found no song.
+      continue;
+    }
+    const name = songNameFromTitle(play.track.title);
+    if (!name) {
+      continue;
+    }
+    const key =
+      byName.get(nameKey(play.artist.uuid, name)) ?? `title:${nameKey(play.artist.uuid, name)}`;
+    count(play, key, songs.get(key)?.name ?? name);
   }
 
   const ranked = [...songs.values()].sort(byPlaysThenRecent);

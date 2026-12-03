@@ -46,6 +46,19 @@ describe('setlist', () => {
     expect(stats.setlist.songs.map((song) => song.id).sort()).toEqual(['fire', 'scarlet']);
   });
 
+  it('falls back to track titles when a track has no normalization', () => {
+    const stats = computeRewind(2026, [
+      play('2026-03-01T20:00:00', { parts: [part(0, 'bertha')] }),
+      play('2026-03-02T20:00:00', { track: { uuid: 'a', title: 'Bertha ->' } }),
+      play('2026-03-03T20:00:00', { track: { uuid: 'b', title: 'Jack Straw' } }),
+    ]);
+
+    expect(stats.setlist.songs.map((song) => [song.name, song.plays])).toEqual([
+      ['BERTHA', 2],
+      ['Jack Straw', 1],
+    ]);
+  });
+
   it('reports coverage as the share of plays the catalog normalized', () => {
     const stats = computeRewind(2026, [
       play('2026-03-01T20:00:00', { parts: [part(0, 'a')] }),
