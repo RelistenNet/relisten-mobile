@@ -7,5 +7,9 @@ import { Platform } from 'react-native';
  */
 export const REWIND_IN_WINDOW = Platform.OS === 'ios' && Platform.isPad;
 
-/** Width over height of a current iPhone screen (402 × 874 points). */
-export const PHONE_ASPECT = 402 / 874;
+/**
+ * The size the iPad window lays cards out at: a current iPhone screen. The
+ * cards are designed for this width, so the window scales the whole story to
+ * fit rather than laying it out narrower.
+ */
+export const PHONE_SIZE = { width: 402, height: 874 };

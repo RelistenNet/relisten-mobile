@@ -2,7 +2,8 @@ import { MaterialCommunityIcons } from '@expo/vector-icons';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import { useFonts } from 'expo-font';
-import { Pressable, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
+import { Pressable, StyleSheet, useWindowDimensions, View } from 'react-native';
+import { Text } from '@/relisten/rewind/rewind_text';
 import {
   Body,
   CardFrame,
@@ -23,7 +24,7 @@ import { shareCard } from '@/relisten/rewind/share/share_card';
 import { shareDetails } from '@/relisten/rewind/share/share_details';
 import { StoryPlayer } from '@/relisten/rewind/story_player';
 import { useRewind } from '@/relisten/rewind/use_rewind';
-import { PHONE_ASPECT, REWIND_IN_WINDOW } from '@/relisten/rewind/rewind_presentation';
+import { PHONE_SIZE, REWIND_IN_WINDOW } from '@/relisten/rewind/rewind_presentation';
 
 /**
  * Relisten Rewind: the listener's year as a full-screen story. Opens to a
@@ -86,17 +87,18 @@ export default function RewindScreen() {
 
 /**
  * On iPad the story is a phone-shaped window over a dimmed backdrop; a
- * full-screen story there stretched every card. Tapping outside closes it.
+ * full-screen story there stretched every card. The cards lay out at a real
+ * phone size (a narrower window wrapped words off the card) and the window
+ * scales that down to fit the iPad's height. Tapping outside closes it.
  */
 function StoryWindow({ onClose, children }: { onClose: () => void; children: React.ReactNode }) {
   const window = useWindowDimensions();
-  const height = Math.min(window.height - 96, 920);
-  const viewport = {
-    width: Math.round(height * PHONE_ASPECT),
-    height,
-    insetTop: 8,
-    insetBottom: 8,
-  };
+  const scale = Math.min(
+    1,
+    (window.height - WINDOW_MARGIN * 2) / PHONE_SIZE.height,
+    (window.width - WINDOW_MARGIN * 2) / PHONE_SIZE.width
+  );
+  const viewport = { ...PHONE_SIZE, insetTop: 8, insetBottom: 8 };
 
   return (
     <View style={styles.backdrop}>
@@ -106,8 +108,15 @@ function StoryWindow({ onClose, children }: { onClose: () => void; children: Rea
         accessibilityRole="button"
         accessibilityLabel="Close Rewind"
       />
-      <View style={[styles.window, { width: viewport.width, height: viewport.height }]}>
-        <StoryViewportProvider value={viewport}>{children}</StoryViewportProvider>
+      <View
+        style={[
+          styles.window,
+          { width: PHONE_SIZE.width * scale, height: PHONE_SIZE.height * scale },
+        ]}
+      >
+        <View style={[PHONE_SIZE, { transform: [{ scale }], transformOrigin: 'top left' }]}>
+          <StoryViewportProvider value={viewport}>{children}</StoryViewportProvider>
+        </View>
       </View>
     </View>
   );
@@ -262,6 +271,8 @@ function CloseButton({ onPress, label = 'Close Rewind' }: { onPress: () => void;
     </Pressable>
   );
 }
+
+const WINDOW_MARGIN = 40;
 
 const styles = StyleSheet.create({
   root: {

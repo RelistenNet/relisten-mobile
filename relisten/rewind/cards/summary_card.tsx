@@ -1,4 +1,5 @@
-import { Image, StyleSheet, Text, View } from 'react-native';
+import { Image, StyleSheet, View } from 'react-native';
+import { Text } from '@/relisten/rewind/rewind_text';
 import { useCardSurface, useStoryViewport } from '@/relisten/rewind/cards/card_kit';
 import RelistenWhite from '@/assets/relisten_white.png';
 import { RelistenBlue } from '@/relisten/relisten_blue';

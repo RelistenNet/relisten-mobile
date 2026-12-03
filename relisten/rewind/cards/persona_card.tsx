@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
-import { StyleSheet, Text, View } from 'react-native';
+import { StyleSheet, View } from 'react-native';
+import { Text } from '@/relisten/rewind/rewind_text';
 import Animated, {
   useAnimatedStyle,
   useReducedMotion,

@@ -1,4 +1,5 @@
-import { StyleSheet, Text, View } from 'react-native';
+import { StyleSheet, View } from 'react-native';
+import { Text } from '@/relisten/rewind/rewind_text';
 import Svg, { Line } from 'react-native-svg';
 import type { RewindStats } from '@/relisten/rewind/compute_rewind';
 import { parseRecordingDate } from '@/relisten/rewind/compute_rewind';

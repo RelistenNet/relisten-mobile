@@ -8,7 +8,6 @@ import {
 } from 'react';
 import {
   StyleSheet,
-  Text,
   useWindowDimensions,
   View,
   type TextStyle,
@@ -16,6 +15,7 @@ import {
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Svg, { Line } from 'react-native-svg';
+import { Text } from '@/relisten/rewind/rewind_text';
 import { DISPLAY_FONT, LEAD_FONT, MONO_BOLD } from '@/relisten/rewind/graphics/fonts';
 
 export const CARD_PADDING_X = 24;
