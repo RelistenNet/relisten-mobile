@@ -121,6 +121,9 @@ export default function TabRootStackLayout() {
         <Stack.Screen name="history/tracks" options={{ title: 'My History' }} />
         <Stack.Screen name="playlists/index" options={{ title: 'Playlists' }} />
         <Stack.Screen name="playlists/[playlistId]" options={{ title: '' }} />
+        {/* Named here so the header never shows the route's file path before the page sets a title. */}
+        <Stack.Screen name="playlists/discover" options={{ title: 'Discover Playlists' }} />
+        <Stack.Screen name="playlists/shared/[publicCode]" options={{ title: '' }} />
         <Stack.Screen name="playlists/recently-deleted" options={{ title: 'Recently Deleted' }} />
       </Stack>
     </View>
