@@ -147,6 +147,36 @@ final class RemoteOutputModeTests: XCTestCase {
         XCTAssertTrue(keepAlive.showsNowPlaying)
     }
 
+    func testPausedRoomKeepsTheSessionButStopsRenderingSilence() {
+        var keepAlive = runningKeepAlive()
+        XCTAssertTrue(keepAlive.rendersSilence)
+
+        _ = keepAlive.roomStateConfirmed(playing: false, now: 10)
+
+        XCTAssertTrue(keepAlive.isRunning)
+        XCTAssertFalse(keepAlive.rendersSilence)
+        XCTAssertEqual(keepAlive.roomStateConfirmed(playing: true, now: 20), .none)
+        XCTAssertTrue(keepAlive.rendersSilence)
+    }
+
+    func testPauseCommandStopsSilenceBeforeTheRoomConfirmsAndAnUnconfirmedPauseRestoresIt() {
+        var keepAlive = runningKeepAlive()
+
+        keepAlive.pauseCommandReceived()
+        XCTAssertFalse(keepAlive.rendersSilence)
+
+        keepAlive.commandUnconfirmed()
+        XCTAssertTrue(keepAlive.rendersSilence)
+    }
+
+    func testPlayCommandRendersSilenceBeforeTheRoomConfirms() {
+        var keepAlive = runningKeepAlive()
+        _ = keepAlive.roomStateConfirmed(playing: false, now: 10)
+
+        XCTAssertEqual(keepAlive.playCommandReceived(now: 20), .none)
+        XCTAssertTrue(keepAlive.rendersSilence)
+    }
+
     func testResumingWithinTheHoldCancelsTheRelease() {
         var keepAlive = runningKeepAlive()
         _ = keepAlive.roomStateConfirmed(playing: false, now: 10)

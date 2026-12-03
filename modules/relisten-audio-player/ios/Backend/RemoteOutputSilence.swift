@@ -17,6 +17,8 @@ final class RemoteOutputSilence {
     private let ownerQueue: DispatchQueue
     private var engine: AVAudioEngine?
     private var configurationChangeObserver: NSObjectProtocol?
+    /// Paused on purpose (`pause()`), so a configuration change mustn't restart it.
+    private var isPaused = false
     /// Called on the owner queue when iOS stopped the engine and it couldn't
     /// restart, so the keep-alive no longer keeps the app running.
     private let onSilenceLost: () -> Void
@@ -37,9 +39,20 @@ final class RemoteOutputSilence {
         dispatchPrecondition(condition: .onQueue(ownerQueue))
         let engine = self.engine ?? makeEngine()
         self.engine = engine
+        isPaused = false
         guard !engine.isRunning else { return }
         try engine.start()
         silenceLog.notice("started", "remote output silence")
+    }
+
+    /// Stops rendering but keeps the engine, and the active session, so
+    /// `start()` resumes without a new activation.
+    func pause() {
+        dispatchPrecondition(condition: .onQueue(ownerQueue))
+        guard let engine, !isPaused else { return }
+        isPaused = true
+        engine.pause()
+        silenceLog.notice("paused", "remote output silence")
     }
 
     func stop() {
@@ -47,6 +60,7 @@ final class RemoteOutputSilence {
         guard let engine else { return }
         engine.stop()
         self.engine = nil
+        isPaused = false
         if let configurationChangeObserver {
             NotificationCenter.default.removeObserver(configurationChangeObserver)
             self.configurationChangeObserver = nil
@@ -77,7 +91,7 @@ final class RemoteOutputSilence {
             queue: nil
         ) { [weak self, ownerQueue] _ in
             ownerQueue.async { [weak self] in
-                guard let self, let engine = self.engine, !engine.isRunning else { return }
+                guard let self, let engine = self.engine, !self.isPaused, !engine.isRunning else { return }
                 do {
                     try engine.start()
                     silenceLog.notice("restarted", "remote output silence after configuration change")

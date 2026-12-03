@@ -42,9 +42,17 @@ extension GaplessMP3PlayerBackend {
             return .commandFailed
         }
 
-        if event.command == .play {
+        switch event.command {
+        case .play:
             let now = ProcessInfo.processInfo.systemUptime
             updateKeepAliveOnQueue("playCommand") { $0.keepAlive.playCommandReceived(now: now) }
+        case .pause:
+            updateKeepAliveOnQueue("pauseCommand") { mode in
+                mode.keepAlive.pauseCommandReceived()
+                return .none
+            }
+        default:
+            break
         }
         showExpectedRemoteOutputStateOnQueue(after: event.command)
         emitRemoteOutputCommand(event)
@@ -196,7 +204,10 @@ extension GaplessMP3PlayerBackend {
             "confirmed remote output state, command unconfirmed",
             playbackLogIntegerField("gen", remoteOutput?.presentation.confirmed.generation ?? -1)
         )
-        writeRemoteOutputNowPlayingOnQueue()
+        updateKeepAliveOnQueue("commandUnconfirmed") { mode in
+            mode.keepAlive.commandUnconfirmed()
+            return .none
+        }
     }
 
     private func writeRemoteOutputNowPlayingOnQueue() {
@@ -253,8 +264,28 @@ extension GaplessMP3PlayerBackend {
             deactivateSessionForRemoteOutputOnQueue(reason)
         }
 
+        syncSilenceRenderingOnQueue(reason)
         schedulePauseHoldEndIfMovedOnQueue(from: previousDeadline)
         writeRemoteOutputNowPlayingOnQueue()
+    }
+
+    /// Renders silence only while the room plays or a Play is on its way.
+    /// During a paused room's hold the engine pauses with the session still
+    /// active, so Control Center shows the room paused and a resume restarts
+    /// the engine without a new activation.
+    private func syncSilenceRenderingOnQueue(_ reason: String) {
+        guard let keepAlive = remoteOutput?.keepAlive, keepAlive.isRunning else { return }
+        guard keepAlive.rendersSilence else {
+            remoteOutputSilence.pause()
+            return
+        }
+
+        do {
+            try remoteOutputSilence.start()
+        } catch {
+            deactivateSessionForRemoteOutputOnQueue(reason)
+            keepAliveFailedOnQueue(reason, error: error)
+        }
     }
 
     private func schedulePauseHoldEndIfMovedOnQueue(from previousDeadline: TimeInterval?) {

@@ -17,8 +17,9 @@ enum RemoteOutputKeepAliveAction: Equatable {
 /// command, so the caller reports the result with `startSucceeded` or
 /// `startFailed`.
 struct RemoteOutputKeepAlive: Equatable {
-    /// How long silence continues after the room pauses, so a quick resume
-    /// doesn't need a fresh activation that iOS might refuse in the background.
+    /// How long the audio session stays active after the room pauses, so a
+    /// quick resume doesn't need a fresh activation that iOS might refuse in
+    /// the background. Silence pauses for the hold (`rendersSilence`).
     static let pauseHold: TimeInterval = 60
 
     /// Set by `startSucceeded`; cleared when an event returns `.stop` or the
@@ -34,6 +35,10 @@ struct RemoteOutputKeepAlive: Equatable {
     private(set) var yieldedToOtherAudio = false
     private(set) var lastStartFailed = false
     private var roomPlaying = false
+    /// A Play or Pause was sent and the room hasn't confirmed a state since.
+    /// Silence follows the command at once, as the lock screen does.
+    private var awaitingPlay = false
+    private var awaitingPause = false
     /// Shares local playback's interruption rules: repeated began
     /// notifications are one interruption, and only `shouldResume` restarts.
     private var interruption = PlaybackInterruptionRecovery()
@@ -50,10 +55,20 @@ struct RemoteOutputKeepAlive: Equatable {
         !blockedByRoute && !yieldedToOtherAudio && !lastStartFailed
     }
 
+    /// Whether the running keep-alive should render silence now, or pause it
+    /// with the session still active. iOS shows an app whose audio is running
+    /// as playing, whatever rate Now Playing reports, so silence during a
+    /// paused room's hold flipped Control Center's button back to Pause.
+    var rendersSilence: Bool {
+        isRunning && !awaitingPause && (roomPlaying || awaitingPlay)
+    }
+
     /// A room state never ends a yield: the room may have been started from
     /// another controller while the other app still plays on this phone.
     mutating func roomStateConfirmed(playing: Bool, now: TimeInterval) -> RemoteOutputKeepAliveAction {
         roomPlaying = playing
+        awaitingPlay = false
+        awaitingPause = false
 
         guard playing else {
             if isRunning, releaseDeadline == nil {
@@ -77,8 +92,24 @@ struct RemoteOutputKeepAlive: Equatable {
     /// Play JavaScript drops can't leave silence running.
     mutating func playCommandReceived(now: TimeInterval) -> RemoteOutputKeepAliveAction {
         yieldedToOtherAudio = false
+        awaitingPlay = true
+        awaitingPause = false
         releaseDeadline = roomPlaying ? nil : now + Self.pauseHold
         return startIfAllowed()
+    }
+
+    /// A lock-screen Pause. The keep-alive keeps running, but silence pauses
+    /// until the room confirms a state, so the lock screen doesn't snap back
+    /// to Pause while the command is on its way.
+    mutating func pauseCommandReceived() {
+        awaitingPlay = false
+        awaitingPause = true
+    }
+
+    /// The room didn't confirm a Play or Pause in time; follow its last state.
+    mutating func commandUnconfirmed() {
+        awaitingPlay = false
+        awaitingPause = false
     }
 
     mutating func releaseDeadlinePassed(now: TimeInterval) -> RemoteOutputKeepAliveAction {
