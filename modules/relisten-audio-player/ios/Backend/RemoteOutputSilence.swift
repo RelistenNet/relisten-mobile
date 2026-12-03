@@ -54,14 +54,6 @@ final class RemoteOutputSilence {
         silenceLog.notice("stopped", "remote output silence")
     }
 
-    /// After a media services reset the old engine is unusable, so silence
-    /// restarts on a new one. The caller reconfigures the session first.
-    func rebuildAfterMediaServicesReset() throws {
-        dispatchPrecondition(condition: .onQueue(ownerQueue))
-        stop()
-        try start()
-    }
-
     private func makeEngine() -> AVAudioEngine {
         let engine = AVAudioEngine()
         // The player's session format; the mixer converts to whatever the route uses.

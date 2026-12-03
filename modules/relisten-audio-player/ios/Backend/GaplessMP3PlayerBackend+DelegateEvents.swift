@@ -12,7 +12,8 @@ extension GaplessMP3PlayerBackend {
         // adjacent to that write makes the two surfaces easier to reason about.
         let current = presentationCoordinator.apply(
             snapshotStore: snapshotStore,
-            freezeAfterUpdate: freezeAfterUpdate
+            freezeAfterUpdate: freezeAfterUpdate,
+            writesNowPlaying: remoteOutput == nil
         )
         emitStateIfNeeded(
             previous: previous.currentState,

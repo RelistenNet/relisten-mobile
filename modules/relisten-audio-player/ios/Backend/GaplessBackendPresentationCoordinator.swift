@@ -1,29 +1,23 @@
 import Foundation
 
-enum NowPlayingOwner: String {
-    case localPlayback
-    case remoteOutput
-}
-
 final class GaplessBackendPresentationCoordinator {
     /// The one writer of `MPNowPlayingInfoCenter`. Local playback and remote
     /// mode share it so a single revision gate orders all writes: a stale
     /// local artwork completion or status write can't land after a room's.
     let nowPlayingWriter: PlaybackPresentationController
 
-    /// Who may write Now Playing. While a remote output owns it, local
-    /// decisions still drive JavaScript state but never reach the lock screen.
-    /// Confined to the backend queue.
-    var nowPlayingOwner: NowPlayingOwner = .localPlayback
-
     init(nowPlayingWriter: PlaybackPresentationController = PlaybackPresentationController()) {
         self.nowPlayingWriter = nowPlayingWriter
     }
 
+    /// `writesNowPlaying` is false while a remote output shows its room on the
+    /// lock screen: local decisions still drive JavaScript state but never
+    /// reach the lock screen.
     @discardableResult
     func apply(
         snapshotStore: BackendLockedValue<GaplessBackendSnapshot>,
-        freezeAfterUpdate: Bool = false
+        freezeAfterUpdate: Bool = false,
+        writesNowPlaying: Bool
     ) -> GaplessBackendSnapshot {
         let now = ProcessInfo.processInfo.systemUptime
         let (snapshot, decision) = snapshotStore.withValue { snapshot -> (GaplessBackendSnapshot, MediaCenterPresentationDecision) in
@@ -34,9 +28,9 @@ final class GaplessBackendPresentationCoordinator {
             return (snapshot, decision)
         }
 
-        logPresentationDecision(decision, snapshot: snapshot)
+        logPresentationDecision(decision, snapshot: snapshot, writesNowPlaying: writesNowPlaying)
 
-        guard nowPlayingOwner == .localPlayback else {
+        guard writesNowPlaying else {
             return snapshot
         }
 
@@ -156,7 +150,8 @@ final class GaplessBackendPresentationCoordinator {
 
     private func logPresentationDecision(
         _ decision: MediaCenterPresentationDecision,
-        snapshot: GaplessBackendSnapshot
+        snapshot: GaplessBackendSnapshot,
+        writesNowPlaying: Bool
     ) {
         var intent = "update"
         var appState = playbackLogField("app", nil)
@@ -183,7 +178,7 @@ final class GaplessBackendPresentationCoordinator {
             mediaCenterState,
             rate,
             playbackLogField("write", snapshot.mediaCenterWriteMode.rawValue),
-            playbackLogField("owner", nowPlayingOwner.rawValue),
+            playbackLogBoolField("writesNowPlaying", writesNowPlaying),
             playbackLogField("susp", snapshot.systemSuspension.rawValue),
             playbackLogField("desired", snapshot.desiredTransport.rawValue),
             playbackLogField("render", snapshot.renderStatus.rawValue),

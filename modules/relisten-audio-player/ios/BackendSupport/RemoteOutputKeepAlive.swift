@@ -28,13 +28,15 @@ struct RemoteOutputKeepAlive: Equatable {
     private(set) var releaseDeadline: TimeInterval?
     /// AirPlay or CarPlay: silence would take over the TV's or the car's audio.
     private(set) var blockedByRoute: Bool
-    private(set) var isInterrupted = false
     /// Another app took the audio session. The room keeps playing, but the
-    /// lock screen belongs to that app until the listener acts on the room.
+    /// lock screen belongs to that app until the listener acts on the room
+    /// from this phone (`playCommandReceived`) or a new room takes over.
     private(set) var yieldedToOtherAudio = false
     private(set) var lastStartFailed = false
     private var roomPlaying = false
-    private var wasRunningWhenInterrupted = false
+    /// Shares local playback's interruption rules: repeated began
+    /// notifications are one interruption, and only `shouldResume` restarts.
+    private var interruption = PlaybackInterruptionRecovery()
 
     init(blockedByRoute: Bool) {
         self.blockedByRoute = blockedByRoute
@@ -48,8 +50,9 @@ struct RemoteOutputKeepAlive: Equatable {
         !blockedByRoute && !yieldedToOtherAudio && !lastStartFailed
     }
 
+    /// A room state never ends a yield: the room may have been started from
+    /// another controller while the other app still plays on this phone.
     mutating func roomStateConfirmed(playing: Bool, now: TimeInterval) -> RemoteOutputKeepAliveAction {
-        let startedPlaying = playing && !roomPlaying
         roomPlaying = playing
 
         guard playing else {
@@ -60,11 +63,6 @@ struct RemoteOutputKeepAlive: Equatable {
         }
 
         releaseDeadline = nil
-        if startedPlaying {
-            // The room starting is the listener acting, from this phone or
-            // another controller, so Relisten takes the lock screen back.
-            yieldedToOtherAudio = false
-        }
         return startIfAllowed()
     }
 
@@ -99,31 +97,28 @@ struct RemoteOutputKeepAlive: Equatable {
     }
 
     mutating func interruptionBegan() -> RemoteOutputKeepAliveAction {
-        // Repeated began notifications describe the same interruption.
-        guard !isInterrupted else { return .none }
-        isInterrupted = true
-        wasRunningWhenInterrupted = isRunning
+        // A start refused before the interruption counts as wanted: the room
+        // plays, and shouldResume is a moment iOS allows activation.
+        let wantsKeepAlive = isRunning || (lastStartFailed && roomPlaying)
+        guard interruption.began(wantsPlayback: wantsKeepAlive) == .pause else { return .none }
+
         releaseDeadline = nil
         return stopIfRunning()
     }
 
-    /// Mirrors local playback: only iOS's `shouldResume` restarts audio after
-    /// an interruption. Without it another app has the session, so Relisten
-    /// yields the lock screen.
+    /// Without shouldResume another app has the session, so Relisten yields
+    /// the lock screen. A room paused meanwhile does neither, as local
+    /// playback paused during an interruption doesn't.
     mutating func interruptionEnded(shouldResume: Bool) -> RemoteOutputKeepAliveAction {
-        guard isInterrupted else { return .none }
-        isInterrupted = false
-        // A start refused before the interruption counts as wanted: the room
-        // plays, and shouldResume is a moment iOS allows activation.
-        let wantedRunning = wasRunningWhenInterrupted || (lastStartFailed && roomPlaying)
-        wasRunningWhenInterrupted = false
-        guard wantedRunning else { return .none }
-
-        guard shouldResume else {
+        switch interruption.ended(shouldResume: shouldResume, wantsPlayback: roomPlaying) {
+        case .resume:
+            return startIfAllowed()
+        case .yield:
             yieldedToOtherAudio = true
             return .none
+        case .none, .pause:
+            return .none
         }
-        return roomPlaying ? startIfAllowed() : .none
     }
 
     mutating func startSucceeded() {
@@ -138,7 +133,7 @@ struct RemoteOutputKeepAlive: Equatable {
     }
 
     private mutating func startIfAllowed() -> RemoteOutputKeepAliveAction {
-        guard !isRunning, !blockedByRoute, !isInterrupted, !yieldedToOtherAudio else { return .none }
+        guard !isRunning, !blockedByRoute, !interruption.interruptionActive, !yieldedToOtherAudio else { return .none }
         return .start
     }
 

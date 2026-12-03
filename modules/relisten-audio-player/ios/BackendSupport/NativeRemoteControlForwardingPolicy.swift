@@ -19,22 +19,14 @@ struct RemoteOutputCommandContext: Equatable {
     let durationSeconds: TimeInterval?
 }
 
-enum NativeRemoteCommandRoute: Equatable {
-    /// Outside remote mode: the native handlers act as they always have.
-    case nativeTransport
-    /// In remote mode: JavaScript alone acts, on the room. The native
-    /// transport is never touched, so the phone's stream can't start under it.
-    case remoteOutput(RemoteOutputCommandEvent)
-    case rejected
-}
-
 struct NativeRemoteControlForwardingPolicy {
+    /// In remote mode JavaScript alone acts, on the room; the native transport
+    /// is never touched, so the phone's stream can't start under it. Returns
+    /// nil for a command the room can't perform.
     static func route(
         _ command: NativeRemoteCommand,
-        remoteOutput: RemoteOutputCommandContext?
-    ) -> NativeRemoteCommandRoute {
-        guard let remoteOutput else { return .nativeTransport }
-
+        to remoteOutput: RemoteOutputCommandContext
+    ) -> RemoteOutputCommandEvent? {
         let remoteCommand: RemoteOutputCommand
         switch command {
         case .play:
@@ -44,7 +36,7 @@ struct NativeRemoteControlForwardingPolicy {
         case .togglePlayPause:
             remoteCommand = remoteOutput.displayedPlaying ? .pause : .play
         case .changePlaybackPosition(let requestedTime):
-            guard requestedTime.isFinite, requestedTime >= 0 else { return .rejected }
+            guard requestedTime.isFinite, requestedTime >= 0 else { return nil }
             let duration = remoteOutput.durationSeconds.flatMap { $0.isFinite && $0 > 0 ? $0 : nil }
             remoteCommand = .seek(positionSeconds: duration.map { min(requestedTime, $0) } ?? requestedTime)
         case .nextTrack:
@@ -52,7 +44,7 @@ struct NativeRemoteControlForwardingPolicy {
         case .previousTrack:
             remoteCommand = .previousTrack
         }
-        return .remoteOutput(RemoteOutputCommandEvent(command: remoteCommand, generation: remoteOutput.generation))
+        return RemoteOutputCommandEvent(command: remoteCommand, generation: remoteOutput.generation)
     }
 
     /// Outside remote mode, decides which methods the native handlers also

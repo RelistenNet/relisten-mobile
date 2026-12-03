@@ -7,6 +7,7 @@ final class GaplessBackendRemoteCommandController {
     private let snapshotStore: BackendLockedValue<GaplessBackendSnapshot>
     private let backendQueue: DispatchQueue
     private let backendQueueSpecificValue = UUID().uuidString
+    private let isRemoteOutputActive: BackendLockedValue<Bool>
     private let emitRemoteControl: (String) -> Void
     private let handleRemoteOutputCommandOnQueue: (NativeRemoteCommand) -> MPRemoteCommandHandlerStatus?
     private let resumeOnQueue: () -> Bool
@@ -16,6 +17,7 @@ final class GaplessBackendRemoteCommandController {
     init(
         snapshotStore: BackendLockedValue<GaplessBackendSnapshot>,
         backendQueue: DispatchQueue,
+        isRemoteOutputActive: BackendLockedValue<Bool>,
         emitRemoteControl: @escaping (String) -> Void,
         handleRemoteOutputCommandOnQueue: @escaping (NativeRemoteCommand) -> MPRemoteCommandHandlerStatus?,
         resumeOnQueue: @escaping () -> Bool,
@@ -24,6 +26,7 @@ final class GaplessBackendRemoteCommandController {
     ) {
         self.snapshotStore = snapshotStore
         self.backendQueue = backendQueue
+        self.isRemoteOutputActive = isRemoteOutputActive
         self.emitRemoteControl = emitRemoteControl
         self.handleRemoteOutputCommandOnQueue = handleRemoteOutputCommandOnQueue
         self.resumeOnQueue = resumeOnQueue
@@ -125,9 +128,12 @@ final class GaplessBackendRemoteCommandController {
     /// In remote mode the backend owns the whole command (lock screen, keep-alive,
     /// JavaScript) and returns its status; outside it, nil leaves the command to
     /// the native handler. Runs synchronously so the Now Playing write lands
-    /// before MediaRemote reads it.
+    /// before MediaRemote reads it. The backend still returns nil if remote
+    /// mode ended after the flag was read.
     private func handleInRemoteOutputMode(_ command: NativeRemoteCommand) -> MPRemoteCommandHandlerStatus? {
-        performNativeCommandSynchronously {
+        guard isRemoteOutputActive.get() else { return nil }
+
+        return performNativeCommandSynchronously {
             handleRemoteOutputCommandOnQueue(command)
         }
     }

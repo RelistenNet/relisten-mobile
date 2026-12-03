@@ -37,26 +37,20 @@ final class RemoteOutputModeTests: XCTestCase {
 
         for (command, remoteCommand) in expected {
             XCTAssertEqual(
-                NativeRemoteControlForwardingPolicy.route(command, remoteOutput: context),
-                .remoteOutput(RemoteOutputCommandEvent(command: remoteCommand, generation: 7)),
+                NativeRemoteControlForwardingPolicy.route(command, to: context),
+                RemoteOutputCommandEvent(command: remoteCommand, generation: 7),
                 "\(command)"
             )
         }
     }
 
-    func testCommandsOutsideRemoteModeStayWithTheNativeTransport() {
-        for command: NativeRemoteCommand in [.play, .pause, .togglePlayPause, .changePlaybackPosition(10), .nextTrack, .previousTrack] {
-            XCTAssertEqual(NativeRemoteControlForwardingPolicy.route(command, remoteOutput: nil), .nativeTransport)
-        }
-    }
-
     func testToggleFollowsTheDisplayedExpectationNotTheConfirmedState() {
         var mode = RemoteOutputMode(confirmed: roomState(playing: true), routeBlocksKeepAlive: false)
-        _ = mode.expect(.pause, nowMs: 1_001_000, nowUptime: 100)
+        _ = mode.presentation.expect(.pause, nowMs: 1_001_000, nowUptime: 100)
 
         XCTAssertEqual(
-            NativeRemoteControlForwardingPolicy.route(.togglePlayPause, remoteOutput: mode.commandContext),
-            .remoteOutput(RemoteOutputCommandEvent(command: .play, generation: 7))
+            NativeRemoteControlForwardingPolicy.route(.togglePlayPause, to: mode.commandContext),
+            RemoteOutputCommandEvent(command: .play, generation: 7)
         )
     }
 
@@ -64,11 +58,11 @@ final class RemoteOutputModeTests: XCTestCase {
         let context = RemoteOutputCommandContext(generation: 2, displayedPlaying: false, durationSeconds: 100)
 
         XCTAssertEqual(
-            NativeRemoteControlForwardingPolicy.route(.changePlaybackPosition(250), remoteOutput: context),
-            .remoteOutput(RemoteOutputCommandEvent(command: .seek(positionSeconds: 100), generation: 2))
+            NativeRemoteControlForwardingPolicy.route(.changePlaybackPosition(250), to: context),
+            RemoteOutputCommandEvent(command: .seek(positionSeconds: 100), generation: 2)
         )
-        XCTAssertEqual(NativeRemoteControlForwardingPolicy.route(.changePlaybackPosition(-1), remoteOutput: context), .rejected)
-        XCTAssertEqual(NativeRemoteControlForwardingPolicy.route(.changePlaybackPosition(.nan), remoteOutput: context), .rejected)
+        XCTAssertNil(NativeRemoteControlForwardingPolicy.route(.changePlaybackPosition(-1), to: context))
+        XCTAssertNil(NativeRemoteControlForwardingPolicy.route(.changePlaybackPosition(.nan), to: context))
     }
 
     // MARK: Optimistic lock screen
@@ -211,6 +205,34 @@ final class RemoteOutputModeTests: XCTestCase {
         XCTAssertEqual(keepAlive.roomStateConfirmed(playing: true, now: 20), .none)
         // A Play from the listener does.
         XCTAssertEqual(keepAlive.playCommandReceived(now: 100), .start)
+    }
+
+    func testRoomRestartedFromAnotherControllerDoesNotTakeTheSessionBack() {
+        var keepAlive = runningKeepAlive()
+        _ = keepAlive.interruptionBegan()
+        _ = keepAlive.interruptionEnded(shouldResume: false)
+
+        _ = keepAlive.roomStateConfirmed(playing: false, now: 20)
+        XCTAssertEqual(keepAlive.roomStateConfirmed(playing: true, now: 30), .none)
+        XCTAssertFalse(keepAlive.showsNowPlaying)
+    }
+
+    func testRepeatedInterruptionBeganKeepsWhatWasRunningAtTheFirst() {
+        var keepAlive = runningKeepAlive()
+
+        XCTAssertEqual(keepAlive.interruptionBegan(), .stop)
+        XCTAssertEqual(keepAlive.interruptionBegan(), .none)
+        XCTAssertEqual(keepAlive.interruptionEnded(shouldResume: true), .start)
+    }
+
+    func testRoomPausedDuringTheInterruptionStaysOffAndKeepsTheTile() {
+        var keepAlive = runningKeepAlive()
+        _ = keepAlive.interruptionBegan()
+        _ = keepAlive.roomStateConfirmed(playing: false, now: 10)
+
+        XCTAssertEqual(keepAlive.interruptionEnded(shouldResume: false), .none)
+        XCTAssertTrue(keepAlive.showsNowPlaying)
+        XCTAssertEqual(keepAlive.releaseDeadlinePassed(now: 1_000), .none)
     }
 
     func testInterruptionWhileTheKeepAliveWasOffNeverStartsIt() {

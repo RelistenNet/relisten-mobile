@@ -147,7 +147,7 @@ struct RemoteOutputPresentation: Equatable {
 
 /// Remote mode's state, from the first `setRemoteOutput` state until `null`.
 struct RemoteOutputMode: Equatable {
-    private(set) var presentation: RemoteOutputPresentation
+    var presentation: RemoteOutputPresentation
     var keepAlive: RemoteOutputKeepAlive
 
     init(confirmed: RemoteOutputState, routeBlocksKeepAlive: Bool) {
@@ -169,15 +169,5 @@ struct RemoteOutputMode: Equatable {
         }
         presentation.confirm(state)
         return keepAlive.roomStateConfirmed(playing: state.playing, now: nowUptime)
-    }
-
-    /// Returns the uptime deadline for `restoreIfUnconfirmed`, if the command
-    /// changed what the lock screen shows.
-    mutating func expect(_ command: RemoteOutputCommand, nowMs: Double, nowUptime: TimeInterval) -> TimeInterval? {
-        presentation.expect(command, nowMs: nowMs, nowUptime: nowUptime)
-    }
-
-    mutating func restoreIfUnconfirmed(nowUptime: TimeInterval) -> Bool {
-        presentation.restoreIfUnconfirmed(nowUptime: nowUptime)
     }
 }

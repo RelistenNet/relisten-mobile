@@ -50,7 +50,14 @@ final class GaplessMP3PlayerBackend: PlaybackBackend, @unchecked Sendable {
     var hasReportedAudioSessionSetup = false
     /// Remote mode's state while JavaScript shows a Sonos room as the app's
     /// own; nil otherwise. Confined to backendQueue, like the members below.
-    var remoteOutput: RemoteOutputMode?
+    var remoteOutput: RemoteOutputMode? {
+        didSet {
+            isRemoteOutputActive.withValue { $0 = remoteOutput != nil }
+        }
+    }
+    /// Mirrors `remoteOutput != nil` for remote command handlers on the main
+    /// thread, so commands outside remote mode skip a hop to backendQueue.
+    let isRemoteOutputActive = BackendLockedValue(false)
     lazy var remoteOutputSilence = RemoteOutputSilence(ownerQueue: backendQueue) { [weak self] in
         self?.handleRemoteOutputSilenceLostOnQueue()
     }
@@ -59,6 +66,7 @@ final class GaplessMP3PlayerBackend: PlaybackBackend, @unchecked Sendable {
     lazy var remoteCommandController = GaplessBackendRemoteCommandController(
         snapshotStore: snapshotStore,
         backendQueue: backendQueue,
+        isRemoteOutputActive: isRemoteOutputActive,
         emitRemoteControl: { [weak self] method in
             self?.emitRemoteControl(method)
         },

@@ -32,11 +32,7 @@ extension GaplessMP3PlayerBackend {
     func handleRemoteOutputCommandOnQueue(_ command: NativeRemoteCommand) -> MPRemoteCommandHandlerStatus? {
         guard let context = remoteOutput?.commandContext else { return nil }
 
-        switch NativeRemoteControlForwardingPolicy.route(command, remoteOutput: context) {
-        case .nativeTransport:
-            // Only returned without a remote output context, ruled out above.
-            return nil
-        case .rejected:
+        guard let event = NativeRemoteControlForwardingPolicy.route(command, to: context) else {
             backendCommandLog.notice(
                 "rejected",
                 "remote output command",
@@ -44,23 +40,23 @@ extension GaplessMP3PlayerBackend {
                 playbackLogIntegerField("gen", context.generation)
             )
             return .commandFailed
-        case .remoteOutput(let event):
-            if event.command == .play {
-                let now = ProcessInfo.processInfo.systemUptime
-                updateKeepAliveOnQueue("playCommand") { $0.keepAlive.playCommandReceived(now: now) }
-            }
-            showExpectedRemoteOutputStateOnQueue(after: event.command)
-            emitRemoteOutputCommand(event)
-            backendCommandLog.notice(
-                "forwarded",
-                "remote output command",
-                playbackLogField("method", event.command.method),
-                playbackLogField("pos", event.command.positionSeconds.map { String(format: "%.3f", $0) }),
-                playbackLogBoolField("shownPlaying", context.displayedPlaying),
-                playbackLogIntegerField("gen", event.generation)
-            )
-            return .success
         }
+
+        if event.command == .play {
+            let now = ProcessInfo.processInfo.systemUptime
+            updateKeepAliveOnQueue("playCommand") { $0.keepAlive.playCommandReceived(now: now) }
+        }
+        showExpectedRemoteOutputStateOnQueue(after: event.command)
+        emitRemoteOutputCommand(event)
+        backendCommandLog.notice(
+            "forwarded",
+            "remote output command",
+            playbackLogField("method", event.command.method),
+            playbackLogField("pos", event.command.positionSeconds.map { String(format: "%.3f", $0) }),
+            playbackLogBoolField("shownPlaying", context.displayedPlaying),
+            playbackLogIntegerField("gen", event.generation)
+        )
+        return .success
     }
 
     func handleRemoteOutputInterruptionOnQueue(_ event: AudioInterruptionEvent) {
@@ -75,9 +71,6 @@ extension GaplessMP3PlayerBackend {
         @unknown default:
             return
         }
-
-        // Ending without shouldResume yields the lock screen to the other app.
-        writeRemoteOutputNowPlayingOnQueue()
     }
 
     func handleRemoteOutputRouteChangeOnQueue() {
@@ -85,16 +78,13 @@ extension GaplessMP3PlayerBackend {
 
         let blocksKeepAlive = AudioSessionController.currentRouteBlocksRemoteOutputKeepAlive()
         updateKeepAliveOnQueue("routeChange") { $0.keepAlive.routeChanged(blocksKeepAlive: blocksKeepAlive) }
-        writeRemoteOutputNowPlayingOnQueue()
     }
 
     /// The silence engine stopped and couldn't restart (see `RemoteOutputSilence`).
     func handleRemoteOutputSilenceLostOnQueue() {
         guard remoteOutput?.keepAlive.isRunning == true else { return }
 
-        remoteOutputSilence.stop()
-        remoteOutput?.keepAlive.startFailed()
-        writeRemoteOutputNowPlayingOnQueue()
+        keepAliveFailedOnQueue("silenceLost", error: nil)
     }
 
     func handleRemoteOutputMediaServicesResetOnQueue() {
@@ -106,19 +96,9 @@ extension GaplessMP3PlayerBackend {
         installAudioSessionHandlersIfNeededOnQueue()
         guard remoteOutput?.keepAlive.isRunning == true else { return }
 
-        do {
-            try prepareAudioSessionOnQueue(shouldActivate: true)
-            try remoteOutputSilence.rebuildAfterMediaServicesReset()
-        } catch {
-            remoteOutputSilence.stop()
-            remoteOutput?.keepAlive.startFailed()
-            backendErrorLog.error(
-                "failed",
-                "remote output keep-alive restart after media services reset",
-                playbackLogErrorField(String(describing: error))
-            )
-            writeRemoteOutputNowPlayingOnQueue()
-        }
+        // The old engine is unusable after a reset; silence restarts on a new one.
+        remoteOutputSilence.stop()
+        startKeepAliveOnQueue("mediaServicesReset")
     }
 
     // MARK: Entering and leaving remote mode
@@ -129,10 +109,10 @@ extension GaplessMP3PlayerBackend {
         installAudioSessionHandlersIfNeededOnQueue()
         // A room taking over again within the handoff window keeps the session.
         remoteOutputSessionReleaseID &+= 1
-        // Taking ownership before the first write means any local write still
-        // queued behind it is superseded by the writer's revision gate.
-        presentationCoordinator.nowPlayingOwner = .remoteOutput
         let routeBlocksKeepAlive = AudioSessionController.currentRouteBlocksRemoteOutputKeepAlive()
+        // From here local presentation stops writing Now Playing
+        // (`applyPresentationAndEmit`), and the room's first write supersedes
+        // any local write still queued in the writer's revision gate.
         remoteOutput = RemoteOutputMode(confirmed: state, routeBlocksKeepAlive: routeBlocksKeepAlive)
 
         backendStateLog.notice(
@@ -152,7 +132,6 @@ extension GaplessMP3PlayerBackend {
         // frozen local decision (after an interruption) writes nothing and
         // would leave the room's tile behind.
         presentationCoordinator.nowPlayingWriter.apply(nil)
-        presentationCoordinator.nowPlayingOwner = .localPlayback
         // If JavaScript already started the phone's stream, it takes the lock screen now.
         applyPresentationAndEmit(previous: snapshotStore.get())
 
@@ -192,7 +171,6 @@ extension GaplessMP3PlayerBackend {
             playbackLogField("elapsed", state.elapsedSeconds.map { String(format: "%.3f", $0) }),
             playbackLogIntegerField("gen", state.generation)
         )
-        writeRemoteOutputNowPlayingOnQueue()
     }
 
     /// Writes what the command should produce before the handler returns, so
@@ -200,7 +178,7 @@ extension GaplessMP3PlayerBackend {
     /// JavaScript sends nothing within `RemoteOutputPresentation.confirmationTimeout`.
     private func showExpectedRemoteOutputStateOnQueue(after command: RemoteOutputCommand) {
         let now = ProcessInfo.processInfo.systemUptime
-        guard let deadline = remoteOutput?.expect(command, nowMs: currentWallClockMs(), nowUptime: now) else { return }
+        guard let deadline = remoteOutput?.presentation.expect(command, nowMs: currentWallClockMs(), nowUptime: now) else { return }
 
         writeRemoteOutputNowPlayingOnQueue()
         // The margin keeps the timer from landing a hair before the deadline it checks.
@@ -211,7 +189,7 @@ extension GaplessMP3PlayerBackend {
 
     private func restoreUnconfirmedRemoteOutputOnQueue() {
         let now = ProcessInfo.processInfo.systemUptime
-        guard remoteOutput?.restoreIfUnconfirmed(nowUptime: now) == true else { return }
+        guard remoteOutput?.presentation.restoreIfUnconfirmed(nowUptime: now) == true else { return }
 
         backendStateLog.notice(
             "restored",
@@ -253,9 +231,9 @@ extension GaplessMP3PlayerBackend {
     // state moves or clears; the end-of-remote-mode release checks
     // `remoteOutputSessionReleaseID`, which a new takeover bumps.
 
-    /// Applies one keep-alive event and performs the action it decides.
-    /// Callers rewrite Now Playing afterwards, since the event can change
-    /// whether the tile shows.
+    /// Applies one remote-mode event, performs the keep-alive action it
+    /// decides, and rewrites Now Playing, since the event can change the room
+    /// shown or whether the tile shows. The writer skips unchanged writes.
     private func updateKeepAliveOnQueue(
         _ reason: String,
         _ event: (inout RemoteOutputMode) -> RemoteOutputKeepAliveAction
@@ -276,6 +254,7 @@ extension GaplessMP3PlayerBackend {
         }
 
         schedulePauseHoldEndIfMovedOnQueue(from: previousDeadline)
+        writeRemoteOutputNowPlayingOnQueue()
     }
 
     private func schedulePauseHoldEndIfMovedOnQueue(from previousDeadline: TimeInterval?) {
@@ -285,7 +264,6 @@ extension GaplessMP3PlayerBackend {
         backendQueue.asyncAfter(deadline: .now() + delay) { [weak self] in
             let now = ProcessInfo.processInfo.systemUptime
             self?.updateKeepAliveOnQueue("pauseHoldEnded") { $0.keepAlive.releaseDeadlinePassed(now: now) }
-            self?.writeRemoteOutputNowPlayingOnQueue()
         }
     }
 
@@ -293,28 +271,46 @@ extension GaplessMP3PlayerBackend {
     /// handles a remote command. A refusal hides the tile until a later start
     /// succeeds; the next playing state or Play command tries again.
     private func startKeepAliveOnQueue(_ reason: String) {
-        let generation = remoteOutput?.presentation.confirmed.generation ?? -1
         do {
             try prepareAudioSessionOnQueue(shouldActivate: true)
-            try remoteOutputSilence.start()
-            remoteOutput?.keepAlive.startSucceeded()
-            backendStateLog.notice(
-                "started",
-                "remote output keep-alive",
-                playbackLogField("reason", reason),
-                playbackLogIntegerField("gen", generation)
-            )
         } catch {
-            remoteOutputSilence.stop()
-            remoteOutput?.keepAlive.startFailed()
-            backendErrorLog.warn(
-                "failed",
-                "remote output keep-alive start",
-                playbackLogField("reason", reason),
-                playbackLogIntegerField("gen", generation),
-                playbackLogErrorField(String(describing: error))
-            )
+            keepAliveFailedOnQueue(reason, error: error)
+            return
         }
+
+        do {
+            try remoteOutputSilence.start()
+        } catch {
+            // Nothing renders into the session just activated; release it so
+            // other apps' audio can resume.
+            deactivateSessionForRemoteOutputOnQueue(reason)
+            keepAliveFailedOnQueue(reason, error: error)
+            return
+        }
+
+        remoteOutput?.keepAlive.startSucceeded()
+        backendStateLog.notice(
+            "started",
+            "remote output keep-alive",
+            playbackLogField("reason", reason),
+            playbackLogIntegerField("gen", remoteOutput?.presentation.confirmed.generation ?? -1)
+        )
+    }
+
+    /// The keep-alive couldn't start, or stopped and couldn't restart. The app
+    /// is about to be suspended and can't follow the room, so the tile hides
+    /// (`RemoteOutputKeepAlive.showsNowPlaying`) until a later start succeeds.
+    private func keepAliveFailedOnQueue(_ reason: String, error: Error?) {
+        remoteOutputSilence.stop()
+        remoteOutput?.keepAlive.startFailed()
+        backendErrorLog.warn(
+            "failed",
+            "remote output keep-alive",
+            playbackLogField("reason", reason),
+            playbackLogIntegerField("gen", remoteOutput?.presentation.confirmed.generation ?? -1),
+            playbackLogErrorField(error.map { String(describing: $0) } ?? "none")
+        )
+        writeRemoteOutputNowPlayingOnQueue()
     }
 
     /// Never deactivates under the phone's own stream: that would fail while

@@ -258,6 +258,14 @@ final class PlaybackPresentationController {
         // Clearing also advances the artwork request ID so an older completion
         // cannot rebuild a tile after suppression, stop, or teardown.
         lock.lock()
+        // Nothing has been written since the last clear (a write sets the
+        // identity, a freeze sets isFrozen), so the dictionary is already nil
+        // and no older write can land: remote mode clears on every room state
+        // while its tile is hidden.
+        guard state.latestSnapshotIdentity != nil || state.isFrozen else {
+            lock.unlock()
+            return
+        }
         state.isFrozen = false
         state.latestNowPlayingInfo = [:]
         state.latestSnapshotIdentity = nil
