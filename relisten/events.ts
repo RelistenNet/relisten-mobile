@@ -1,3 +1,4 @@
+import * as Updates from 'expo-updates';
 import type { StatsigEvent } from '@statsig/client-core/src/StatsigEvent';
 import type { SourceTrack } from '@/relisten/realm/models/source_track';
 import { LogLevel, StatsigClientExpo } from '@statsig/expo-bindings';
@@ -9,12 +10,25 @@ export const STATSIG_CLIENT_KEY = 'client-b2bL7VM28cjEBr7aVFNv8wOqa1STKtLyXD5MoC
 
 let _statsig: StatsigClientExpo | undefined = undefined;
 
+/**
+ * The Statsig environment tier this build reports. TestFlight binaries are
+ * built for the `testflight` update channel and App Store binaries for
+ * `production` (eas.json); an OTA never changes a binary's channel. Gates can
+ * target a tier, so TestFlight can get features the App Store doesn't.
+ */
+function statsigEnvironmentTier(): 'development' | 'staging' | 'production' {
+  if (__DEV__) {
+    return 'development';
+  }
+  return Updates.channel === 'testflight' ? 'staging' : 'production';
+}
+
 export function sharedStatsigClient() {
   if (!_statsig) {
     _statsig = new StatsigClientExpo(
       STATSIG_CLIENT_KEY,
       {},
-      { environment: { tier: __DEV__ ? 'development' : 'production' }, logLevel: LogLevel.Debug }
+      { environment: { tier: statsigEnvironmentTier() }, logLevel: LogLevel.Debug }
     );
     _statsig.initializeAsync().then(() => {});
   }

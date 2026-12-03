@@ -10,6 +10,12 @@ export { withoutPlaylistActions } from '@/relisten/feature_gates/playlist_menu_a
  * Relisten account ID to the gate in the Statsig console to turn playlists on
  * for that account; signed-out listeners never pass a user-ID rule.
  *
+ * TestFlight builds report Statsig's `staging` environment tier and App Store
+ * builds `production` (see `statsigEnvironmentTier`), so a gate rule on the
+ * staging tier turns playlists on by default in TestFlight while the App Store
+ * build stays off, and turning that rule down tests playlists off in
+ * TestFlight.
+ *
  * The gate only hides playlists. Sync, purge and playback recovery keep
  * running whether it is on or off, so a listener moved out of the gate loses
  * nothing and sees their playlists again when it opens.
