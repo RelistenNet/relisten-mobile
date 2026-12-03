@@ -1,6 +1,7 @@
 import { MaterialCommunityIcons } from '@expo/vector-icons';
 import { Link } from 'expo-router';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { ListRow } from '@/relisten/components/list_row';
 import { isRewindSeason, rewindYearFor } from '@/relisten/rewind/rewind_year';
 
 /**
@@ -43,17 +44,7 @@ export function RewindLibraryRow() {
   const year = rewindYearFor(new Date());
   return (
     <Link href={{ pathname: '/relisten/rewind', params: { year: String(year) } }} asChild>
-      <Pressable accessibilityRole="button" accessibilityLabel={`Open Relisten Rewind ${year}`}>
-        {({ pressed }) => (
-          <View style={[styles.row, pressed && styles.rowPressed]}>
-            <View style={styles.trayText}>
-              <Text style={styles.rowTitle}>Relisten Rewind {year}</Text>
-              <Text style={styles.rowSubtitle}>What you listened to in {year}</Text>
-            </View>
-            <MaterialCommunityIcons name="chevron-right" size={22} color="#8fa9b0" />
-          </View>
-        )}
-      </Pressable>
+      <ListRow title={`Relisten Rewind ${year}`} subtitle={`What you listened to in ${year}`} />
     </Link>
   );
 }
@@ -86,25 +77,5 @@ const styles = StyleSheet.create({
     color: '#b5dfe9',
     fontSize: 14,
     marginTop: 4,
-  },
-  row: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    paddingHorizontal: 16,
-    paddingVertical: 12,
-    gap: 14,
-  },
-  rowPressed: {
-    backgroundColor: 'rgba(255,255,255,0.08)',
-  },
-  rowTitle: {
-    color: 'white',
-    fontSize: 17,
-    fontWeight: '700',
-  },
-  rowSubtitle: {
-    color: '#8fa9b0',
-    fontSize: 13,
-    marginTop: 2,
   },
 });
