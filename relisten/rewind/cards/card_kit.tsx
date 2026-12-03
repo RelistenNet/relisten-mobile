@@ -109,8 +109,12 @@ export function DashedRule({ color }: { color: string }) {
 }
 
 /** The mono caption pinned to the bottom of a card. */
-export function Footnote({ color, children }: PropsWithChildren<{ color: string }>) {
-  return <Text style={[styles.footnote, { color }]}>{children}</Text>;
+export function Footnote({
+  color,
+  align = 'left',
+  children,
+}: PropsWithChildren<{ color: string; align?: 'left' | 'right' }>) {
+  return <Text style={[styles.footnote, { color, textAlign: align }]}>{children}</Text>;
 }
 
 export const styles = StyleSheet.create({

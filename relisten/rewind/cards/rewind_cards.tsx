@@ -119,7 +119,9 @@ function CoverCard({ stats }: { stats: RewindStats }) {
         {plural(stats.totals.plays, 'track')}, {formatAboutHours(stats.totals.estimatedSeconds)} of
         live music.
       </Body>
-      <Footnote color={fg}>Tap to start ▸</Footnote>
+      <Footnote color={fg} align="right">
+        Tap to start ▸
+      </Footnote>
     </CardFrame>
   );
 }
@@ -285,7 +287,7 @@ function NotebookPaper() {
 function SetlistCard({ stats }: { stats: RewindStats }) {
   const ink = '#16233a';
   const red = '#c13b2b';
-  const { songs, coverage } = stats.setlist;
+  const { songs } = stats.setlist;
   // Each song takes two rules: the song, then its band underneath.
   const shown = songs.slice(0, SETLIST_ROWS);
   return (
@@ -301,7 +303,10 @@ function SetlistCard({ stats }: { stats: RewindStats }) {
       </Text>
       {shown.map((song, index) => (
         <View key={song.id}>
-          <Text style={[cardStyles.setSong, { color: ink }]} numberOfLines={1}>
+          <Text
+            style={[cardStyles.setSong, cardStyles.setSongWithArtist, { color: ink }]}
+            numberOfLines={1}
+          >
             <Text style={[cardStyles.setRank, { color: red }]}>{index + 1}. </Text>
             {song.name}
             <Text style={cardStyles.setCount}> ×{song.plays}</Text>
@@ -311,7 +316,6 @@ function SetlistCard({ stats }: { stats: RewindStats }) {
           </Text>
         </View>
       ))}
-      <CoverageNote coverage={coverage} color={ink} />
     </CardFrame>
   );
 }
@@ -391,7 +395,7 @@ function JamCard({ stats }: { stats: RewindStats }) {
       <Body color={fg} style={{ textAlign: 'center', marginTop: 6 }}>
         {jam.longest.artistName}, {formatShowDate(jam.longest.displayDate)}
         {jam.longest.venueName
-          ? `, ${placeLine(jam.longest.venueName, jam.longest.venueLocation)}`
+          ? `\n${placeLine(jam.longest.venueName, jam.longest.venueLocation)}`
           : ''}
       </Body>
 
@@ -677,11 +681,17 @@ const cardStyles = StyleSheet.create({
     fontFamily: MONO_BOLD,
     fontSize: 14,
   },
+  // A song and its band share two rules: the song sits on the first rule,
+  // the band tucks right under it.
+  setSongWithArtist: {
+    lineHeight: RULE + 4,
+  },
   setArtist: {
     fontFamily: MONO,
     fontSize: 11,
     letterSpacing: 0.5,
-    lineHeight: RULE,
+    lineHeight: 14,
+    paddingBottom: RULE - 4 - 14,
     paddingLeft: 26,
     opacity: 0.6,
   },
