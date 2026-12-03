@@ -78,7 +78,15 @@ export interface VersionHunter {
 }
 
 export interface Jam {
-  longest: { title: string; seconds: number; artistName: string; displayDate: string };
+  longest: {
+    title: string;
+    seconds: number;
+    artistName: string;
+    displayDate: string;
+    venueName?: string;
+    /** How many times this exact track was played. */
+    plays: number;
+  };
   playsOver20Minutes: number;
 }
 
@@ -397,6 +405,8 @@ function computeJam(plays: readonly RewindPlay[]): Jam | undefined {
       seconds: longest.track.durationSeconds!,
       artistName: longest.artist.name,
       displayDate: longest.show.displayDate,
+      venueName: longest.venue?.name,
+      plays: plays.filter((play) => play.track.uuid === longest!.track.uuid).length,
     },
     playsOver20Minutes,
   };

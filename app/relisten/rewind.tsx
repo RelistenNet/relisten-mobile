@@ -1,19 +1,12 @@
 import { MaterialCommunityIcons } from '@expo/vector-icons';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
-import { useEffect, useState } from 'react';
+import { useState } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
-import Animated, {
-  Easing,
-  useAnimatedStyle,
-  useReducedMotion,
-  useSharedValue,
-  withRepeat,
-  withTiming,
-} from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { CardFrame, Eyebrow, Headline, Body } from '@/relisten/rewind/cards/card_kit';
-import { personaTitle, RewindCard } from '@/relisten/rewind/cards/rewind_cards';
+import { Body, CardFrame, Display, Eyebrow } from '@/relisten/rewind/cards/card_kit';
+import { LIGHT_CARDS, personaTitle, RewindCard } from '@/relisten/rewind/cards/rewind_cards';
+import { Cassette } from '@/relisten/rewind/graphics/cassette';
 import type { RewindStats } from '@/relisten/rewind/compute_rewind';
 import type { RewindCardKind } from '@/relisten/rewind/rewind_deck';
 import { formatCount } from '@/relisten/rewind/rewind_format';
@@ -111,6 +104,7 @@ function Deck({
       onShare={onShare}
       paused={paused}
       isLightCard={(index) => LIGHT_CARDS.has(cards[index])}
+      isInteractive={(index) => cards[index] === 'share'}
       cardLabel={(index) => cardAccessibilityLabel(cards[index], stats)}
       renderCard={(index) =>
         cards[index] === 'share' ? (
@@ -122,8 +116,6 @@ function Deck({
     />
   );
 }
-
-const LIGHT_CARDS = new Set<RewindCardKind>(['setlist', 'anniversaries', 'persona']);
 
 /** A one-line summary per card for VoiceOver, which reads the card as one element. */
 function cardAccessibilityLabel(kind: RewindCardKind, stats: RewindStats): string {
@@ -173,28 +165,9 @@ function RewindLoading({
       accessibilityLabel={label}
       accessibilityLiveRegion="polite"
     >
-      <View style={styles.cassette}>
-        <Reel />
-        <Reel />
-      </View>
+      <Cassette width={240} spinning title="Rewinding" />
       <Text style={styles.loadingText}>{label}</Text>
     </View>
-  );
-}
-
-function Reel() {
-  const reducedMotion = useReducedMotion();
-  const rotation = useSharedValue(0);
-  useEffect(() => {
-    if (!reducedMotion) {
-      rotation.set(withRepeat(withTiming(-360, { duration: 1400, easing: Easing.linear }), -1));
-    }
-  }, [reducedMotion, rotation]);
-  const spin = useAnimatedStyle(() => ({ transform: [{ rotate: `${rotation.get()}deg` }] }));
-  return (
-    <Animated.View style={[styles.reel, spin]}>
-      <MaterialCommunityIcons name="cog" size={46} color="#3cdbff" />
-    </Animated.View>
   );
 }
 
@@ -245,9 +218,9 @@ function MessageCard({
   return (
     <CardFrame background="#003b4a">
       <Eyebrow color="#7fe6ff">{eyebrow}</Eyebrow>
-      <Headline color="#e9fbff" size={48}>
+      <Display color="#e9fbff" size={56}>
         {title}
-      </Headline>
+      </Display>
       <Body color="#e9fbff">{body}</Body>
       {children}
     </CardFrame>
@@ -279,19 +252,6 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
     gap: 28,
-  },
-  cassette: {
-    flexDirection: 'row',
-    gap: 48,
-    paddingHorizontal: 36,
-    paddingVertical: 26,
-    borderRadius: 14,
-    borderWidth: 3,
-    borderColor: '#1f4e5a',
-  },
-  reel: {
-    width: 46,
-    height: 46,
   },
   loadingText: {
     color: '#dff8ff',

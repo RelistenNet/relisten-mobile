@@ -1,37 +1,89 @@
-import type { PropsWithChildren } from 'react';
-import { Platform, StyleSheet, Text, View, type TextStyle, type ViewStyle } from 'react-native';
+import type { PropsWithChildren, ReactNode } from 'react';
+import {
+  StyleSheet,
+  Text,
+  useWindowDimensions,
+  View,
+  type TextStyle,
+  type ViewStyle,
+} from 'react-native';
+import Svg, { Line } from 'react-native-svg';
+import { DISPLAY_FONT, MONO_BOLD } from '@/relisten/rewind/graphics/fonts';
 
-export const MONO = Platform.select({ ios: 'Menlo', default: 'monospace' });
+export const CARD_PADDING_X = 24;
 
-/** A card's full-bleed background, with room for the story chrome at the top. */
-export function CardFrame({
-  background,
-  style,
-  children,
-}: PropsWithChildren<{ background: string; style?: ViewStyle }>) {
-  return <View style={[styles.frame, { backgroundColor: background }, style]}>{children}</View>;
+/** The drawable width inside a card, for charts sized in points. */
+export function useCardContentWidth() {
+  const { width } = useWindowDimensions();
+  return Math.min(width, 520) - CARD_PADDING_X * 2;
 }
 
-/** The small all-caps line above a card's headline. */
+/**
+ * A card's full-bleed background, with room for the story chrome at the top.
+ * `backdrop` draws behind the content (a gradient or ruled paper).
+ */
+export function CardFrame({
+  background,
+  backdrop,
+  style,
+  children,
+}: PropsWithChildren<{ background: string; backdrop?: ReactNode; style?: ViewStyle }>) {
+  return (
+    <View style={[styles.frame, { backgroundColor: background }]}>
+      {backdrop}
+      <View style={[styles.content, style]}>{children}</View>
+    </View>
+  );
+}
+
+/** The small all-caps mono line above a card's headline. */
 export function Eyebrow({ color, children }: PropsWithChildren<{ color: string }>) {
   return <Text style={[styles.eyebrow, { color }]}>{children}</Text>;
 }
 
-export function Headline({
+/** Heavy condensed type for big numbers and names, as in the mockups. */
+export function Display({
   color,
-  size = 40,
+  size,
   children,
   style,
-}: PropsWithChildren<{ color: string; size?: number; style?: TextStyle }>) {
+  lines = 2,
+  uppercase = true,
+}: PropsWithChildren<{
+  color: string;
+  size: number;
+  style?: TextStyle;
+  lines?: number;
+  uppercase?: boolean;
+}>) {
   return (
     <Text
-      style={[styles.headline, { color, fontSize: size, lineHeight: size * 1.05 }, style]}
-      numberOfLines={3}
+      style={[
+        styles.display,
+        {
+          color,
+          fontSize: size,
+          lineHeight: Math.round(size * 1.08),
+          textTransform: uppercase ? 'uppercase' : 'none',
+        },
+        style,
+      ]}
+      numberOfLines={lines}
       adjustsFontSizeToFit
+      minimumFontScale={0.5}
     >
       {children}
     </Text>
   );
+}
+
+/** A bold sentence-case lead-in, like "Your home venue". */
+export function Lead({
+  color,
+  children,
+  style,
+}: PropsWithChildren<{ color: string; style?: TextStyle }>) {
+  return <Text style={[styles.lead, { color }, style]}>{children}</Text>;
 }
 
 export function Body({
@@ -42,41 +94,21 @@ export function Body({
   return <Text style={[styles.body, { color }, style]}>{children}</Text>;
 }
 
-/** A ranked line: "1  Name ............ 42". */
-export function RankRow({
-  rank,
-  title,
-  detail,
-  value,
-  color,
-  muted,
-}: {
-  rank?: number;
-  title: string;
-  detail?: string;
-  value?: string;
-  color: string;
-  muted: string;
-}) {
+/** Bold inline emphasis inside Body. */
+export function Strong({ children }: PropsWithChildren) {
+  return <Text style={{ fontWeight: '800' }}>{children}</Text>;
+}
+
+/** A dashed horizontal rule; React Native can't dash a single border side. */
+export function DashedRule({ color }: { color: string }) {
   return (
-    <View style={styles.rankRow}>
-      {rank !== undefined && <Text style={[styles.rank, { color: muted }]}>{rank}</Text>}
-      <View style={styles.rankText}>
-        <Text style={[styles.rankTitle, { color }]} numberOfLines={2}>
-          {title}
-        </Text>
-        {detail ? (
-          <Text style={[styles.rankDetail, { color: muted }]} numberOfLines={1}>
-            {detail}
-          </Text>
-        ) : null}
-      </View>
-      {value ? <Text style={[styles.rankValue, { color }]}>{value}</Text> : null}
-    </View>
+    <Svg height={1} width="100%">
+      <Line x1="0" y1="0.5" x2="100%" y2="0.5" stroke={color} strokeDasharray="4 4" />
+    </Svg>
   );
 }
 
-/** A small note at the bottom of a card, such as song coverage. */
+/** The mono caption pinned to the bottom of a card. */
 export function Footnote({ color, children }: PropsWithChildren<{ color: string }>) {
   return <Text style={[styles.footnote, { color }]}>{children}</Text>;
 }
@@ -84,56 +116,46 @@ export function Footnote({ color, children }: PropsWithChildren<{ color: string 
 export const styles = StyleSheet.create({
   frame: {
     flex: 1,
-    paddingHorizontal: 28,
-    paddingTop: 96,
-    paddingBottom: 40,
+    overflow: 'hidden',
+  },
+  content: {
+    flex: 1,
+    justifyContent: 'center',
+    paddingHorizontal: CARD_PADDING_X,
+    paddingTop: 104,
+    paddingBottom: 84,
   },
   eyebrow: {
-    fontFamily: MONO,
-    fontSize: 13,
+    fontFamily: MONO_BOLD,
+    fontSize: 12,
     letterSpacing: 2,
     textTransform: 'uppercase',
-    marginBottom: 12,
+    marginBottom: 10,
   },
-  headline: {
-    fontWeight: '900',
-    letterSpacing: -1,
+  display: {
+    fontFamily: DISPLAY_FONT,
+    letterSpacing: -0.5,
+  },
+  lead: {
+    fontSize: 22,
+    lineHeight: 26,
+    fontWeight: '800',
   },
   body: {
-    fontSize: 18,
-    lineHeight: 25,
+    fontSize: 16,
+    lineHeight: 22,
     fontWeight: '500',
     marginTop: 12,
   },
-  rankRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    paddingVertical: 8,
-    gap: 12,
-  },
-  rank: {
-    fontFamily: MONO,
-    fontSize: 16,
-    width: 18,
-  },
-  rankText: {
-    flex: 1,
-  },
-  rankTitle: {
-    fontSize: 18,
-    fontWeight: '700',
-  },
-  rankDetail: {
-    fontSize: 13,
-    marginTop: 2,
-  },
-  rankValue: {
-    fontFamily: MONO,
-    fontSize: 16,
-  },
   footnote: {
-    marginTop: 'auto',
-    fontSize: 13,
-    fontFamily: MONO,
+    position: 'absolute',
+    left: CARD_PADDING_X,
+    right: CARD_PADDING_X,
+    bottom: 44,
+    fontFamily: MONO_BOLD,
+    fontSize: 11,
+    letterSpacing: 1,
+    textTransform: 'uppercase',
+    opacity: 0.75,
   },
 });

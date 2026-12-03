@@ -1,5 +1,7 @@
 import { StyleSheet, Text, View } from 'react-native';
+import Svg, { Line } from 'react-native-svg';
 import type { PersonaTrait, RewindStats } from '@/relisten/rewind/compute_rewind';
+import { parseRecordingDate } from '@/relisten/rewind/compute_rewind';
 import type { RewindCardKind } from '@/relisten/rewind/rewind_deck';
 import {
   formatAboutHours,
@@ -14,15 +16,37 @@ import {
 import {
   Body,
   CardFrame,
+  DashedRule,
+  Display,
   Eyebrow,
   Footnote,
-  Headline,
-  MONO,
-  RankRow,
+  Lead,
+  Strong,
+  useCardContentWidth,
 } from '@/relisten/rewind/cards/card_kit';
+import { Cassette, CASSETTE_PALETTES } from '@/relisten/rewind/graphics/cassette';
+import {
+  AnniversaryCalendar,
+  CardGradient,
+  CassetteShelf,
+  HourClock,
+  JamRing,
+  VersionBars,
+  WeekdayBars,
+  YearHistogram,
+} from '@/relisten/rewind/graphics/charts';
+import { HAND_FONT, MONO, MONO_BOLD, SCRIPT_FONT } from '@/relisten/rewind/graphics/fonts';
 
 /** Below this share of normalized plays, the song cards say how much matched. */
 const COVERAGE_NOTE_BELOW = 0.98;
+
+/** Cards with a light background, which need dark story chrome. */
+export const LIGHT_CARDS = new Set<RewindCardKind>([
+  'setlist',
+  'version_hunter',
+  'anniversaries',
+  'persona',
+]);
 
 export function RewindCard({ kind, stats }: { kind: RewindCardKind; stats: RewindStats }) {
   switch (kind) {
@@ -54,93 +78,119 @@ export function RewindCard({ kind, stats }: { kind: RewindCardKind; stats: Rewin
 }
 
 function CoverCard({ stats }: { stats: RewindStats }) {
+  const width = useCardContentWidth();
   const fg = '#e9fbff';
   return (
-    <CardFrame background="#003b4a">
-      <Eyebrow color="#7fe6ff">Relisten Rewind</Eyebrow>
-      <Headline color={fg} size={64}>
-        {stats.year}
-      </Headline>
-      <Headline color="#3cdbff" size={88} style={{ marginTop: 36 }}>
-        {formatCount(stats.totals.shows)}
-      </Headline>
-      <Body color={fg}>shows, from {plural(stats.totals.artists, 'artist')}</Body>
-      <Body color={fg}>
-        {plural(stats.totals.plays, 'track')} played,{' '}
-        {formatAboutHours(stats.totals.estimatedSeconds)}
-      </Body>
-      <Footnote color="#7fe6ff">Tap to keep going →</Footnote>
+    <CardFrame
+      background="#001d24"
+      backdrop={
+        <CardGradient
+          kind="radial"
+          stops={[
+            [0, '#00beea'],
+            [0.38, '#006f89'],
+            [0.75, '#001d24'],
+          ]}
+        />
+      }
+    >
+      <View style={{ alignItems: 'center', marginTop: 8 }}>
+        <Cassette
+          width={width * 0.86}
+          palette={CASSETTE_PALETTES.cover}
+          spinning
+          title={`${stats.year} on Relisten`}
+          subtitle={`${formatCount(stats.totals.shows)} SHOWS · ${formatCount(stats.totals.artists)} ARTISTS`}
+        />
+      </View>
+      <Text style={[cardStyles.coverSmall, { color: fg }]}>Press play on your</Text>
+      <Display color={fg} size={64}>
+        {stats.year} on Relisten
+      </Display>
+      <View style={cardStyles.tapeLabel}>
+        <Text style={cardStyles.tapeLabelText}>Side A: the year you kept rewinding</Text>
+        <Text style={cardStyles.tapeLabelSub}>
+          {formatCount(stats.totals.plays)} TRACKS ·{' '}
+          {formatAboutHours(stats.totals.estimatedSeconds).toUpperCase()}
+        </Text>
+      </View>
+      <Footnote color={fg}>Tap to start ▸</Footnote>
     </CardFrame>
   );
 }
 
 function TapesCard({ stats }: { stats: RewindStats }) {
-  const fg = '#1d0c00';
-  const shown = Math.min(stats.totals.shows, 60);
+  const width = useCardContentWidth();
+  const ink = '#1d0c00';
+  const digits = String(stats.totals.shows).padStart(4, '0').split('');
+  const shown = Math.min(stats.totals.shows, 72);
+  // A C-90 in its case is about 17 mm thick.
+  const stackFeet = (stats.totals.shows * 17) / 304.8;
   return (
     <CardFrame background="#ff7a1a">
-      <Eyebrow color={fg}>The tape counter</Eyebrow>
-      <Headline color={fg} size={56}>
-        {formatCount(stats.totals.shows)} tapes
-      </Headline>
-      <Body color={fg}>One cassette for every show you put on this year.</Body>
-      <View style={cardStyles.tapes}>
-        {Array.from({ length: shown }, (_, index) => (
-          <View key={index} style={cardStyles.tape}>
-            <View style={cardStyles.tapeWindow} />
+      <Eyebrow color={ink}>Tape counter</Eyebrow>
+      <View style={cardStyles.counter} accessibilityLabel={`${stats.totals.shows} shows`}>
+        {digits.map((digit, index) => (
+          <View key={index} style={cardStyles.counterDigit}>
+            <View style={cardStyles.counterSheen} />
+            <Text style={cardStyles.counterText}>{digit}</Text>
           </View>
         ))}
       </View>
+      <Display color={ink} size={28}>
+        shows on tape
+      </Display>
+      <View style={{ marginTop: 20 }}>
+        <CassetteShelf width={width} count={shown} shell={ink} window="#ff7a1a" />
+      </View>
       {stats.totals.shows > shown && (
-        <Footnote color={fg}>+{formatCount(stats.totals.shows - shown)} more on the shelf</Footnote>
+        <Text style={[cardStyles.monoSmall, { color: ink, marginTop: 6 }]}>
+          + {formatCount(stats.totals.shows - shown)} more on the shelf
+        </Text>
       )}
+      <Body color={ink} style={{ fontWeight: '600' }}>
+        One cassette for every show you put on.{' '}
+        {stackFeet >= 1
+          ? `Stacked in their cases, they'd stand ${stackFeet.toFixed(stackFeet < 10 ? 1 : 0)} feet tall.`
+          : 'A short stack, for now.'}
+      </Body>
+      <Footnote color={ink}>
+        {formatCount(stats.totals.plays)} tracks · {formatCount(stats.totals.shows)} shows ·{' '}
+        {plural(stats.totals.artists, 'artist')}
+      </Footnote>
     </CardFrame>
   );
 }
 
 function TimeMachineCard({ stats }: { stats: RewindStats }) {
+  const width = useCardContentWidth();
   const fg = '#f6f1ff';
-  const muted = '#a99ccc';
   const { byYear, peakYear, averageAgeYears, oldest } = stats.timeMachine;
-  const max = Math.max(...byYear.map((entry) => entry.plays));
   return (
     <CardFrame background="#12122a">
-      <Eyebrow color={muted}>Time machine</Eyebrow>
-      <Body color={fg} style={{ marginTop: 0 }}>
-        You spent the most time in
-      </Body>
-      <Headline color="#c7a7ff" size={84}>
+      <Eyebrow color="#a99ccc">Time machine</Eyebrow>
+      <Lead color={fg}>You lived in {stats.year}. You listened in</Lead>
+      <Display color="#ffd23f" size={112} lines={1} style={{ marginTop: 6 }}>
         {peakYear}
-      </Headline>
-      <View style={cardStyles.yearBars}>
-        {byYear.map((entry) => (
-          <View
-            key={entry.year}
-            style={[
-              cardStyles.yearBar,
-              {
-                height: Math.max(3, (entry.plays / max) * 120),
-                backgroundColor: entry.year === peakYear ? '#c7a7ff' : '#4a4378',
-              },
-            ]}
-          />
-        ))}
-      </View>
-      <View style={cardStyles.yearAxis}>
-        <Text style={[cardStyles.axisLabel, { color: muted }]}>{byYear[0]?.year}</Text>
-        <Text style={[cardStyles.axisLabel, { color: muted }]}>
-          {byYear[byYear.length - 1]?.year}
-        </Text>
+      </Display>
+      <View style={{ marginTop: 18 }}>
+        <YearHistogram
+          width={width}
+          height={150}
+          years={byYear}
+          peakYear={peakYear}
+          barColor="#5c5ca8"
+          peakColor="#ffd23f"
+          labelColor={fg}
+        />
       </View>
       {averageAgeYears !== undefined && (
         <Body color={fg}>
-          The average recording you played was {Math.round(averageAgeYears)} years old.
+          The average tape you played was <Strong>{Math.round(averageAgeYears)} years old</Strong>.
+          {oldest
+            ? ` Oldest: ${formatShowDate(oldest.displayDate)}, ${oldest.artistName}${oldest.venueName ? `, ${oldest.venueName}` : ''}.`
+            : ''}
         </Body>
-      )}
-      {oldest && (
-        <Footnote color={muted}>
-          Oldest: {oldest.artistName}, {formatShowDate(oldest.displayDate)}
-        </Footnote>
       )}
     </CardFrame>
   );
@@ -148,72 +198,115 @@ function TimeMachineCard({ stats }: { stats: RewindStats }) {
 
 function HomeVenueCard({ stats }: { stats: RewindStats }) {
   const fg = '#e6fff4';
-  const muted = '#8fc7ae';
-  const [home, ...rest] = stats.venues.top;
+  const mint = '#7dffc2';
+  const [home] = stats.venues.top;
   return (
     <CardFrame background="#0d2b22">
-      <Eyebrow color={muted}>Your home venue</Eyebrow>
-      <Headline color={fg} size={44}>
+      <Eyebrow color="#8fc7ae">On the road</Eyebrow>
+      <Lead color={fg}>Your home venue</Lead>
+      <Display color={mint} size={58} style={{ marginTop: 14 }}>
         {home.name}
-      </Headline>
-      <Body color={fg}>
-        {plural(home.plays, 'track')} from {plural(home.shows, 'show')} there.
+      </Display>
+      <Body color={fg} style={{ marginTop: 6, opacity: 0.85 }}>
+        {plural(home.plays, 'track')} across {plural(home.shows, 'show')}
       </Body>
-      <View style={{ marginTop: 28 }}>
-        {rest.map((venue, index) => (
-          <RankRow
-            key={venue.key}
-            rank={index + 2}
-            title={venue.name}
-            value={formatCount(venue.plays)}
-            color={fg}
-            muted={muted}
-          />
+      <View style={{ marginTop: 26 }}>
+        {stats.venues.top.map((venue, index) => (
+          <View key={venue.key}>
+            <View style={cardStyles.venueRow}>
+              <Text
+                style={[cardStyles.venueText, { color: index === 0 ? mint : fg }]}
+                numberOfLines={1}
+              >
+                {index + 1} · {venue.name}
+              </Text>
+              <Text style={[cardStyles.venueText, { color: index === 0 ? mint : fg }]}>
+                {formatCount(venue.plays)}
+              </Text>
+            </View>
+            <DashedRule color="rgba(230,255,244,0.3)" />
+          </View>
         ))}
       </View>
-      <Footnote color={muted}>{plural(stats.venues.knownCount, 'venue')} this year</Footnote>
+      <Footnote color={fg}>{plural(stats.venues.knownCount, 'venue')} this year</Footnote>
     </CardFrame>
+  );
+}
+
+const RULE = 30;
+const RULE_TOP = 96;
+
+/** Ruled notebook paper with a red margin line. */
+function NotebookPaper() {
+  return (
+    <Svg style={StyleSheet.absoluteFill} width="100%" height="100%">
+      {Array.from({ length: 60 }, (_, index) => (
+        <Line
+          key={index}
+          x1="0"
+          x2="100%"
+          y1={RULE_TOP + index * RULE}
+          y2={RULE_TOP + index * RULE}
+          stroke="#c8dbe8"
+          strokeWidth={1}
+        />
+      ))}
+      <Line x1={34} x2={34} y1="0" y2="100%" stroke="#f0a3a3" strokeWidth={2} />
+    </Svg>
   );
 }
 
 function SetlistCard({ stats }: { stats: RewindStats }) {
   const ink = '#16233a';
-  const muted = '#5b6b85';
+  const red = '#c13b2b';
   const { songs, segue, coverage } = stats.setlist;
   const sets = [
     { label: 'Set I', songs: songs.slice(0, 3) },
     { label: 'Set II', songs: songs.slice(3, 7) },
-    { label: 'Encore', songs: songs.slice(7, 8) },
+    { label: 'E:', songs: songs.slice(7, 8) },
   ];
   const segueKey = segue ? `${segue.from}>${segue.to}` : undefined;
+  const segueInList = sets.some((set) =>
+    set.songs.some((song, index) => {
+      const next = set.songs[index + 1];
+      return next !== undefined && segueKey === `${song.name}>${next.name}`;
+    })
+  );
   return (
-    <CardFrame background="#f7f5ee" style={{ paddingLeft: 44 }}>
-      <View style={cardStyles.marginLine} />
-      <Eyebrow color={muted}>Your {stats.year} setlist</Eyebrow>
-      <Body color={muted} style={{ marginTop: 0, fontSize: 14 }}>
-        The songs on the tracks you played most
-      </Body>
-      {sets.map((set) => (
-        <View key={set.label} style={{ marginTop: 18 }}>
-          <Text style={[cardStyles.setLabel, { color: '#b3322d' }]}>{set.label}</Text>
-          {set.songs.map((song, index) => {
-            const next = set.songs[index + 1];
-            const segues = next && segueKey === `${song.name}>${next.name}`;
-            return (
-              <Text key={song.id} style={[cardStyles.setSong, { color: ink }]} numberOfLines={1}>
-                {song.name}
-                {segues ? ' >' : ''}
-              </Text>
-            );
-          })}
-        </View>
-      ))}
-      {segue && (
-        <Body color={ink} style={{ fontSize: 15 }}>
-          Favorite segue: {segue.from} &gt; {segue.to}
-        </Body>
+    <CardFrame
+      background="#f7f5ee"
+      backdrop={<NotebookPaper />}
+      // Every row is one rule tall and starts on a rule, so the writing sits on the lines.
+      style={{ paddingLeft: 48, justifyContent: 'flex-start', paddingTop: RULE_TOP + RULE * 3 }}
+    >
+      <Text style={[cardStyles.setlistTitle, { color: ink }]}>Your {stats.year} setlist</Text>
+      <Text style={[cardStyles.monoSmall, { color: ink, opacity: 0.6, lineHeight: RULE }]}>
+        TOP SONGS, IN THE ORDER YOU&apos;D PLAY THEM
+      </Text>
+      {sets.map((set) =>
+        set.songs.length === 0 ? null : (
+          <View key={set.label}>
+            <Text style={[cardStyles.setLabel, { color: red }]}>{set.label}</Text>
+            {set.songs.map((song, index) => {
+              const next = set.songs[index + 1];
+              const segues = next !== undefined && segueKey === `${song.name}>${next.name}`;
+              return (
+                <Text key={song.id} style={[cardStyles.setSong, { color: ink }]} numberOfLines={1}>
+                  {song.name}
+                  {segues ? <Text style={{ color: red }}> &gt;</Text> : null}
+                  <Text style={cardStyles.setCount}> ×{song.plays}</Text>
+                </Text>
+              );
+            })}
+          </View>
+        )
       )}
-      <CoverageNote coverage={coverage} color={muted} />
+      {segue && !segueInList && (
+        <Text style={[cardStyles.setSong, { color: ink, fontSize: 19 }]} numberOfLines={2}>
+          Favorite segue: {segue.from} <Text style={{ color: red }}>&gt;</Text> {segue.to}
+        </Text>
+      )}
+      <CoverageNote coverage={coverage} color={ink} />
     </CardFrame>
   );
 }
@@ -229,41 +322,43 @@ function CoverageNote({ coverage, color }: { coverage: number; color: string }) 
 
 function VersionHunterCard({ stats }: { stats: RewindStats }) {
   const hunter = stats.versionHunter!;
-  const fg = '#fff6e5';
-  const muted = '#d8b98a';
+  const ink = '#2a1e0b';
+  const years = hunter.topShows
+    .map((show) => parseRecordingDate(show.displayDate).year)
+    .filter((year): year is number => year !== undefined);
+  const rows = hunter.topShows.map((show) => ({
+    key: show.uuid,
+    label: `${formatShortShowDate(show.displayDate)} ${show.venueName ?? show.artistName}`,
+    plays: show.plays,
+  }));
   return (
-    <CardFrame background="#3a2412">
-      <Eyebrow color={muted}>Version hunter</Eyebrow>
-      <Headline color={fg} size={48}>
-        {hunter.songName}
-      </Headline>
-      <Body color={fg}>from {plural(hunter.showCount, 'different show')}</Body>
-      <View style={{ marginTop: 24 }}>
-        {hunter.topShows.map((show) => (
-          <RankRow
-            key={show.uuid}
-            title={formatShowDate(show.displayDate)}
-            detail={show.venueName ?? show.artistName}
-            value={`×${show.plays}`}
-            color={fg}
-            muted={muted}
-          />
-        ))}
+    <CardFrame background="#f1e6c8">
+      <Eyebrow color={ink}>Version hunter</Eyebrow>
+      <Display color={ink} size={52} lines={3}>
+        {hunter.showCount} different {hunter.songName}s
+      </Display>
+      <Body color={ink} style={{ fontWeight: '600' }}>
+        Same song, {hunter.showCount} nights
+        {years.length > 1 ? `, ${Math.min(...years)} to ${Math.max(...years)}` : ''}. You kept
+        coming back to these:
+      </Body>
+      <View style={{ marginTop: 18 }}>
+        <VersionBars rows={rows} barColor="#c13b2b" textColor={ink} />
         {hunter.moreShows > 0 && (
-          <Text style={[cardStyles.more, { color: muted }]}>
+          <Text style={[cardStyles.monoSmall, { color: ink, marginTop: 10 }]}>
             + {formatCount(hunter.moreShows)} more
           </Text>
         )}
       </View>
       {hunter.shortest && hunter.longest && (
-        <Footnote color={muted}>
-          Shortest {formatDuration(hunter.shortest.seconds)} (
-          {formatShortShowDate(hunter.shortest.displayDate)}) · longest{' '}
-          {formatDuration(hunter.longest.seconds)} (
-          {formatShortShowDate(hunter.longest.displayDate)})
-        </Footnote>
+        <View style={cardStyles.pill}>
+          <Text style={cardStyles.pillText}>
+            Shortest {formatDuration(hunter.shortest.seconds)} · longest{' '}
+            {formatDuration(hunter.longest.seconds)}
+          </Text>
+        </View>
       )}
-      <CoverageNote coverage={stats.setlist.coverage} color={muted} />
+      <CoverageNote coverage={stats.setlist.coverage} color={ink} />
     </CardFrame>
   );
 }
@@ -271,24 +366,42 @@ function VersionHunterCard({ stats }: { stats: RewindStats }) {
 function JamCard({ stats }: { stats: RewindStats }) {
   const jam = stats.jam!;
   const fg = '#ffe8fb';
-  const muted = '#d39bd0';
+  const pink = '#ff9cf0';
+  const ring = 220;
   return (
     <CardFrame background="#3b0a3f">
-      <Eyebrow color={muted}>The longest track you played</Eyebrow>
-      <Headline color="#ff9cf0" size={92}>
-        {formatDuration(jam.longest.seconds)}
-      </Headline>
-      <Headline color={fg} size={34} style={{ marginTop: 12 }}>
+      <Eyebrow color="#d39bd0">The jam</Eyebrow>
+      <View style={{ alignSelf: 'center', width: ring, height: ring, marginTop: 4 }}>
+        <JamRing size={ring} fraction={jam.longest.seconds / 3600} color={pink} trackColor={fg} />
+        <View style={[StyleSheet.absoluteFill, cardStyles.ringCenter]}>
+          <Text style={[cardStyles.ringNumber, { color: pink }]}>
+            {formatDuration(jam.longest.seconds)}
+          </Text>
+          <Text style={[cardStyles.monoSmall, { color: fg, opacity: 0.8 }]}>LONGEST TRACK</Text>
+        </View>
+      </View>
+      <Display color={fg} size={40} style={{ textAlign: 'center', marginTop: 18 }}>
         {jam.longest.title}
-      </Headline>
-      <Body color={fg}>
+      </Display>
+      <Body color={fg} style={{ textAlign: 'center', marginTop: 8 }}>
         {jam.longest.artistName}, {formatShowDate(jam.longest.displayDate)}
+        {jam.longest.venueName ? `, ${jam.longest.venueName}` : ''}.
+        {jam.longest.plays > 1 ? ` You played it ${jam.longest.plays} times.` : ''}
       </Body>
-      {jam.playsOver20Minutes > 0 && (
-        <Footnote color={muted}>
-          {plural(jam.playsOver20Minutes, 'play')} of tracks over 20 minutes
-        </Footnote>
-      )}
+      <View style={cardStyles.statRow}>
+        <View style={cardStyles.statBox}>
+          <Text style={[cardStyles.statValue, { color: fg }]}>
+            {formatCount(jam.playsOver20Minutes)}
+          </Text>
+          <Text style={[cardStyles.statLabel, { color: fg }]}>plays of tracks over 20 minutes</Text>
+        </View>
+        <View style={cardStyles.statBox}>
+          <Text style={[cardStyles.statValue, { color: fg }]}>
+            {Math.round(jam.longest.seconds / 60)}
+          </Text>
+          <Text style={[cardStyles.statLabel, { color: fg }]}>minutes, start to finish</Text>
+        </View>
+      </View>
     </CardFrame>
   );
 }
@@ -296,91 +409,117 @@ function JamCard({ stats }: { stats: RewindStats }) {
 function SoundboardsCard({ stats }: { stats: RewindStats }) {
   const { soundboardPlays, otherPlays } = stats.soundboards;
   const share = soundboardPlays / (soundboardPlays + otherPlays);
+  const verdict =
+    share >= 0.7
+      ? { title: 'Board Purist', line: 'Clean board mixes, almost every time.' }
+      : share >= 0.5
+        ? { title: 'Board Leaning', line: 'More often than not, straight from the board.' }
+        : { title: 'Tape Agnostic', line: 'Board or not, you pressed play.' };
   return (
     <View style={{ flex: 1 }}>
-      <View style={[cardStyles.split, { flex: Math.max(share, 0.25), backgroundColor: '#0a3d62' }]}>
-        <Eyebrow color="#9cc9ea">Straight from the board</Eyebrow>
-        <Headline color="#ffffff" size={80}>
+      <View style={[cardStyles.half, { backgroundColor: '#0a3d62', paddingTop: 110 }]}>
+        <Display color="#ffffff" size={104} lines={1}>
           {Math.round(share * 100)}%
-        </Headline>
-        <Body color="#ffffff">of your plays were soundboard recordings</Body>
+        </Display>
+        <Text style={[cardStyles.halfLabel, { color: '#ffffff' }]}>Soundboard</Text>
       </View>
       <View
-        style={[cardStyles.split, { flex: Math.max(1 - share, 0.25), backgroundColor: '#e94f37' }]}
+        style={[
+          cardStyles.half,
+          { backgroundColor: '#e94f37', justifyContent: 'flex-end', paddingBottom: 48 },
+        ]}
       >
-        <Headline color="#ffffff" size={56}>
+        <Display color="#ffffff" size={104} lines={1}>
           {Math.round((1 - share) * 100)}%
-        </Headline>
-        <Body color="#ffffff">other recordings: audience tapes, matrices and the rest</Body>
+        </Display>
+        <Text style={[cardStyles.halfLabel, { color: '#ffffff' }]}>Other recordings</Text>
+      </View>
+      <View style={cardStyles.verdictWrap} pointerEvents="none">
+        <View style={cardStyles.verdict}>
+          <Display color="#111111" size={30} lines={1} style={{ textAlign: 'center' }}>
+            {verdict.title}
+          </Display>
+          <Text style={cardStyles.verdictLine}>{verdict.line}</Text>
+        </View>
       </View>
     </View>
   );
 }
 
 function ClockCard({ stats }: { stats: RewindStats }) {
-  const { byHour, peakHour, peakWeekday, longestStreak } = stats.clock;
+  const width = useCardContentWidth();
+  const { byHour, byWeekday, peakHour, peakWeekday, longestStreak } = stats.clock;
   const fg = '#dff8ff';
-  const muted = '#7fb4c2';
-  const max = Math.max(...byHour);
+  const cyan = '#3cdbff';
+  const clockSize = Math.min(width, 300);
   return (
     <CardFrame background="#001d24">
-      <Eyebrow color={muted}>When you listen</Eyebrow>
-      <Headline color={fg} size={52}>
-        {WEEKDAYS[peakWeekday]}s around {formatHour(peakHour)}
-      </Headline>
-      <View style={cardStyles.hourBars}>
-        {byHour.map((count, hour) => (
-          <View
-            key={hour}
-            style={[
-              cardStyles.hourBar,
-              {
-                height: Math.max(2, (count / Math.max(max, 1)) * 110),
-                backgroundColor: hour === peakHour ? '#3cdbff' : '#1f4e5a',
-              },
-            ]}
-          />
-        ))}
+      <Eyebrow color="#7fb4c2">When you listen</Eyebrow>
+      <Lead color={fg}>
+        Your peak hour was <Text style={{ color: cyan }}>{formatHour(peakHour)}</Text>.
+      </Lead>
+      <View style={{ alignSelf: 'center', marginTop: 4 }}>
+        <HourClock
+          size={clockSize}
+          byHour={byHour}
+          peakHour={peakHour}
+          barColor="#3a8fa3"
+          peakColor={cyan}
+          faceColor="#006f89"
+          labelColor={fg}
+        />
       </View>
-      <View style={cardStyles.yearAxis}>
-        {['12 AM', '6 AM', '12 PM', '6 PM'].map((label) => (
-          <Text key={label} style={[cardStyles.axisLabel, { color: muted }]}>
-            {label}
-          </Text>
-        ))}
-      </View>
-      <Headline color="#3cdbff" size={72} style={{ marginTop: 36 }}>
-        {longestStreak}
-      </Headline>
-      <Body color={fg} style={{ marginTop: 4 }}>
-        {longestStreak === 1 ? 'day with a play, at most, in a row' : 'days in a row with a play'}
+      <WeekdayBars
+        width={width}
+        byWeekday={byWeekday}
+        barColor="#006f89"
+        peakColor={cyan}
+        labelColor={fg}
+      />
+      <Body color={fg}>
+        {WEEKDAYS[peakWeekday]}s were your day. Longest streak:{' '}
+        <Strong>{plural(longestStreak, 'day')}</Strong> in a row with a play.
       </Body>
     </CardFrame>
   );
 }
 
 function AnniversariesCard({ stats }: { stats: RewindStats }) {
-  const fg = '#1a1400';
-  const muted = '#6b5a00';
+  const width = useCardContentWidth();
+  const ink = '#1a1400';
   const shows = stats.anniversaries;
+  const hits = new Set<number>();
+  for (const show of shows) {
+    const { month, day } = parseRecordingDate(show.displayDate);
+    if (month && day) {
+      hits.add((month - 1) * 4 + Math.min(3, Math.floor((day - 1) / 7)));
+    }
+  }
+  const top = shows[0];
+  const topDate = parseRecordingDate(top.displayDate);
   return (
     <CardFrame background="#ffd23f">
-      <Eyebrow color={muted}>On this day</Eyebrow>
-      <Headline color={fg} size={44}>
-        {shows.length === 1
-          ? 'You played a show on its anniversary'
-          : `${formatCount(shows.length)} shows on their anniversaries`}
-      </Headline>
-      <View style={{ marginTop: 24 }}>
-        {shows.slice(0, 5).map((show) => (
-          <RankRow
-            key={show.uuid}
-            title={`${show.artistName}, ${formatShowDate(show.displayDate)}`}
-            detail={show.venueName}
-            color={fg}
-            muted={muted}
-          />
-        ))}
+      <Eyebrow color={ink}>On this day</Eyebrow>
+      <Lead color={ink}>Right show, right day</Lead>
+      <Display color={ink} size={120} lines={1} style={{ marginTop: 6 }}>
+        {shows.length}
+      </Display>
+      <Text style={[cardStyles.otdLine, { color: ink }]}>
+        {shows.length === 1 ? 'show' : 'shows'} played on {shows.length === 1 ? 'its' : 'their'}{' '}
+        anniversary.
+      </Text>
+      <View style={{ marginTop: 18 }}>
+        <AnniversaryCalendar width={width} hits={hits} color={ink} />
+      </View>
+      <View style={[cardStyles.stub, { borderColor: ink }]}>
+        <Text style={[cardStyles.stubTitle, { color: ink }]}>
+          {formatShowDate(top.displayDate).replace(/, \d{4}$/, '')}
+          {topDate.year ? ` · ${stats.year - topDate.year} years later` : ''}
+        </Text>
+        <Text style={[cardStyles.stubBody, { color: ink }]} numberOfLines={2}>
+          {top.artistName}
+          {top.venueName ? `, ${top.venueName}` : ''}, played on the day.
+        </Text>
       </View>
     </CardFrame>
   );
@@ -401,119 +540,270 @@ export function personaTitle(traits: PersonaTrait[]) {
 }
 
 function PersonaCard({ stats }: { stats: RewindStats }) {
-  const fg = '#10070f';
+  const ink = '#10070f';
   const traits = stats.persona.traits;
   return (
-    <CardFrame background="#ffb36b">
-      <Eyebrow color={fg}>Your {stats.year} persona</Eyebrow>
-      <Headline color={fg} size={60}>
-        {personaTitle(traits)}
-      </Headline>
-      <View style={{ marginTop: 28, gap: 14 }}>
+    <CardFrame
+      background="#ffd23f"
+      backdrop={
+        <CardGradient
+          kind="linear"
+          angle="diagonal"
+          stops={[
+            [0, '#ff7a1a'],
+            [0.3, '#ffd23f'],
+            [0.55, '#7dffc2'],
+            [0.8, '#3cdbff'],
+            [1, '#ff9cf0'],
+          ]}
+        />
+      }
+    >
+      <View style={cardStyles.badge}>
+        <Text style={cardStyles.badgeKicker}>YOU ARE</Text>
+        <Display color="#fff6e8" size={44} lines={3} style={{ textAlign: 'center' }}>
+          {personaTitle(traits)?.replace(/^The /, 'The\n')}
+        </Display>
+      </View>
+      <View style={{ marginTop: 28, gap: 10 }}>
         {traits.map((trait) => (
           <View key={trait} style={cardStyles.trait}>
-            <Text style={[cardStyles.traitTitle, { color: fg }]}>{TRAITS[trait].title}</Text>
-            <Text style={[cardStyles.traitLine, { color: fg }]}>{TRAITS[trait].line}</Text>
+            <Text style={[cardStyles.traitText, { color: ink }]}>
+              <Text style={{ fontWeight: '800' }}>{TRAITS[trait].title.replace(/^The /, '')}.</Text>{' '}
+              {TRAITS[trait].line}
+            </Text>
           </View>
         ))}
       </View>
+      <Footnote color={ink}>Your {stats.year} on Relisten</Footnote>
     </CardFrame>
   );
 }
 
 const cardStyles = StyleSheet.create({
-  tapes: {
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-    gap: 6,
-    marginTop: 28,
+  coverSmall: {
+    fontSize: 17,
+    fontWeight: '600',
+    opacity: 0.85,
+    marginTop: 26,
+    marginBottom: 4,
   },
-  tape: {
-    width: 38,
-    height: 24,
-    borderRadius: 3,
+  tapeLabel: {
+    marginTop: 18,
+    alignSelf: 'flex-start',
+    backgroundColor: '#f3f0e2',
+    borderRadius: 4,
+    paddingHorizontal: 12,
+    paddingVertical: 10,
+    transform: [{ rotate: '-2deg' }],
+  },
+  tapeLabelText: {
+    fontFamily: HAND_FONT,
+    fontSize: 22,
+    color: '#1b1b1b',
+  },
+  tapeLabelSub: {
+    fontFamily: MONO_BOLD,
+    fontSize: 10,
+    letterSpacing: 1,
+    color: '#1b1b1b',
+    opacity: 0.6,
+    marginTop: 4,
+  },
+  counter: {
+    flexDirection: 'row',
+    gap: 6,
+    marginTop: 8,
+    marginBottom: 10,
+  },
+  counterDigit: {
+    flex: 1,
     backgroundColor: '#1d0c00',
+    borderRadius: 8,
+    paddingVertical: 12,
+    alignItems: 'center',
+    overflow: 'hidden',
+  },
+  counterSheen: {
+    position: 'absolute',
+    left: 0,
+    right: 0,
+    bottom: 0,
+    height: '45%',
+    backgroundColor: 'rgba(255,255,255,0.06)',
+  },
+  counterText: {
+    fontFamily: MONO_BOLD,
+    fontSize: 58,
+    lineHeight: 64,
+    color: '#fff4e6',
+  },
+  monoSmall: {
+    fontFamily: MONO_BOLD,
+    fontSize: 11,
+    letterSpacing: 1,
+  },
+  venueRow: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    gap: 10,
+    paddingVertical: 9,
+  },
+  venueText: {
+    fontFamily: MONO_BOLD,
+    fontSize: 14,
+    flexShrink: 1,
+  },
+  setlistTitle: {
+    fontFamily: HAND_FONT,
+    fontSize: 32,
+    lineHeight: RULE * 2,
+  },
+  setLabel: {
+    fontFamily: MONO_BOLD,
+    fontSize: 14,
+    letterSpacing: 1.5,
+    textTransform: 'uppercase',
+    lineHeight: RULE,
+  },
+  setSong: {
+    fontFamily: SCRIPT_FONT,
+    fontSize: 24,
+    lineHeight: RULE,
+  },
+  setCount: {
+    fontFamily: MONO,
+    fontSize: 11,
+    opacity: 0.55,
+  },
+  pill: {
+    marginTop: 22,
+    backgroundColor: '#2a1e0b',
+    borderRadius: 999,
+    paddingVertical: 12,
+    paddingHorizontal: 16,
+    alignItems: 'center',
+  },
+  pillText: {
+    color: '#f1e6c8',
+    fontWeight: '700',
+    fontSize: 15,
+  },
+  ringCenter: {
     alignItems: 'center',
     justifyContent: 'center',
   },
-  tapeWindow: {
-    width: 20,
-    height: 7,
-    borderRadius: 4,
-    backgroundColor: '#ffb27a',
+  ringNumber: {
+    fontFamily: MONO_BOLD,
+    fontSize: 42,
   },
-  yearBars: {
+  statRow: {
     flexDirection: 'row',
-    alignItems: 'flex-end',
-    height: 124,
-    gap: 2,
-    marginTop: 28,
+    gap: 10,
+    marginTop: 24,
   },
-  yearBar: {
+  statBox: {
     flex: 1,
-    borderRadius: 2,
+    borderWidth: 1,
+    borderColor: 'rgba(255,232,251,0.3)',
+    borderRadius: 12,
+    padding: 12,
   },
-  yearAxis: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    marginTop: 6,
+  statValue: {
+    fontFamily: MONO_BOLD,
+    fontSize: 26,
   },
-  axisLabel: {
-    fontFamily: MONO,
-    fontSize: 11,
-  },
-  marginLine: {
-    position: 'absolute',
-    left: 30,
-    top: 0,
-    bottom: 0,
-    width: 2,
-    backgroundColor: '#f0a3a3',
-  },
-  setLabel: {
-    fontFamily: MONO,
+  statLabel: {
     fontSize: 13,
-    letterSpacing: 1.5,
+    opacity: 0.8,
+    marginTop: 2,
+  },
+  half: {
+    flex: 1,
+    paddingHorizontal: 28,
+    justifyContent: 'flex-start',
+  },
+  halfLabel: {
+    fontFamily: MONO_BOLD,
+    fontSize: 13,
+    letterSpacing: 2,
     textTransform: 'uppercase',
+  },
+  verdictWrap: {
+    position: 'absolute',
+    top: 0,
+    right: 0,
+    bottom: 0,
+    left: 0,
+    justifyContent: 'center',
+    paddingHorizontal: 28,
+  },
+  verdict: {
+    backgroundColor: '#ffffff',
+    borderRadius: 18,
+    padding: 16,
+    alignItems: 'center',
+    shadowColor: '#000',
+    shadowOpacity: 0.25,
+    shadowRadius: 12,
+    shadowOffset: { width: 0, height: 6 },
+  },
+  verdictLine: {
+    fontSize: 14,
+    color: '#111111',
+    marginTop: 4,
+    textAlign: 'center',
+  },
+  otdLine: {
+    marginTop: -6,
+    fontSize: 17,
+    fontWeight: '700',
+    lineHeight: 22,
+  },
+  stub: {
+    marginTop: 24,
+    borderWidth: 2,
+    borderStyle: 'dashed',
+    borderRadius: 10,
+    padding: 12,
+  },
+  stubTitle: {
+    fontFamily: MONO_BOLD,
+    fontSize: 13,
+  },
+  stubBody: {
+    fontSize: 15,
+    marginTop: 4,
+  },
+  badge: {
+    alignSelf: 'center',
+    width: 210,
+    height: 210,
+    borderRadius: 105,
+    backgroundColor: '#10070f',
+    alignItems: 'center',
+    justifyContent: 'center',
+    padding: 24,
+    marginTop: 18,
+    borderWidth: 8,
+    borderColor: 'rgba(16,7,15,0.2)',
+  },
+  badgeKicker: {
+    fontFamily: MONO_BOLD,
+    fontSize: 11,
+    letterSpacing: 2,
+    color: '#fff6e8',
+    opacity: 0.7,
     marginBottom: 4,
   },
-  setSong: {
-    fontSize: 24,
-    fontWeight: '700',
-    lineHeight: 32,
-  },
-  more: {
-    fontFamily: MONO,
-    fontSize: 14,
-    marginTop: 6,
-  },
-  split: {
-    justifyContent: 'flex-end',
-    paddingHorizontal: 28,
-    paddingVertical: 32,
-  },
-  hourBars: {
-    flexDirection: 'row',
-    alignItems: 'flex-end',
-    height: 114,
-    gap: 3,
-    marginTop: 28,
-  },
-  hourBar: {
-    flex: 1,
-    borderRadius: 2,
-  },
   trait: {
-    borderTopWidth: 2,
-    borderTopColor: '#10070f',
-    paddingTop: 10,
+    backgroundColor: 'rgba(255,255,255,0.72)',
+    borderRadius: 12,
+    paddingHorizontal: 14,
+    paddingVertical: 10,
   },
-  traitTitle: {
-    fontSize: 20,
-    fontWeight: '800',
-  },
-  traitLine: {
-    fontSize: 16,
-    marginTop: 4,
+  traitText: {
+    fontSize: 15,
+    lineHeight: 20,
   },
 });
