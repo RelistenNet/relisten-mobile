@@ -26,5 +26,4 @@ export interface RewindPart {
   ordinal: number;
   songId?: string;
   songName?: string;
-  segueAfter: boolean;
 }

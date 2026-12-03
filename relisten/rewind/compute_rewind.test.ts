@@ -31,31 +31,19 @@ function play(
   };
 }
 
-const part = (ordinal: number, songId?: string, segueAfter = false): RewindPart => ({
+const part = (ordinal: number, songId?: string): RewindPart => ({
   ordinal,
   songId,
   songName: songId ? songId.toUpperCase() : undefined,
-  segueAfter,
 });
 
 describe('setlist', () => {
   it('credits every song in a multi-part track', () => {
     const stats = computeRewind(2026, [
-      play('2026-03-01T20:00:00', { parts: [part(0, 'scarlet', true), part(1, 'fire')] }),
+      play('2026-03-01T20:00:00', { parts: [part(0, 'scarlet'), part(1, 'fire')] }),
     ]);
 
     expect(stats.setlist.songs.map((song) => song.id).sort()).toEqual(['fire', 'scarlet']);
-    expect(stats.setlist.segue).toMatchObject({ from: 'SCARLET', to: 'FIRE', plays: 1 });
-  });
-
-  it('makes no segue across an unmatched part', () => {
-    const stats = computeRewind(2026, [
-      play('2026-03-01T20:00:00', {
-        parts: [part(0, 'a', true), part(1, undefined, true), part(2, 'b')],
-      }),
-    ]);
-
-    expect(stats.setlist.segue).toBeUndefined();
   });
 
   it('reports coverage as the share of plays the catalog normalized', () => {
@@ -114,6 +102,26 @@ describe('estimated listening time', () => {
 
     // 4 minutes (skip), 5 minutes (capped), 10 minutes (last play).
     expect(stats.totals.estimatedSeconds).toBe(240 + 300 + 600);
+  });
+});
+
+describe('long tracks', () => {
+  it('ranks tracks over 15 minutes by plays, then length, and skips shorter ones', () => {
+    const dark = { uuid: 'dark', title: 'Dark Star', durationSeconds: 1800 };
+    const other = { uuid: 'other', title: 'Other One', durationSeconds: 1500 };
+    const short = { uuid: 'short', title: 'Bertha', durationSeconds: 400 };
+    const stats = computeRewind(2026, [
+      play('2026-03-01T20:00:00', { track: other }),
+      play('2026-03-02T20:00:00', { track: other }),
+      play('2026-03-03T20:00:00', { track: dark }),
+      play('2026-03-04T20:00:00', { track: short }),
+    ]);
+
+    expect(stats.jam?.longest.uuid).toBe('dark');
+    expect(stats.jam?.topLongTracks.map((track) => [track.uuid, track.plays])).toEqual([
+      ['other', 2],
+      ['dark', 1],
+    ]);
   });
 });
 

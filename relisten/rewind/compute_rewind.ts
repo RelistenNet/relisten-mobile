@@ -60,11 +60,12 @@ export interface TimeMachine {
 }
 
 export interface Setlist {
-  /** Plays per canonical song, one per matched part, most first. Up to eight. */
-  songs: { id: string; name: string; plays: number }[];
+  /**
+   * Plays per canonical song, one per matched part, most first; up to ten.
+   * Songs belong to an artist, so the same title by two bands is two songs.
+   */
+  songs: { id: string; name: string; artistName: string; plays: number }[];
   matchedSongCount: number;
-  /** The most common catalog segue between two matched parts of one track. */
-  segue?: { from: string; to: string; plays: number };
   /** Share of plays whose track the catalog has normalized. */
   coverage: number;
 }
@@ -79,17 +80,22 @@ export interface VersionHunter {
   longest?: { seconds: number; displayDate: string };
 }
 
+/** One recording of a track, with how many times it was played this year. */
+export interface LongTrack {
+  uuid: string;
+  title: string;
+  seconds: number;
+  artistName: string;
+  displayDate: string;
+  venueName?: string;
+  venueLocation?: string;
+  plays: number;
+}
+
 export interface Jam {
-  longest: {
-    title: string;
-    seconds: number;
-    artistName: string;
-    displayDate: string;
-    venueName?: string;
-    venueLocation?: string;
-    /** How many times this exact track was played. */
-    plays: number;
-  };
+  longest: LongTrack;
+  /** Tracks over 15 minutes, most played first (ties: longer first). Up to five. */
+  topLongTracks: LongTrack[];
   playsOver20Minutes: number;
 }
 
@@ -308,19 +314,18 @@ function computeVenues(plays: readonly RewindPlay[]) {
 function computeSetlist(plays: readonly RewindPlay[]): Setlist {
   const songs = new Map<
     string,
-    { id: string; name: string; plays: number; lastPlayedAt: number }
+    { id: string; name: string; artistName: string; plays: number; lastPlayedAt: number }
   >();
-  const segues = new Map<string, { from: string; to: string; plays: number }>();
 
   for (const play of plays) {
-    const parts = [...play.parts].sort((a, b) => a.ordinal - b.ordinal);
-    for (const part of parts) {
+    for (const part of play.parts) {
       if (!part.songId) {
         continue;
       }
       const song = songs.get(part.songId) ?? {
         id: part.songId,
         name: part.songName ?? '',
+        artistName: play.artist.name,
         plays: 0,
         lastPlayedAt: 0,
       };
@@ -328,33 +333,16 @@ function computeSetlist(plays: readonly RewindPlay[]): Setlist {
       song.lastPlayedAt = play.playedAt.getTime();
       songs.set(part.songId, song);
     }
-
-    // Only adjacent parts: an unmatched part in between breaks the pair.
-    for (let index = 0; index + 1 < parts.length; index++) {
-      const from = parts[index];
-      const to = parts[index + 1];
-      if (!from.segueAfter || !from.songId || !to.songId) {
-        continue;
-      }
-      const key = `${from.songId}>${to.songId}`;
-      const segue = segues.get(key) ?? {
-        from: from.songName ?? '',
-        to: to.songName ?? '',
-        plays: 0,
-      };
-      segue.plays += 1;
-      segues.set(key, segue);
-    }
   }
 
   const ranked = [...songs.values()].sort(byPlaysThenRecent);
-  const segue = [...segues.values()].sort((a, b) => b.plays - a.plays)[0];
   const normalized = plays.filter((play) => play.normalized).length;
 
   return {
-    songs: ranked.slice(0, 8).map(({ id, name, plays: count }) => ({ id, name, plays: count })),
+    songs: ranked
+      .slice(0, 10)
+      .map(({ id, name, artistName, plays: count }) => ({ id, name, artistName, plays: count })),
     matchedSongCount: ranked.length,
-    segue,
     coverage: plays.length > 0 ? normalized / plays.length : 0,
   };
 }
@@ -401,31 +389,41 @@ function computeVersionHunter(plays: readonly RewindPlay[]): VersionHunter | und
   };
 }
 
+const LONG_TRACK_SECONDS = 15 * 60;
+
 function computeJam(plays: readonly RewindPlay[]): Jam | undefined {
-  let longest: RewindPlay | undefined;
+  const tracks = new Map<string, LongTrack>();
   let playsOver20Minutes = 0;
   for (const play of plays) {
     const seconds = play.track.durationSeconds ?? 0;
     if (seconds > 20 * 60) {
       playsOver20Minutes += 1;
     }
-    if (seconds > (longest?.track.durationSeconds ?? 0)) {
-      longest = play;
+    if (seconds <= LONG_TRACK_SECONDS) {
+      continue;
     }
+    const track = tracks.get(play.track.uuid) ?? {
+      uuid: play.track.uuid,
+      title: play.track.title,
+      seconds,
+      artistName: play.artist.name,
+      displayDate: play.show.displayDate,
+      venueName: play.venue?.name,
+      venueLocation: play.venue?.location,
+      plays: 0,
+    };
+    track.plays += 1;
+    tracks.set(play.track.uuid, track);
   }
-  if (!longest || (longest.track.durationSeconds ?? 0) <= 15 * 60) {
+
+  const all = [...tracks.values()];
+  const longest = [...all].sort((a, b) => b.seconds - a.seconds)[0];
+  if (!longest) {
     return undefined;
   }
   return {
-    longest: {
-      title: longest.track.title,
-      seconds: longest.track.durationSeconds!,
-      artistName: longest.artist.name,
-      displayDate: longest.show.displayDate,
-      venueName: longest.venue?.name,
-      venueLocation: longest.venue?.location,
-      plays: plays.filter((play) => play.track.uuid === longest!.track.uuid).length,
-    },
+    longest,
+    topLongTracks: all.sort((a, b) => b.plays - a.plays || b.seconds - a.seconds).slice(0, 5),
     playsOver20Minutes,
   };
 }

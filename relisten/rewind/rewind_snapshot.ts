@@ -87,7 +87,6 @@ function toRewindPlay(entry: PlaybackHistoryEntry, canonical: CanonicalCatalog):
       ordinal: part.ordinal,
       songId: song?.id,
       songName: song?.name,
-      segueAfter: part.segueAfter,
     };
   });
 

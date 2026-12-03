@@ -35,7 +35,13 @@ import {
   WeekdayBars,
   YearHistogram,
 } from '@/relisten/rewind/graphics/charts';
-import { HAND_FONT, MONO, MONO_BOLD, SCRIPT_FONT } from '@/relisten/rewind/graphics/fonts';
+import {
+  HAND_FONT,
+  LEAD_FONT,
+  MONO,
+  MONO_BOLD,
+  SCRIPT_FONT,
+} from '@/relisten/rewind/graphics/fonts';
 
 /** Below this share of normalized plays, the song cards say how much matched. */
 const COVERAGE_NOTE_BELOW = 0.98;
@@ -271,31 +277,32 @@ function NotebookPaper() {
 function SetlistCard({ stats }: { stats: RewindStats }) {
   const ink = '#16233a';
   const red = '#c13b2b';
-  const { songs, segue, coverage } = stats.setlist;
+  const { songs, coverage } = stats.setlist;
+  // One band: name it once in the subtitle. Several: name the band on each line.
+  const artists = new Set(songs.map((song) => song.artistName));
+  const singleArtist = artists.size === 1 ? songs[0]?.artistName : undefined;
   return (
     <CardFrame
       background="#f7f5ee"
       backdrop={<NotebookPaper />}
       // Every row is one rule tall and starts on a rule, so the writing sits on the lines.
-      style={{ paddingLeft: 48, justifyContent: 'flex-start', paddingTop: RULE_TOP + RULE * 3 }}
+      style={{ paddingLeft: 48, justifyContent: 'flex-start', paddingTop: RULE_TOP + RULE * 2 }}
     >
       <Text style={[cardStyles.setlistTitle, { color: ink }]}>Your {stats.year} setlist</Text>
       <Text style={[cardStyles.monoSmall, { color: ink, opacity: 0.6, lineHeight: RULE }]}>
-        MOST-PLAYED SONGS
+        MOST-PLAYED SONGS{singleArtist ? ` · ${singleArtist.toUpperCase()}` : ''}
       </Text>
       {songs.map((song, index) => (
         <Text key={song.id} style={[cardStyles.setSong, { color: ink }]} numberOfLines={1}>
           <Text style={[cardStyles.setRank, { color: red }]}>{index + 1}. </Text>
           {song.name}
-          <Text style={cardStyles.setCount}> ×{song.plays}</Text>
+          <Text style={cardStyles.setCount}>
+            {' '}
+            ×{song.plays}
+            {singleArtist ? '' : ` · ${song.artistName}`}
+          </Text>
         </Text>
       ))}
-      {segue && (
-        <Text style={[cardStyles.setSong, { color: ink, fontSize: 19 }]} numberOfLines={2}>
-          <Text style={[cardStyles.setRank, { color: red }]}>Top segue: </Text>
-          {segue.from} <Text style={{ color: red }}>&gt;</Text> {segue.to}
-        </Text>
-      )}
       <CoverageNote coverage={coverage} color={ink} />
     </CardFrame>
   );
@@ -358,11 +365,11 @@ function JamCard({ stats }: { stats: RewindStats }) {
   const jam = stats.jam!;
   const fg = '#ffe8fb';
   const pink = '#ff9cf0';
-  const ring = 220;
+  const ring = 176;
   return (
-    <CardFrame background="#3b0a3f">
+    <CardFrame background="#3b0a3f" style={{ alignItems: 'center', justifyContent: 'flex-start' }}>
       <Eyebrow color="#d39bd0">Longest track</Eyebrow>
-      <View style={{ alignSelf: 'center', width: ring, height: ring, marginTop: 4 }}>
+      <View style={{ width: ring, height: ring, marginTop: 4 }}>
         <JamRing size={ring} fraction={jam.longest.seconds / 3600} color={pink} trackColor={fg} />
         <View style={[StyleSheet.absoluteFill, cardStyles.ringCenter]}>
           <Text style={[cardStyles.ringNumber, { color: pink }]}>
@@ -370,30 +377,35 @@ function JamCard({ stats }: { stats: RewindStats }) {
           </Text>
         </View>
       </View>
-      <Display color={fg} size={40} style={{ textAlign: 'center', marginTop: 18 }}>
+      <Display color={fg} size={38} style={{ textAlign: 'center', marginTop: 14 }}>
         {jam.longest.title}
       </Display>
-      <Body color={fg} style={{ textAlign: 'center', marginTop: 8 }}>
+      <Body color={fg} style={{ textAlign: 'center', marginTop: 6 }}>
         {jam.longest.artistName}, {formatShowDate(jam.longest.displayDate)}
         {jam.longest.venueName
           ? `, ${placeLine(jam.longest.venueName, jam.longest.venueLocation)}`
           : ''}
       </Body>
-      <View style={cardStyles.statRow}>
-        <View style={cardStyles.statBox}>
-          <Text style={[cardStyles.statValue, { color: fg }]}>
-            {formatCount(jam.longest.plays)}
-          </Text>
-          <Text style={[cardStyles.statLabel, { color: fg }]}>
-            {jam.longest.plays === 1 ? 'play' : 'plays'} of this track
-          </Text>
-        </View>
-        <View style={cardStyles.statBox}>
-          <Text style={[cardStyles.statValue, { color: fg }]}>
-            {formatCount(jam.playsOver20Minutes)}
-          </Text>
-          <Text style={[cardStyles.statLabel, { color: fg }]}>plays of tracks over 20 minutes</Text>
-        </View>
+
+      <View style={cardStyles.longTracks}>
+        <Text style={[cardStyles.longTracksTitle, { color: pink }]}>
+          MOST-PLAYED TRACKS OVER 15 MINUTES
+        </Text>
+        {jam.topLongTracks.map((track, index) => (
+          <View key={track.uuid} style={cardStyles.longTrackRow}>
+            <Text style={[cardStyles.longTrackRank, { color: pink }]}>{index + 1}</Text>
+            <View style={{ flex: 1 }}>
+              <Text style={[cardStyles.longTrackTitle, { color: fg }]} numberOfLines={1}>
+                {track.title}
+              </Text>
+              <Text style={[cardStyles.longTrackDetail, { color: fg }]} numberOfLines={1}>
+                {track.artistName} · {formatShortShowDate(track.displayDate)} ·{' '}
+                {formatDuration(track.seconds)}
+              </Text>
+            </View>
+            <Text style={[cardStyles.longTrackPlays, { color: fg }]}>×{track.plays}</Text>
+          </View>
+        ))}
       </View>
     </CardFrame>
   );
@@ -406,7 +418,7 @@ function SoundboardsCard({ stats }: { stats: RewindStats }) {
     <View style={{ flex: 1 }}>
       <View style={[cardStyles.half, { backgroundColor: '#0a3d62', paddingTop: 110 }]}>
         <Eyebrow color="#9cc9ea">Recordings</Eyebrow>
-        <Display color="#ffffff" size={104} lines={1}>
+        <Display color="#ffffff" size={104} lines={1} style={cardStyles.bigPercent}>
           {Math.round(share * 100)}%
         </Display>
         <Text style={[cardStyles.halfLabel, { color: '#ffffff' }]}>Soundboard</Text>
@@ -417,7 +429,7 @@ function SoundboardsCard({ stats }: { stats: RewindStats }) {
           { backgroundColor: '#e94f37', justifyContent: 'flex-end', paddingBottom: 48 },
         ]}
       >
-        <Display color="#ffffff" size={104} lines={1}>
+        <Display color="#ffffff" size={104} lines={1} style={cardStyles.bigPercent}>
           {Math.round((1 - share) * 100)}%
         </Display>
         <Text style={[cardStyles.halfLabel, { color: '#ffffff' }]}>Audience and other</Text>
@@ -683,26 +695,44 @@ const cardStyles = StyleSheet.create({
     fontFamily: MONO_BOLD,
     fontSize: 42,
   },
-  statRow: {
-    flexDirection: 'row',
+  bigPercent: {
+    // The condensed face's figures rise above its ascent; give them room.
+    lineHeight: 128,
+    paddingTop: 8,
+  },
+  longTracks: {
+    alignSelf: 'stretch',
+    marginTop: 22,
     gap: 10,
-    marginTop: 24,
   },
-  statBox: {
-    flex: 1,
-    borderWidth: 1,
-    borderColor: 'rgba(255,232,251,0.3)',
-    borderRadius: 12,
-    padding: 12,
-  },
-  statValue: {
+  longTracksTitle: {
     fontFamily: MONO_BOLD,
-    fontSize: 26,
+    fontSize: 11,
+    letterSpacing: 1.5,
   },
-  statLabel: {
-    fontSize: 13,
-    opacity: 0.8,
+  longTrackRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 12,
+  },
+  longTrackRank: {
+    fontFamily: MONO_BOLD,
+    fontSize: 16,
+    width: 16,
+  },
+  longTrackTitle: {
+    fontFamily: LEAD_FONT,
+    fontSize: 18,
+  },
+  longTrackDetail: {
+    fontFamily: MONO,
+    fontSize: 11,
+    opacity: 0.75,
     marginTop: 2,
+  },
+  longTrackPlays: {
+    fontFamily: MONO_BOLD,
+    fontSize: 15,
   },
   half: {
     flex: 1,
