@@ -37,6 +37,7 @@ import {
   YearHistogram,
 } from '@/relisten/rewind/graphics/charts';
 import {
+  DISPLAY_FONT,
   HAND_FONT,
   LEAD_FONT,
   MONO,
@@ -428,23 +429,23 @@ function SoundboardsCard({ stats }: { stats: RewindStats }) {
   const share = soundboardPlays / (soundboardPlays + otherPlays);
   return (
     <View style={{ flex: 1 }}>
-      <View style={[cardStyles.half, { backgroundColor: '#0a3d62', paddingTop: 110 }]}>
-        <Eyebrow color="#9cc9ea">Recordings</Eyebrow>
-        <Display color="#ffffff" size={104} lines={1} style={cardStyles.bigPercent}>
-          {Math.round(share * 100)}%
-        </Display>
-        <Text style={[cardStyles.halfLabel, { color: '#ffffff' }]}>Soundboard</Text>
-      </View>
-      <View
-        style={[
-          cardStyles.half,
-          { backgroundColor: '#e94f37', justifyContent: 'flex-end', paddingBottom: 48 },
-        ]}
-      >
-        <Display color="#ffffff" size={104} lines={1} style={cardStyles.bigPercent}>
-          {Math.round((1 - share) * 100)}%
-        </Display>
-        <Text style={[cardStyles.halfLabel, { color: '#ffffff' }]}>Audience and other</Text>
+      {/* The colors split the screen in the real proportion; the numbers sit on top. */}
+      <View style={{ flex: share, backgroundColor: '#0a3d62' }} />
+      <View style={{ flex: 1 - share, backgroundColor: '#e94f37' }} />
+      <View style={[StyleSheet.absoluteFill, cardStyles.splitContent]} pointerEvents="none">
+        <View>
+          <Eyebrow color="#ffffff">Recordings</Eyebrow>
+          <Display color="#ffffff" size={104} lines={1} style={cardStyles.bigPercent}>
+            {Math.round(share * 100)}%
+          </Display>
+          <Text style={[cardStyles.halfLabel, { color: '#ffffff' }]}>Soundboard</Text>
+        </View>
+        <View>
+          <Display color="#ffffff" size={104} lines={1} style={cardStyles.bigPercent}>
+            {Math.round((1 - share) * 100)}%
+          </Display>
+          <Text style={[cardStyles.halfLabel, { color: '#ffffff' }]}>Audience and other</Text>
+        </View>
       </View>
     </View>
   );
@@ -535,25 +536,30 @@ function AnniversariesCard({ stats }: { stats: RewindStats }) {
   );
 }
 
-const TRAITS: Record<PersonaTrait, { title: string; line: (persona: Persona) => string }> = {
+/** Each trait's name, the number behind it, and what that number counts. */
+const TRAITS: Record<
+  PersonaTrait,
+  { title: string; value: (persona: Persona) => string; unit: string }
+> = {
   night_owl: {
     title: 'The Night Owl',
-    line: (persona) =>
-      `${percent(persona.nightShare)} of your plays started between 9 PM and 4 AM.`,
+    value: (persona) => percent(persona.nightShare),
+    unit: 'of plays started between 9 PM and 4 AM',
   },
   board_purist: {
     title: 'The Board Purist',
-    line: (persona) =>
-      `${percent(persona.soundboardShare)} of your plays were soundboard recordings.`,
+    value: (persona) => percent(persona.soundboardShare),
+    unit: 'of plays were soundboard recordings',
   },
   time_traveler: {
     title: 'The Time Traveler',
-    line: (persona) =>
-      `${percent(persona.oldRecordingShare)} of your plays were recorded 40 or more years earlier.`,
+    value: (persona) => percent(persona.oldRecordingShare),
+    unit: 'of plays were recorded 40 or more years earlier',
   },
   regular: {
     title: 'The Regular',
-    line: (persona) => `You played something ${persona.longestStreak} days in a row.`,
+    value: (persona) => String(persona.longestStreak),
+    unit: 'days in a row with at least one play',
   },
 };
 
@@ -594,10 +600,13 @@ function PersonaCard({ stats }: { stats: RewindStats }) {
       <View style={{ marginTop: 28, gap: 10 }}>
         {traits.map((trait) => (
           <View key={trait} style={cardStyles.trait}>
-            <Text style={[cardStyles.traitText, { color: ink }]}>
-              <Text style={{ fontWeight: '800' }}>{TRAITS[trait].title.replace(/^The /, '')}.</Text>{' '}
-              {TRAITS[trait].line(stats.persona)}
+            <Text style={[cardStyles.traitValue, { color: ink }]}>
+              {TRAITS[trait].value(stats.persona)}
             </Text>
+            <View style={{ flex: 1 }}>
+              <Text style={[cardStyles.traitTitle, { color: ink }]}>{TRAITS[trait].title}</Text>
+              <Text style={[cardStyles.traitUnit, { color: ink }]}>{TRAITS[trait].unit}</Text>
+            </View>
           </View>
         ))}
       </View>
@@ -760,10 +769,11 @@ const cardStyles = StyleSheet.create({
     fontFamily: MONO_BOLD,
     fontSize: 15,
   },
-  half: {
-    flex: 1,
+  splitContent: {
+    justifyContent: 'space-between',
     paddingHorizontal: 28,
-    justifyContent: 'flex-start',
+    paddingTop: 110,
+    paddingBottom: 48,
   },
   halfLabel: {
     fontFamily: MONO_BOLD,
@@ -799,6 +809,32 @@ const cardStyles = StyleSheet.create({
     borderWidth: 8,
     borderColor: 'rgba(16,7,15,0.2)',
   },
+  trait: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 14,
+    backgroundColor: 'rgba(255,255,255,0.72)',
+    borderRadius: 12,
+    paddingHorizontal: 14,
+    paddingVertical: 10,
+  },
+  traitValue: {
+    fontFamily: DISPLAY_FONT,
+    fontSize: 40,
+    lineHeight: 44,
+    minWidth: 76,
+  },
+  traitTitle: {
+    fontFamily: LEAD_FONT,
+    fontSize: 18,
+  },
+  traitUnit: {
+    fontFamily: MONO,
+    fontSize: 11,
+    lineHeight: 14,
+    marginTop: 2,
+    opacity: 0.75,
+  },
   badgeKicker: {
     fontFamily: MONO_BOLD,
     fontSize: 11,
@@ -806,15 +842,5 @@ const cardStyles = StyleSheet.create({
     color: '#fff6e8',
     opacity: 0.7,
     marginBottom: 4,
-  },
-  trait: {
-    backgroundColor: 'rgba(255,255,255,0.72)',
-    borderRadius: 12,
-    paddingHorizontal: 14,
-    paddingVertical: 10,
-  },
-  traitText: {
-    fontSize: 15,
-    lineHeight: 20,
   },
 });
