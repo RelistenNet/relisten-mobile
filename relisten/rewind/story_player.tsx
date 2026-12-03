@@ -106,7 +106,7 @@ export function StoryPlayer({
       <Animated.View
         key={index}
         style={StyleSheet.absoluteFill}
-        entering={reducedMotion ? undefined : FadeIn.duration(220)}
+        entering={reducedMotion ? undefined : FadeIn.duration(120)}
         accessible
         accessibilityLabel={cardLabel(index)}
       >
