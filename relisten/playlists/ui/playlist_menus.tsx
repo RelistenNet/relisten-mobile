@@ -267,6 +267,7 @@ export function GroupMenu({
   const toast = (changed: boolean, message: string) =>
     toastEdit(realm, playlistId, changed, message);
   const goToShow = useGoToShow();
+  const router = useRouter();
   const segmentId = group.segment.segmentId;
   const groupCount = layout.groups.length;
   const index = layout.groupIndexes.get(segmentId) ?? -1;
@@ -293,6 +294,10 @@ export function GroupMenu({
 
   const actions = menuSections([
     [action('play-group', 'Play Linked Tracks', nativeMenuIcons.play)],
+    // An intro, once written, shows above the tracks and is edited by tapping it.
+    group.segment.description
+      ? []
+      : [action('group-intro', 'Add Intro to Linked Tracks…', nativeMenuIcons.add)],
     moves,
     links,
     [action('remove', 'Remove Linked Tracks', nativeMenuIcons.delete, true)],
@@ -325,6 +330,8 @@ export function GroupMenu({
           moveSegmentToEdge(realm, playlistId, segmentId, id === 'move-top' ? 'top' : 'bottom'),
           `Moved linked tracks to the ${id === 'move-top' ? 'top' : 'bottom'}`
         );
+      case 'group-intro':
+        return openGuideTextEditor(router, { kind: 'segment', segmentId, playlistId });
       case 'ungroup':
         return toast(ungroup(realm, playlistId, segmentId), 'Unlinked');
       case 'go-to-show':
