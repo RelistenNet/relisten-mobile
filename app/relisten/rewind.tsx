@@ -2,7 +2,6 @@ import { MaterialCommunityIcons } from '@expo/vector-icons';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import { useFonts } from 'expo-font';
-import { useState } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Body, CardFrame, Display, Eyebrow } from '@/relisten/rewind/cards/card_kit';
@@ -13,7 +12,7 @@ import type { RewindStats } from '@/relisten/rewind/compute_rewind';
 import type { RewindCardKind } from '@/relisten/rewind/rewind_deck';
 import { formatCount } from '@/relisten/rewind/rewind_format';
 import { rewindYearFor } from '@/relisten/rewind/rewind_year';
-import { SharePanel } from '@/relisten/rewind/share/share_panel';
+import { shareCard } from '@/relisten/rewind/share/share_card';
 import { StoryPlayer } from '@/relisten/rewind/story_player';
 import { useRewind } from '@/relisten/rewind/use_rewind';
 
@@ -31,7 +30,6 @@ export default function RewindScreen() {
   const [fontsLoaded, fontError] = useFonts(REWIND_FONT_FILES);
   const state: typeof rewind =
     rewind.phase === 'ready' && !fontsLoaded && !fontError ? { phase: 'computing' } : rewind;
-  const [sharing, setSharing] = useState(false);
   const close = () => router.back();
 
   let content: React.ReactNode;
@@ -62,15 +60,7 @@ export default function RewindScreen() {
         content = <LockedCard year={year} shows={state.deck.shows} needed={state.deck.needed} />;
         break;
       }
-      content = (
-        <Deck
-          cards={state.deck.cards}
-          stats={state.stats}
-          onClose={close}
-          onShare={() => setSharing(true)}
-          paused={sharing}
-        />
-      );
+      content = <Deck cards={state.deck.cards} stats={state.stats} onClose={close} />;
       break;
   }
 
@@ -80,12 +70,6 @@ export default function RewindScreen() {
       <StatusBar style="light" />
       {content}
       {!showsOwnChrome && <CloseButton onPress={close} />}
-      {sharing && state.phase === 'ready' && (
-        <View style={StyleSheet.absoluteFill}>
-          <SharePanel stats={state.stats} />
-          <CloseButton onPress={() => setSharing(false)} label="Close sharing" />
-        </View>
-      )}
     </View>
   );
 }
@@ -94,31 +78,19 @@ function Deck({
   cards,
   stats,
   onClose,
-  onShare,
-  paused,
 }: {
-  paused: boolean;
   cards: RewindCardKind[];
   stats: RewindStats;
   onClose: () => void;
-  onShare: () => void;
 }) {
   return (
     <StoryPlayer
       count={cards.length}
       onClose={onClose}
-      onShare={onShare}
-      paused={paused}
+      onShare={shareCard}
       isLightCard={(index) => LIGHT_CARDS.has(cards[index])}
-      isInteractive={(index) => cards[index] === 'share'}
       cardLabel={(index) => cardAccessibilityLabel(cards[index], stats)}
-      renderCard={(index) =>
-        cards[index] === 'share' ? (
-          <SharePanel stats={stats} />
-        ) : (
-          <RewindCard kind={cards[index]} stats={stats} />
-        )
-      }
+      renderCard={(index) => <RewindCard kind={cards[index]} stats={stats} />}
     />
   );
 }
@@ -150,8 +122,8 @@ function cardAccessibilityLabel(kind: RewindCardKind, stats: RewindStats): strin
       return `${stats.anniversaries.length} shows played on their anniversaries.`;
     case 'persona':
       return `Your persona: ${personaTitle(stats.persona.traits)}.`;
-    case 'share':
-      return 'Share your year.';
+    case 'summary':
+      return `Your ${stats.year} summary: top artists, songs, shows, jams and venues.`;
   }
 }
 

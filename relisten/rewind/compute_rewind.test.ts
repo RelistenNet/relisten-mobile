@@ -142,7 +142,7 @@ describe('deck', () => {
     if (deck.kind === 'deck') {
       expect(deck.cards).not.toContain('setlist');
       expect(deck.cards).not.toContain('version_hunter');
-      expect(deck.cards).toEqual(expect.arrayContaining(['cover', 'tapes', 'clock', 'share']));
+      expect(deck.cards).toEqual(expect.arrayContaining(['cover', 'tapes', 'clock', 'summary']));
     }
   });
 });

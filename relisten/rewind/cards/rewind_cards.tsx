@@ -25,6 +25,7 @@ import {
   useCardContentWidth,
 } from '@/relisten/rewind/cards/card_kit';
 import { Cassette, CASSETTE_PALETTES } from '@/relisten/rewind/graphics/cassette';
+import { SummaryCard } from '@/relisten/rewind/cards/summary_card';
 import {
   AnniversaryCalendar,
   CardGradient,
@@ -78,8 +79,8 @@ export function RewindCard({ kind, stats }: { kind: RewindCardKind; stats: Rewin
       return <AnniversariesCard stats={stats} />;
     case 'persona':
       return <PersonaCard stats={stats} />;
-    case 'share':
-      return null;
+    case 'summary':
+      return <SummaryCard stats={stats} />;
   }
 }
 

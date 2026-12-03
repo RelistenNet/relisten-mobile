@@ -1,6 +1,14 @@
 import { MaterialCommunityIcons } from '@expo/vector-icons';
 import * as Haptics from 'expo-haptics';
-import { useCallback, useEffect, useState, type ReactNode } from 'react';
+import {
+  useCallback,
+  useEffect,
+  useRef,
+  useState,
+  type ComponentRef,
+  type ReactNode,
+  type RefObject,
+} from 'react';
 import { AccessibilityInfo, Pressable, StyleSheet, useWindowDimensions, View } from 'react-native';
 import Animated, {
   cancelAnimation,
@@ -29,20 +37,15 @@ export function StoryPlayer({
   onClose,
   onShare,
   cardLabel,
-  paused: pausedFromOutside = false,
   isLightCard,
-  isInteractive,
 }: {
-  /** Cards with their own buttons; the tap layer leaves them reachable. */
-  isInteractive?: (index: number) => boolean;
   /** Light cards get dark progress bars so they stay visible. */
   isLightCard?: (index: number) => boolean;
-  /** Holds the current card, e.g. while the share panel covers the story. */
-  paused?: boolean;
   count: number;
   renderCard: (index: number) => ReactNode;
   onClose: () => void;
-  onShare?: () => void;
+  /** Shares the card on screen; the story holds on it until the call settles. */
+  onShare?: (card: RefObject<ComponentRef<typeof View> | null>) => Promise<void>;
   /** What VoiceOver reads for each card. */
   cardLabel: (index: number) => string;
 }) {
@@ -54,7 +57,18 @@ export function StoryPlayer({
 
   const [index, setIndex] = useState(0);
   const [paused, setPaused] = useState(false);
+  const [sharing, setSharing] = useState(false);
   const progress = useSharedValue(0);
+  const cardRef = useRef<ComponentRef<typeof View>>(null);
+
+  const share = async () => {
+    if (!onShare || sharing) {
+      return;
+    }
+    setSharing(true);
+    await onShare(cardRef);
+    setSharing(false);
+  };
 
   const goTo = useCallback(
     (next: number) => {
@@ -72,7 +86,7 @@ export function StoryPlayer({
 
   // Runs the current card's timer from wherever its progress stands.
   useEffect(() => {
-    if (!autoAdvance || paused || pausedFromOutside) {
+    if (!autoAdvance || paused || sharing) {
       cancelAnimation(progress);
       return;
     }
@@ -85,7 +99,7 @@ export function StoryPlayer({
       })
     );
     return () => cancelAnimation(progress);
-  }, [autoAdvance, paused, pausedFromOutside, index, advance, progress]);
+  }, [autoAdvance, paused, sharing, index, advance, progress]);
 
   return (
     <View style={styles.root}>
@@ -96,20 +110,17 @@ export function StoryPlayer({
         accessible
         accessibilityLabel={cardLabel(index)}
       >
-        {renderCard(index)}
+        <View ref={cardRef} collapsable={false} style={StyleSheet.absoluteFill}>
+          {renderCard(index)}
+        </View>
       </Animated.View>
 
       {/*
         The tap layer sits above the card rather than wrapping it: the card
-        remounts on every change, which would cancel a press in flight. On an
-        interactive card it covers only the left third, so the card's own
-        buttons work and a tap on the left still goes back.
+        remounts on every change, which would cancel a press in flight.
       */}
       <Pressable
-        style={[
-          StyleSheet.absoluteFill,
-          isInteractive?.(index) && { right: undefined, width: width / 3 },
-        ]}
+        style={StyleSheet.absoluteFill}
         accessible={false}
         delayLongPress={300}
         onLongPress={() => setPaused(true)}
@@ -137,7 +148,7 @@ export function StoryPlayer({
           ))}
         </View>
         <View style={styles.buttons} pointerEvents="box-none">
-          {onShare && <ChromeButton icon="share-variant" label="Share" onPress={onShare} />}
+          {onShare && <ChromeButton icon="share-variant" label="Share this card" onPress={share} />}
           <ChromeButton icon="close" label="Close Rewind" onPress={onClose} />
         </View>
       </View>

@@ -15,7 +15,7 @@ export type RewindCardKind =
   | 'clock'
   | 'anniversaries'
   | 'persona'
-  | 'share';
+  | 'summary';
 
 export type RewindDeck =
   | { kind: 'locked'; shows: number; needed: number }
@@ -53,7 +53,7 @@ export function buildRewindDeck(stats: RewindStats): RewindDeck {
   if (stats.persona.traits.length > 0) {
     cards.push('persona');
   }
-  cards.push('share');
+  cards.push('summary');
 
   return { kind: 'deck', cards };
 }
