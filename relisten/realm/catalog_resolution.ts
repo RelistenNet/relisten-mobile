@@ -8,6 +8,7 @@ import type {
 import { applyResolvedEntities, trackHasAudio } from '@/relisten/realm/catalog_apply';
 import { applyCatalogResolutions } from '@/relisten/realm/catalog_identity';
 import { ensureResolverArtists } from '@/relisten/realm/resolver_artists';
+import { CatalogResolverRequestError } from '@/relisten/api/catalog/resolver_error';
 
 /** The catalog resolver's cap on references per request. */
 export const MAX_REFERENCES_PER_REQUEST = 500;
@@ -40,7 +41,9 @@ export async function resolveCatalogBatch(
 ): Promise<CatalogReferenceResolution[] | undefined> {
   const response = await catalogApi.resolveCatalogReferences(batch);
   if (response.error || !response.data) {
-    throw response.error?.error ?? new Error('Catalog resolver request failed.');
+    throw new CatalogResolverRequestError(response.error?.httpError?.status, {
+      cause: response.error?.error,
+    });
   }
   validateResolverResponse(batch, response.data);
   options.checkBeforeApply?.(response.data);
