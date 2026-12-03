@@ -225,7 +225,7 @@ export function TrackMenu({
 
 /**
  * Writing actions for an entry: its note (or a text block's text), text below
- * it, and an intro for its linked group when it has none yet.
+ * it, and its linked group's intro.
  */
 function guideActions(
   row: PlaylistRowEntry,
@@ -241,10 +241,17 @@ function guideActions(
     );
   }
   actions.push(action('add-text-below', 'Add Text Below…', nativeMenuIcons.add));
-  if (inGroup && group && !group.segment.description) {
-    actions.push(action('group-intro', 'Add Intro to Linked Tracks…', nativeMenuIcons.add));
+  if (inGroup && group) {
+    actions.push(groupIntroAction(group));
   }
   return actions;
+}
+
+/** Adds or edits a linked group's intro, which shows above its tracks. */
+function groupIntroAction(group: PlaylistRowGroup): MenuAction {
+  return group.segment.description
+    ? action('group-intro', 'Edit Intro…', nativeMenuIcons.edit)
+    : action('group-intro', 'Add Intro to Linked Tracks…', nativeMenuIcons.add);
 }
 
 /** The menu for a run of linked tracks, on its line in edit mode. */
@@ -294,10 +301,7 @@ export function GroupMenu({
 
   const actions = menuSections([
     [action('play-group', 'Play Linked Tracks', nativeMenuIcons.play)],
-    // An intro, once written, shows above the tracks and is edited by tapping it.
-    group.segment.description
-      ? []
-      : [action('group-intro', 'Add Intro to Linked Tracks…', nativeMenuIcons.add)],
+    [groupIntroAction(group)],
     moves,
     links,
     [action('remove', 'Remove Linked Tracks', nativeMenuIcons.delete, true)],
