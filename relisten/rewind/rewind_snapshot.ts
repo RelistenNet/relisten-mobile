@@ -109,13 +109,23 @@ function venueFor(show: PlaybackHistoryEntry['show'], canonical: CanonicalCatalo
   if (normalized) {
     const venue = canonical.venue(normalized);
     if (venue.name) {
-      return { key: venue.id, name: venue.name };
+      return { key: venue.id, name: venue.name, location: placeName(normalized) };
     }
   }
   if (show.venue?.name) {
-    return { key: show.venue.uuid, name: show.venue.name };
+    return {
+      key: show.venue.uuid,
+      name: show.venue.name,
+      location: show.venue.location?.trim() || undefined,
+    };
   }
   return undefined;
+}
+
+/** "Ithaca, NY" or "London, United Kingdom"; whatever parts the catalog has. */
+function placeName(venue: { city?: string; region?: string; country?: string }) {
+  const parts = [venue.city, venue.region ?? venue.country].filter(Boolean);
+  return parts.length > 0 ? parts.join(', ') : undefined;
 }
 
 /** Follows stored catalog redirects to the song or venue the catalog uses now. */

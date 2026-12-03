@@ -39,12 +39,14 @@ export interface RankedShow {
   artistName: string;
   displayDate: string;
   venueName?: string;
+  venueLocation?: string;
   plays: number;
 }
 
 export interface RankedVenue {
   key: string;
   name: string;
+  location?: string;
   plays: number;
   shows: number;
 }
@@ -84,6 +86,7 @@ export interface Jam {
     artistName: string;
     displayDate: string;
     venueName?: string;
+    venueLocation?: string;
     /** How many times this exact track was played. */
     plays: number;
   };
@@ -102,6 +105,11 @@ export type PersonaTrait = 'night_owl' | 'board_purist' | 'time_traveler' | 'reg
 
 export interface Persona {
   traits: PersonaTrait[];
+  /** Shares of plays, 0–1, behind each trait, so the card can quote them. */
+  nightShare: number;
+  soundboardShare: number;
+  oldRecordingShare: number;
+  longestStreak: number;
 }
 
 const UNKNOWN_DURATION_CAP_SECONDS = 4 * 60;
@@ -192,6 +200,7 @@ function rankShows(plays: readonly RewindPlay[]): RankedShow[] {
       artistName: play.artist.name,
       displayDate: play.show.displayDate,
       venueName: play.venue?.name,
+      venueLocation: play.venue?.location,
       plays: 0,
       lastPlayedAt: 0,
     };
@@ -204,6 +213,7 @@ function rankShows(plays: readonly RewindPlay[]): RankedShow[] {
     artistName: show.artistName,
     displayDate: show.displayDate,
     venueName: show.venueName,
+    venueLocation: show.venueLocation,
     plays: show.plays,
   }));
 }
@@ -270,6 +280,7 @@ function computeVenues(plays: readonly RewindPlay[]) {
     const venue = venues.get(play.venue.key) ?? {
       key: play.venue.key,
       name: play.venue.name,
+      location: play.venue.location,
       plays: 0,
       shows: 0,
       lastPlayedAt: 0,
@@ -284,7 +295,13 @@ function computeVenues(plays: readonly RewindPlay[]) {
   const top = [...venues.values()]
     .sort(byPlaysThenRecent)
     .slice(0, 5)
-    .map(({ key, name, plays: count, shows }) => ({ key, name, plays: count, shows }));
+    .map(({ key, name, location, plays: count, shows }) => ({
+      key,
+      name,
+      location,
+      plays: count,
+      shows,
+    }));
   return { top, knownCount: venues.size };
 }
 
@@ -406,6 +423,7 @@ function computeJam(plays: readonly RewindPlay[]): Jam | undefined {
       artistName: longest.artist.name,
       displayDate: longest.show.displayDate,
       venueName: longest.venue?.name,
+      venueLocation: longest.venue?.location,
       plays: plays.filter((play) => play.track.uuid === longest!.track.uuid).length,
     },
     playsOver20Minutes,
@@ -488,30 +506,38 @@ function computeAnniversaries(plays: readonly RewindPlay[]): RankedShow[] {
 }
 
 function computePersona(plays: readonly RewindPlay[]): Persona {
-  if (plays.length === 0) {
-    return { traits: [] };
-  }
-
   const share = (predicate: (play: RewindPlay) => boolean) =>
-    plays.filter(predicate).length / plays.length;
-  const traits: PersonaTrait[] = [];
+    plays.length === 0 ? 0 : plays.filter(predicate).length / plays.length;
 
-  if (share((play) => play.playedAt.getHours() >= 21 || play.playedAt.getHours() < 4) >= 0.6) {
-    traits.push('night_owl');
-  }
-  if (share((play) => play.source.isSoundboard) >= 0.7) {
-    traits.push('board_purist');
-  }
-  const oldRecordings = share((play) => {
+  const nightShare = share(
+    (play) => play.playedAt.getHours() >= 21 || play.playedAt.getHours() < 4
+  );
+  const soundboardShare = share((play) => play.source.isSoundboard);
+  const oldRecordingShare = share((play) => {
     const year = parseRecordingDate(play.show.displayDate).year;
     return year !== undefined && play.playedAt.getFullYear() - year >= 40;
   });
-  if (oldRecordings >= 0.5) {
+  const streak = longestStreak(plays);
+
+  const traits: PersonaTrait[] = [];
+  if (nightShare >= 0.6) {
+    traits.push('night_owl');
+  }
+  if (soundboardShare >= 0.7) {
+    traits.push('board_purist');
+  }
+  if (oldRecordingShare >= 0.5) {
     traits.push('time_traveler');
   }
-  if (longestStreak(plays) >= 14) {
+  if (streak >= 14) {
     traits.push('regular');
   }
 
-  return { traits: traits.slice(0, 3) };
+  return {
+    traits: traits.slice(0, 3),
+    nightShare,
+    soundboardShare,
+    oldRecordingShare,
+    longestStreak: streak,
+  };
 }
