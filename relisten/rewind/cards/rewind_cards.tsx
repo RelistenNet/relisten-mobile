@@ -128,6 +128,8 @@ function TapesCard({ stats }: { stats: RewindStats }) {
   const ink = '#1d0c00';
   const digits = String(stats.totals.shows).padStart(4, '0').split('');
   const shown = Math.min(stats.totals.shows, 72);
+  // A cassette in its case is about 17 mm thick.
+  const stackFeet = (stats.totals.shows * 17) / 304.8;
   return (
     <CardFrame background="#ff7a1a">
       <Eyebrow color={ink}>Shows</Eyebrow>
@@ -152,6 +154,9 @@ function TapesCard({ stats }: { stats: RewindStats }) {
       )}
       <Body color={ink} style={{ fontWeight: '600' }}>
         One tape for each show, from {plural(stats.totals.artists, 'artist')}.
+        {stackFeet >= 1
+          ? ` Stacked in their cases, they'd stand ${stackFeet.toFixed(stackFeet < 10 ? 1 : 0)} feet tall.`
+          : ''}
       </Body>
       <Footnote color={ink}>{plural(stats.totals.plays, 'track')} played</Footnote>
     </CardFrame>
@@ -252,6 +257,8 @@ function placeLine(venueName: string, location?: string) {
 }
 
 const RULE = 30;
+/** Songs the setlist card has room for, at two rules each. */
+const SETLIST_ROWS = 8;
 const RULE_TOP = 96;
 
 /** Ruled notebook paper with a red margin line. */
@@ -278,30 +285,30 @@ function SetlistCard({ stats }: { stats: RewindStats }) {
   const ink = '#16233a';
   const red = '#c13b2b';
   const { songs, coverage } = stats.setlist;
-  // One band: name it once in the subtitle. Several: name the band on each line.
-  const artists = new Set(songs.map((song) => song.artistName));
-  const singleArtist = artists.size === 1 ? songs[0]?.artistName : undefined;
+  // Each song takes two rules: the song, then its band underneath.
+  const shown = songs.slice(0, SETLIST_ROWS);
   return (
     <CardFrame
       background="#f7f5ee"
       backdrop={<NotebookPaper />}
       // Every row is one rule tall and starts on a rule, so the writing sits on the lines.
-      style={{ paddingLeft: 48, justifyContent: 'flex-start', paddingTop: RULE_TOP + RULE * 2 }}
+      style={{ paddingLeft: 48, justifyContent: 'flex-start', paddingTop: RULE_TOP + RULE }}
     >
       <Text style={[cardStyles.setlistTitle, { color: ink }]}>Your {stats.year} setlist</Text>
       <Text style={[cardStyles.monoSmall, { color: ink, opacity: 0.6, lineHeight: RULE }]}>
-        MOST-PLAYED SONGS{singleArtist ? ` · ${singleArtist.toUpperCase()}` : ''}
+        MOST-PLAYED SONGS
       </Text>
-      {songs.map((song, index) => (
-        <Text key={song.id} style={[cardStyles.setSong, { color: ink }]} numberOfLines={1}>
-          <Text style={[cardStyles.setRank, { color: red }]}>{index + 1}. </Text>
-          {song.name}
-          <Text style={cardStyles.setCount}>
-            {' '}
-            ×{song.plays}
-            {singleArtist ? '' : ` · ${song.artistName}`}
+      {shown.map((song, index) => (
+        <View key={song.id}>
+          <Text style={[cardStyles.setSong, { color: ink }]} numberOfLines={1}>
+            <Text style={[cardStyles.setRank, { color: red }]}>{index + 1}. </Text>
+            {song.name}
+            <Text style={cardStyles.setCount}> ×{song.plays}</Text>
           </Text>
-        </Text>
+          <Text style={[cardStyles.setArtist, { color: ink }]} numberOfLines={1}>
+            {song.artistName}
+          </Text>
+        </View>
       ))}
       <CoverageNote coverage={coverage} color={ink} />
     </CardFrame>
@@ -669,6 +676,14 @@ const cardStyles = StyleSheet.create({
     fontFamily: MONO_BOLD,
     fontSize: 14,
   },
+  setArtist: {
+    fontFamily: MONO,
+    fontSize: 11,
+    letterSpacing: 0.5,
+    lineHeight: RULE,
+    paddingLeft: 26,
+    opacity: 0.6,
+  },
   setCount: {
     fontFamily: MONO,
     fontSize: 11,
@@ -693,7 +708,7 @@ const cardStyles = StyleSheet.create({
   },
   ringNumber: {
     fontFamily: MONO_BOLD,
-    fontSize: 42,
+    fontSize: 32,
   },
   bigPercent: {
     // The condensed face's figures rise above its ascent; give them room.
