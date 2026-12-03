@@ -83,6 +83,15 @@ export type PlaylistViewRow =
       beforeCard?: boolean;
     };
 
+/**
+ * The row at the top of the screen, so switching between reading and editing
+ * keeps the listener's place. An intro has no entry; it stands for its group.
+ */
+export interface PlaylistScrollAnchor {
+  segmentId: string;
+  entryId?: string;
+}
+
 export function playlistViewRows(groups: PlaylistRowGroup[]): PlaylistViewRow[] {
   const rows: PlaylistViewRow[] = [];
   for (const group of groups) {

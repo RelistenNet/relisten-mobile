@@ -7,7 +7,7 @@ import type { PlaylistFact } from '@/relisten/playlists/ui/playlist_row_layout';
 import plur from 'plur';
 import colors from 'tailwindcss/colors';
 import { MaterialCommunityIcons, MaterialIcons } from '@expo/vector-icons';
-import React, { useEffect, useMemo, useRef, useState } from 'react';
+import React, { type ComponentProps, useEffect, useMemo, useRef, useState } from 'react';
 import {
   ActivityIndicator,
   FlatList,
@@ -15,6 +15,8 @@ import {
   type TextInputInstance,
   useWindowDimensions,
   View,
+  type NativeScrollEvent,
+  type NativeSyntheticEvent,
 } from 'react-native';
 import { useHeaderHeight } from 'expo-router/react-navigation';
 import { SearchFilterBar } from '@/relisten/components/filtering/filter_bar';
@@ -40,6 +42,7 @@ import {
 } from '@/relisten/playlists/playlist_playback';
 import {
   PlaylistIntroRow,
+  type PlaylistScrollAnchor,
   PlaylistTextRow,
   PlaylistTrackRow,
   type PlaylistViewRow,
@@ -70,6 +73,7 @@ export function PlaylistReadingList({
   header,
   emptyText,
   emptyAction,
+  onTopRowChange,
 }: {
   playlistId: string;
   /** Every group, which is what Play queues. */
@@ -82,6 +86,8 @@ export function PlaylistReadingList({
   emptyText: string;
   /** A way out of an empty playlist, such as Add Tracks. */
   emptyAction?: { label: string; onPress: () => void };
+  /** The row now at the top, or null while the header still shows. */
+  onTopRowChange?: (anchor: PlaylistScrollAnchor | null) => void;
 }) {
   const player = useRelistenPlayer();
   const online = useShouldMakeNetworkRequests();
@@ -108,6 +114,7 @@ export function PlaylistReadingList({
       playlistViewRows(searchedGroups(downloadedOnly ? downloadedGroups(groups) : groups, query)),
     [groups, downloadedOnly, query]
   );
+  const topRow = useTopRowTracker(viewRows, useHeaderHeight(), onTopRowChange);
   const searching = query.trim() !== '';
   const playingSegmentId = playingEntryId
     ? layout.groups[layout.entryPositions.get(playingEntryId)?.groupIndex ?? -1]?.segment.segmentId
@@ -151,6 +158,9 @@ export function PlaylistReadingList({
       }
       keyboardShouldPersistTaps="handled"
       keyboardDismissMode="on-drag"
+      CellRendererComponent={topRow.CellRendererComponent}
+      onScrollEndDrag={topRow.report}
+      onMomentumScrollEnd={topRow.report}
       ListEmptyComponent={
         <View className="items-center px-6 py-8" style={{ gap: 12 }}>
           <RelistenText className="text-center text-gray-400">
@@ -203,6 +213,73 @@ export function PlaylistReadingList({
       {...scrollProps}
     />
   );
+}
+
+type CellProps = ComponentProps<
+  NonNullable<FlatListProps<PlaylistViewRow>['CellRendererComponent']>
+>;
+
+/**
+ * Reports the row at the top of the screen to `onTopRowChange` whenever a
+ * scroll comes to rest. The list runs under the translucent navigation bar,
+ * so the top is `headerHeight` below the scroll offset; rows tucked under the
+ * bar don't count. Cells record their own positions, since the list only
+ * knows which rows are mounted, not where. While the first row is at the top,
+ * so is the header, and there is no place to keep.
+ */
+function useTopRowTracker(
+  rows: PlaylistViewRow[],
+  headerHeight: number,
+  onTopRowChange: ((anchor: PlaylistScrollAnchor | null) => void) | undefined
+) {
+  const latest = useRef({ rows, headerHeight, onTopRowChange });
+  useEffect(() => {
+    latest.current = { rows, headerHeight, onTopRowChange };
+  }, [rows, headerHeight, onTopRowChange]);
+
+  // Created once: FlatList remounts every cell if its cell component changes.
+  const [tracker] = useState(() => {
+    // By row index; a cell lays out again when rows above it change.
+    const frames = new Map<number, { y: number; height: number }>();
+
+    function CellRendererComponent({ index, onLayout, ...cell }: CellProps) {
+      return (
+        <View
+          {...cell}
+          onLayout={(event) => {
+            onLayout?.(event);
+            const { y, height } = event.nativeEvent.layout;
+            frames.set(index, { y, height });
+          }}
+        />
+      );
+    }
+
+    const report = (event: NativeSyntheticEvent<NativeScrollEvent>) => {
+      const { rows, headerHeight, onTopRowChange } = latest.current;
+      const visibleTop = event.nativeEvent.contentOffset.y + headerHeight;
+      let topIndex: number | undefined;
+      for (const [index, frame] of frames) {
+        // Mostly hidden under the bar counts as scrolled past.
+        const onScreen = frame.y + frame.height / 2 > visibleTop;
+        if (onScreen && index < rows.length && (topIndex === undefined || index < topIndex)) {
+          topIndex = index;
+        }
+      }
+      const row = topIndex === undefined || topIndex === 0 ? undefined : rows[topIndex];
+      onTopRowChange?.(
+        row
+          ? {
+              segmentId: row.segmentId,
+              entryId: row.kind === 'entry' ? row.row.entry.entryId : undefined,
+            }
+          : null
+      );
+    };
+
+    return { CellRendererComponent, report };
+  });
+  return tracker;
 }
 
 /**

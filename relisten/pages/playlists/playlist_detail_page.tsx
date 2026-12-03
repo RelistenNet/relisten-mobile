@@ -35,6 +35,7 @@ import {
   PlaylistViewHeader,
 } from '@/relisten/playlists/ui/playlist_reading_view';
 import { openAddTracks, openPlaylist } from '@/relisten/playlists/ui/playlist_navigation';
+import type { PlaylistScrollAnchor } from '@/relisten/playlists/ui/playlist_rows';
 import { usePlaylistShareActions } from '@/relisten/playlists/ui/playlist_share_actions';
 import { showToast } from '@/relisten/components/toast';
 import { PlaylistSyncNotice } from '@/relisten/playlists/ui/playlist_sync_notice';
@@ -63,6 +64,9 @@ export default function PlaylistDetailPage() {
   // is a ref, so typing doesn't re-render the page.
   const changedDetails = useRef<Partial<Draft>>({});
   const [downloadedOnly, setDownloadedOnly] = useState(false);
+  // The reading view's top row, so Edit opens at the same place.
+  const topRow = useRef<PlaylistScrollAnchor | null>(null);
+  const [editAnchor, setEditAnchor] = useState<PlaylistScrollAnchor | null>(null);
   const search = usePlaylistSearch();
   const nameInput = useRef<TextInputInstance>(null);
   const [focusName, setFocusName] = useState(false);
@@ -144,6 +148,7 @@ export default function PlaylistDetailPage() {
   };
   const startEditing = () => {
     changedDetails.current = {};
+    setEditAnchor(topRow.current);
     setInitialDraft({ name, description });
   };
   const finishEditing = () => {
@@ -167,7 +172,10 @@ export default function PlaylistDetailPage() {
       return;
     }
     setFocusName(true);
-    startEditing();
+    changedDetails.current = {};
+    // Rename starts at the top, where the name field is.
+    setEditAnchor(null);
+    setInitialDraft({ name, description });
   };
 
   return (
@@ -268,6 +276,7 @@ export default function PlaylistDetailPage() {
         <PlaylistEditList
           playlistId={playlistId}
           layout={layout}
+          initialAnchor={editAnchor}
           header={
             <EditHeader
               initialDraft={initialDraft}
@@ -286,6 +295,9 @@ export default function PlaylistDetailPage() {
           editable
           downloadedOnly={downloadedOnly}
           search={search}
+          onTopRowChange={(anchor) => {
+            topRow.current = anchor;
+          }}
           emptyText={
             isLoading(playlist)
               ? notLoadedText(online)
@@ -379,23 +391,23 @@ function EditHeader({
         onChangeText={(description) => onChange('description', description)}
       />
       {/* One way in, instead of a control in every gap: new text goes at the end,
-          and its handle drags it into place like a track. */}
-      <View className="mt-3 flex-row items-center" style={{ gap: 12 }}>
+          where the list scrolls to and highlights it, and its handle drags it into
+          place like a track. */}
+      <View className="mt-3 flex-row" style={{ gap: 12 }}>
         <RelistenButton
+          className="flex-1"
           icon={<MaterialIcons name="add" size={18} color="white" />}
           onPress={onAddTracks}
         >
           Add Tracks
         </RelistenButton>
         <RelistenButton
+          className="flex-1"
           icon={<MaterialIcons name="notes" size={18} color="white" />}
           onPress={onAddText}
         >
           Add Text
         </RelistenButton>
-        <RelistenText className="flex-1 text-sm text-gray-400">
-          Adds text at the end. Drag it into place.
-        </RelistenText>
       </View>
     </View>
   );

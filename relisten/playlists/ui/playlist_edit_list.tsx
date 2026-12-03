@@ -3,6 +3,8 @@ import { type ReactElement, useCallback, useEffect, useMemo, useRef, useState } 
 import { StyleSheet, useWindowDimensions, View } from 'react-native';
 import { Gesture, GestureDetector } from 'react-native-gesture-handler';
 import Animated, {
+  FadeIn,
+  FadeOut,
   measure,
   runOnJS,
   scrollTo,
@@ -35,6 +37,7 @@ import {
   totalHeight,
 } from '@/relisten/playlists/playlist_drag_slots';
 import type { PlaylistLayout } from '@/relisten/playlists/playlist_hooks';
+import type { PlaylistScrollAnchor } from '@/relisten/playlists/ui/playlist_rows';
 import { entryTitle } from '@/relisten/playlists/playlist_format';
 import { toastEdit } from '@/relisten/playlists/ui/playlist_toast';
 import {
@@ -76,6 +79,8 @@ const LINK_HOLD_MS = 600;
 const LINK_OVERLAP_ROWS = 0.35;
 /** How far the row moves over its placeholder to step to the other slot at the same spot. */
 const SEAM_STEP_ROWS = 0.3;
+/** How long a newly added row stays highlighted. */
+const ADDED_HIGHLIGHT_MS = 1600;
 
 /** A row whose handle drags a whole group, or that group folded to one row. */
 type DraggedGroup = Extract<EditItem, { kind: 'link' | 'prose' | 'collapsed' }>;
@@ -98,10 +103,13 @@ export function PlaylistEditList({
   playlistId,
   layout,
   header,
+  initialAnchor,
 }: {
   playlistId: string;
   layout: PlaylistLayout;
   header: ReactElement;
+  /** The row the reading view had at the top; editing opens there. */
+  initialAnchor?: PlaylistScrollAnchor | null;
 }) {
   'use no memo';
   const realm = useRealm();
@@ -117,6 +125,64 @@ export function PlaylistEditList({
   dragRef.current = drag;
 
   const items = useMemo(() => editItems(layout.groups), [layout]);
+  const added = useAddedRows(items, dragRef);
+  // Measured on layout; positions in the list are the header plus `itemTops`.
+  const headerLayoutHeight = useRef(0);
+  const viewportHeight = useRef(0);
+  const openedAtAnchor = useRef(false);
+  // The list renders rows a batch at a time, so its content can be shorter
+  // than the anchor's offset at first and the scroll stops early. The target
+  // is kept and retried as content grows, until reached or the listener scrolls.
+  const pendingOffset = useRef<number | null>(null);
+
+  const scrollToPending = (contentLength: number) => {
+    const offset = pendingOffset.current;
+    if (offset === null) {
+      return;
+    }
+    listRef.current?.scrollToOffset({ offset, animated: false });
+    // Done once the content reaches past the target, or is all there (an anchor
+    // near the end can't be scrolled to the top).
+    const allRows = headerLayoutHeight.current + totalHeight(items, metrics);
+    if (contentLength >= Math.min(offset + viewportHeight.current, allRows)) {
+      pendingOffset.current = null;
+    }
+  };
+
+  /** The scroll offset that puts content position `y` just under the navigation bar. */
+  const offsetShowingAtTop = (y: number) => headerLayoutHeight.current + y - topInset;
+
+  // Editing opens where reading left off. The header is measured first, so this
+  // waits for its layout.
+  const onHeaderLayout = (height: number) => {
+    headerLayoutHeight.current = height;
+    if (openedAtAnchor.current || !initialAnchor) {
+      return;
+    }
+    openedAtAnchor.current = true;
+    const index = anchorIndex(items, initialAnchor);
+    if (index > 0) {
+      pendingOffset.current = offsetShowingAtTop(itemTops(items, metrics)[index]);
+      scrollToPending(0);
+    }
+  };
+
+  // A row just added, such as text from Add Text, goes at the end, which can
+  // be off screen. Scroll it into view so the listener sees where it went.
+  useEffect(() => {
+    const index = items.findIndex((item) => added.has(item.key));
+    if (index < 0) {
+      return;
+    }
+    const top = headerLayoutHeight.current + itemTops(items, metrics)[index];
+    const visibleTop = scrollY.value + topInset;
+    const visibleBottom = scrollY.value + viewportHeight.current - obstruction;
+    if (top < visibleTop || top + metrics.trackHeight > visibleBottom) {
+      // A third of the way down leaves the rows above it in view for context.
+      const offset = top - topInset - (viewportHeight.current - topInset) / 3;
+      listRef.current?.scrollToOffset({ offset: Math.max(-topInset, offset), animated: true });
+    }
+  }, [added]);
 
   // UI-thread state for the drag in progress.
   const active = useSharedValue(0);
@@ -485,16 +551,26 @@ export function PlaylistEditList({
 
   const renderItem = useCallback(
     ({ item, index }: { item: DisplayItem; index: number }) => (
-      <EditListRow
-        item={item}
-        next={data[index + 1]}
-        metrics={metrics}
-        playlistId={playlistId}
-        layout={layout}
-        settlingRow={settlingRow}
-      />
+      <View>
+        <EditListRow
+          item={item}
+          next={data[index + 1]}
+          metrics={metrics}
+          playlistId={playlistId}
+          layout={layout}
+          settlingRow={settlingRow}
+        />
+        {added.has(item.key) && (
+          <Animated.View
+            pointerEvents="none"
+            entering={FadeIn}
+            exiting={FadeOut.duration(900)}
+            style={styles.added}
+          />
+        )}
+      </View>
     ),
-    [data, layout, metrics, playlistId, settlingRow]
+    [added, data, layout, metrics, playlistId, settlingRow]
   );
 
   const floatingStyle = useAnimatedStyle(() => ({
@@ -510,10 +586,22 @@ export function PlaylistEditList({
             data={data}
             keyExtractor={(item) => item.key}
             renderItem={renderItem}
-            ListHeaderComponent={<Animated.View ref={headerRef}>{header}</Animated.View>}
+            ListHeaderComponent={
+              <Animated.View
+                ref={headerRef}
+                onLayout={(event) => onHeaderLayout(event.nativeEvent.layout.height)}
+              >
+                {header}
+              </Animated.View>
+            }
+            onLayout={(event) => (viewportHeight.current = event.nativeEvent.layout.height)}
             onScroll={scrollHandler}
             scrollEventThrottle={16}
-            onContentSizeChange={(_, height) => (contentHeight.value = height)}
+            onContentSizeChange={(_, height) => {
+              contentHeight.value = height;
+              scrollToPending(height);
+            }}
+            onScrollBeginDrag={() => (pendingOffset.current = null)}
             keyboardShouldPersistTaps="handled"
             contentContainerStyle={scrollProps.contentContainerStyle}
             contentInsetAdjustmentBehavior={scrollProps.contentInsetAdjustmentBehavior}
@@ -535,6 +623,64 @@ export function PlaylistEditList({
     </GestureDetector>
   );
 }
+
+/**
+ * Where the edit list shows the reading view's top row. A group's first entry
+ * maps to the link line or intro above it, so the group opens whole.
+ */
+function anchorIndex(items: EditItem[], anchor: PlaylistScrollAnchor): number {
+  const inGroup = (item: EditItem) => item.group.segment.segmentId === anchor.segmentId;
+  const groupStart = items.findIndex(inGroup);
+  if (groupStart < 0 || anchor.entryId === undefined) {
+    return groupStart;
+  }
+
+  const firstEntry = items.findIndex((item) => item.kind === 'track' && inGroup(item));
+  const entry = items.findIndex(
+    (item) => item.kind === 'track' && item.row.entry.entryId === anchor.entryId
+  );
+  return entry === firstEntry ? groupStart : entry;
+}
+
+/**
+ * Keys of entries and text sections that just appeared, such as text from Add
+ * Text or tracks from Add Tracks, highlighted for a moment. Links and intros
+ * aren't counted: linking or describing rows only regroups what is there.
+ * Rows present when editing opened, and changes from a drop, are not new.
+ */
+function useAddedRows(
+  items: EditItem[],
+  dragRef: React.RefObject<DragState | null>
+): ReadonlySet<string> {
+  const [added, setAdded] = useState<ReadonlySet<string>>(NO_ROWS);
+  const seen = useRef<Set<string> | null>(null);
+
+  useEffect(() => {
+    const keys = items.filter((item) => item.kind === 'track' || item.kind === 'prose');
+    const previous = seen.current;
+    seen.current = new Set(keys.map((item) => item.key));
+    if (!previous || dragRef.current) {
+      return;
+    }
+
+    const fresh = keys.filter((item) => !previous.has(item.key)).map((item) => item.key);
+    if (fresh.length > 0) {
+      setAdded(new Set(fresh));
+    }
+  }, [items, dragRef]);
+
+  useEffect(() => {
+    if (added.size === 0) {
+      return;
+    }
+    const timer = setTimeout(() => setAdded(NO_ROWS), ADDED_HIGHLIGHT_MS);
+    return () => clearTimeout(timer);
+  }, [added]);
+
+  return added;
+}
+
+const NO_ROWS: ReadonlySet<string> = new Set();
 
 /** The row drawn under the finger: the entry itself, or its whole group folded to one row. */
 function draggedRow(item: EditItem): EditItem {
@@ -567,6 +713,13 @@ function listData(items: EditItem[], drag: DragState | null): DisplayItem[] {
 
 const styles = StyleSheet.create({
   floating: { position: 'absolute', left: 0, right: 0 },
+  added: {
+    ...StyleSheet.absoluteFill,
+    marginHorizontal: 4,
+    borderRadius: 10,
+    backgroundColor: RelistenBlue[400],
+    opacity: 0.25,
+  },
   lifted: {
     marginHorizontal: 4,
     borderRadius: 10,
