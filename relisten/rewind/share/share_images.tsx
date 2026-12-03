@@ -68,10 +68,11 @@ export function TicketStubImage({ stats, ref }: ShareImageProps) {
   const fine = top
     ? [
         `TOP SHOW ${formatShowDate(top.displayDate).toUpperCase()}`,
-        (top.venueName ?? top.artistName).toUpperCase(),
-        'RAIN OR SHINE · NO REFUNDS',
+        top.venueName
+          ? [top.venueName, top.venueLocation].filter(Boolean).join(', ').toUpperCase()
+          : top.artistName.toUpperCase(),
       ].join(' · ')
-    : 'RAIN OR SHINE · NO REFUNDS';
+    : `RELISTEN.NET`;
   const ticketH = 300;
 
   return (
