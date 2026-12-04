@@ -1,6 +1,6 @@
 import { NonIdealState } from '@/relisten/components/non_ideal_state';
 import { useShouldMakeNetworkRequests } from '@/relisten/util/netinfo';
-import { FavoriteTargetButton } from '@/relisten/components/favorite_icon_button';
+import { FavoriteHeaderButtons } from '@/relisten/components/header_buttons';
 import { FilterableList } from '@/relisten/components/filtering/filterable_list';
 import { FilteringProvider } from '@/relisten/components/filtering/filters';
 import Flex from '@/relisten/components/flex';
@@ -33,10 +33,6 @@ export default function SongTracksPage() {
   useEffect(() => {
     navigation.setOptions({
       title: songTracks.song?.name.trim() || 'Recordings',
-      headerRight: () =>
-        songTracks.song ? (
-          <FavoriteTargetButton {...songTracks.song.favorite} className="p-2" />
-        ) : null,
     });
   }, [navigation, songTracks.song]);
 
@@ -52,6 +48,7 @@ export default function SongTracksPage() {
 
   return (
     <RefreshContextProvider networkBackedResults={visibleResults}>
+      {songTracks.song && <FavoriteHeaderButtons favorite={songTracks.song.favorite} />}
       <DisappearingHeaderScreen
         ScrollableComponent={TrackList}
         artist={artist}

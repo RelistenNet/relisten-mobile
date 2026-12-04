@@ -10,7 +10,7 @@ import { useEffect, useMemo } from 'react';
 import { View } from 'react-native';
 import { SortDirection } from '@/relisten/components/filtering/filters';
 import { SongShows, useArtistSongShows } from '@/relisten/realm/models/shows/song_shows_repo';
-import { FavoriteTargetButton } from '@/relisten/components/favorite_icon_button';
+import { FavoriteHeaderButtons } from '@/relisten/components/header_buttons';
 
 export default function Page() {
   const navigation = useNavigation();
@@ -26,8 +26,6 @@ export default function Page() {
   useEffect(() => {
     navigation.setOptions({
       title: song?.name.trim() || 'Song',
-      headerRight: () =>
-        song ? <FavoriteTargetButton {...song.favorite} className="p-2" /> : null,
     });
   }, [navigation, song]);
 
@@ -47,6 +45,7 @@ export default function Page() {
 
   return (
     <View style={{ flex: 1, width: '100%' }}>
+      {song && <FavoriteHeaderButtons favorite={song.favorite} />}
       <RefreshContextProvider networkBackedResults={visibleResults}>
         <DisappearingHeaderScreen
           ScrollableComponent={ShowListContainer}

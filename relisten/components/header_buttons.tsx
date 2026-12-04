@@ -1,8 +1,12 @@
+import { FavoriteTargetButton } from '@/relisten/components/favorite_icon_button';
 import { nativeMenuIcons } from '@/relisten/components/menus/native_menu_icons';
+import type { FavoriteCatalogTarget } from '@/relisten/library/favorite_catalog_target';
+import { useFavorite } from '@/relisten/library/favorite_hooks';
 import { RelistenBlue } from '@/relisten/relisten_blue';
 import { Stack, useFocusEffect } from 'expo-router';
 import { useCallback, useEffect, useRef } from 'react';
-import { BackHandler, Platform } from 'react-native';
+import { MaterialIcons } from '@expo/vector-icons';
+import { BackHandler, Platform, TouchableOpacity, View } from 'react-native';
 
 type NativeMenuIcon = (typeof nativeMenuIcons)[keyof typeof nativeMenuIcons];
 
@@ -95,5 +99,74 @@ export function TrackSelectionToolbar({
         </Stack.Toolbar.Button>
       </Stack.Toolbar>
     </>
+  );
+}
+
+export interface HeaderShareAction {
+  /** What screen readers announce, e.g. "Share Goose". */
+  label: string;
+  onPress: () => void;
+}
+
+/**
+ * A detail screen's favorite heart, optionally after a share button, at the
+ * right of its header. iOS gets native bar buttons that the system sizes and
+ * spaces. Android keeps React Native buttons, since its Material icons have
+ * no filled heart.
+ *
+ * This component, not the screen, subscribes to the favorite, so a tap
+ * re-renders only the header. Rerendering a whole show list first delayed
+ * the heart's change by about a third of a second.
+ */
+export function FavoriteHeaderButtons({
+  favorite,
+  share,
+}: {
+  favorite: FavoriteCatalogTarget;
+  share?: HeaderShareAction;
+}) {
+  const { isFavorite, toggleFavorite } = useFavorite(favorite.targetKind, favorite.catalogId);
+
+  if (Platform.OS !== 'ios') {
+    return (
+      <Stack.Screen
+        options={{
+          headerRight: () => (
+            <View className="flex-row items-center">
+              {share && (
+                <TouchableOpacity
+                  accessibilityLabel={share.label}
+                  accessibilityRole="button"
+                  hitSlop={8}
+                  className="p-2"
+                  onPress={share.onPress}
+                >
+                  <MaterialIcons name="share" size={18} color="#93a1b8" />
+                </TouchableOpacity>
+              )}
+              <FavoriteTargetButton {...favorite} className="p-2" />
+            </View>
+          ),
+        }}
+      />
+    );
+  }
+
+  return (
+    <Stack.Toolbar placement="right">
+      {share && (
+        <Stack.Toolbar.Button
+          accessibilityLabel={share.label}
+          icon={nativeMenuIcons.share}
+          onPress={share.onPress}
+        />
+      )}
+      <Stack.Toolbar.Button
+        accessibilityLabel={isFavorite ? 'Remove from My Library' : 'Add to My Library'}
+        icon={isFavorite ? 'heart.fill' : 'heart'}
+        tintColor={isFavorite ? '#dc2625' : undefined}
+        onPress={toggleFavorite}
+      />
+    </Stack.Toolbar>
   );
 }

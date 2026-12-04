@@ -1,4 +1,4 @@
-import { FavoriteTargetButton } from '@/relisten/components/favorite_icon_button';
+import { FavoriteHeaderButtons } from '@/relisten/components/header_buttons';
 import Plur from '@/relisten/components/plur';
 import { RefreshContextProvider } from '@/relisten/components/refresh_context';
 import { RelistenText } from '@/relisten/components/relisten_text';
@@ -51,8 +51,6 @@ export default function ArtistVenueDetailPage() {
   useEffect(() => {
     navigation.setOptions({
       title: venueDetailName(venue),
-      headerRight: () =>
-        venue.venue ? <FavoriteTargetButton {...venue.venue.favorite} className="p-2" /> : null,
     });
   }, [navigation, venue]);
 
@@ -60,6 +58,7 @@ export default function ArtistVenueDetailPage() {
 
   return (
     <View style={{ flex: 1, width: '100%' }}>
+      {venue.venue && <FavoriteHeaderButtons favorite={venue.venue.favorite} />}
       <RefreshContextProvider networkBackedResults={results}>
         <DisappearingHeaderScreen
           ScrollableComponent={ShowListContainer}

@@ -8,7 +8,8 @@ const { renderToStaticMarkup } = await vi.importActual<{
 const state = vi.hoisted(() => ({
   song: null as unknown,
   venue: null as unknown,
-  headerOptions: null as { headerRight?: () => ReactElement | null } | null,
+  headerOptions: null as { title?: string } | null,
+  headerFavorite: null as unknown,
 }));
 vi.mock('react', async (importOriginal) => ({
   ...(await importOriginal<typeof import('react')>()),
@@ -46,6 +47,12 @@ vi.mock('@/relisten/components/relisten_text', () => ({
   RelistenText: 'span',
 }));
 vi.mock('@/relisten/components/flex', () => ({ default: 'div' }));
+vi.mock('@/relisten/components/header_buttons', () => ({
+  FavoriteHeaderButtons: ({ favorite }: { favorite: unknown }) => {
+    state.headerFavorite = favorite;
+    return null;
+  },
+}));
 vi.mock('@/relisten/components/favorite_icon_button', () => ({
   FavoriteTargetButton: 'favorite-button',
 }));
@@ -69,6 +76,7 @@ import GlobalVenueDetailPage from '@/relisten/pages/venues/global_venue_detail_p
 
 beforeEach(() => {
   state.headerOptions = null;
+  state.headerFavorite = null;
 });
 
 import SongDetailPage from '@/app/relisten/tabs/(artists,explore,myLibrary,search)/[artistUuid]/song/[songUuid]/index';
@@ -78,7 +86,7 @@ describe('song detail header', () => {
     state.song = null;
     const html = renderToStaticMarkup(createElement(SongDetailPage));
     expect(html.replace(/<[^>]*>/g, '')).toBe('');
-    expect(state.headerOptions?.headerRight?.()).toBeNull();
+    expect(state.headerFavorite).toBeNull();
   });
 
   it('shows the loaded song and show count without a recordings shortcut', () => {
@@ -92,7 +100,7 @@ describe('song detail header', () => {
     expect(html).toContain('Althea');
     expect(html).toContain('283 shows');
     expect(html).not.toMatch(/recording|2843|favorite-button/i);
-    expect(state.headerOptions?.headerRight?.()?.props).toMatchObject({
+    expect(state.headerFavorite).toEqual({
       targetKind: 'song',
       catalogId: 'song_althea',
     });
@@ -114,7 +122,7 @@ describe('venue detail favorites', () => {
       const html = renderToStaticMarkup(createElement(Page));
       expect(html).toContain('Winterland');
       expect(html).not.toContain('favorite-button');
-      expect(state.headerOptions?.headerRight?.()?.props).toMatchObject({
+      expect(state.headerFavorite).toEqual({
         targetKind: 'venue',
         catalogId: 'venue_winterland',
       });

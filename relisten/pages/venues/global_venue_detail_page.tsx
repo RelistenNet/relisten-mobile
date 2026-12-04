@@ -1,4 +1,4 @@
-import { FavoriteTargetButton } from '@/relisten/components/favorite_icon_button';
+import { FavoriteHeaderButtons } from '@/relisten/components/header_buttons';
 import { RefreshContextProvider } from '@/relisten/components/refresh_context';
 import { RelistenSectionData } from '@/relisten/components/relisten_section_list';
 import { DisappearingHeaderScreen } from '@/relisten/components/screens/disappearing_title_screen';
@@ -21,8 +21,6 @@ export default function GlobalVenueDetailPage() {
   useEffect(() => {
     navigation.setOptions({
       title: venueDetailName(venue),
-      headerRight: () =>
-        venue.venue ? <FavoriteTargetButton {...venue.venue.favorite} className="p-2" /> : null,
     });
   }, [navigation, venue]);
 
@@ -38,6 +36,7 @@ export default function GlobalVenueDetailPage() {
 
   return (
     <View style={{ flex: 1, width: '100%' }}>
+      {venue.venue && <FavoriteHeaderButtons favorite={venue.venue.favorite} />}
       <RefreshContextProvider networkBackedResults={results}>
         <DisappearingHeaderScreen
           ScrollableComponent={ShowListContainer}
