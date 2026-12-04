@@ -18,6 +18,7 @@ export function CompactArtistPage({ artist }: { artist: Artist }) {
         ScrollableComponent={ShowListContainer}
         ListHeaderComponent={<YearsHeader artist={artist} />}
         data={sections}
+        yearSections
         isLoading={results.isNetworkLoading}
         filterOptions={{ persistence: { key: ['artists', artist.uuid, 'shows'].join('/') } }}
       />

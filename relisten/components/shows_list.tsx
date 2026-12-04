@@ -331,6 +331,11 @@ interface ShowListProps {
   filters?: Filter<ShowFilterKey, Show>[];
   /** Names each row's artist, for lists that mix artists. */
   showArtist?: boolean;
+  /**
+   * The sections are years, oldest first. Sorts apply within a section, so a
+   * descending date sort also needs the sections reversed to read newest first.
+   */
+  yearSections?: boolean;
 }
 
 export const ShowListContainer = (
@@ -353,12 +358,23 @@ export const ShowList = ({
   renderItem,
   popularityByShow,
   showArtist,
+  yearSections,
   ...props
 }: ShowListProps & Omit<FilterableListProps<Show>, 'renderItem'>) => {
   const { fontScale } = useWindowDimensions();
   const { filters } = useFilters<ShowFilterKey, Show>();
   const isTrendingSort = filters.some(
     (filter) => filter.active && filter.persistenceKey === ShowFilterKey.Trending
+  );
+  const isNewestFirst = filters.some(
+    (filter) =>
+      filter.active &&
+      filter.persistenceKey === ShowFilterKey.Date &&
+      filter.sortDirection === SortDirection.Descending
+  );
+  const sections = useMemo(
+    () => (yearSections && isNewestFirst ? [...data].reverse() : data),
+    [data, isNewestFirst, yearSections]
   );
   const venueLineCount = fontScale > 1.5 ? 3 : 2;
   const showListRenderItemDefault = useMemo<ListRenderItem<Show>>(() => {
@@ -376,6 +392,10 @@ export const ShowList = ({
   }, [isTrendingSort, popularityByShow, venueLineCount, showArtist]);
 
   return (
-    <FilterableList data={data} renderItem={renderItem || showListRenderItemDefault} {...props} />
+    <FilterableList
+      data={sections}
+      renderItem={renderItem || showListRenderItemDefault}
+      {...props}
+    />
   );
 };
