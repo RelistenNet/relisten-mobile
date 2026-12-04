@@ -7,7 +7,8 @@ import {
 } from '@/relisten/pages/explore/live_listeners';
 import { Artist } from '@/relisten/realm/models/artist';
 import { monthDayOf } from '@/relisten/realm/models/shows/today_shows_repo';
-import { useQuery } from '@/relisten/realm/schema';
+import { ensureCatalogArtists } from '@/relisten/realm/catalog_artists';
+import { useQuery, useRealm } from '@/relisten/realm/schema';
 import { useShouldMakeNetworkRequests } from '@/relisten/util/netinfo';
 import { parseUuidTypedId } from '@/relisten/util/typed_uuid_id';
 import { useIsFocused } from 'expo-router';
@@ -61,6 +62,7 @@ export interface LiveListenersState {
  */
 export function useLiveListeners(detail: LiveSummaryDetail): LiveListenersState {
   const { apiClient } = useRelistenApi();
+  const realm = useRealm();
   const [summary, setSummary] = useState(() => freshCachedSummary(detail)?.summary);
   const [failed, setFailed] = useState(false);
   const [retryCount, setRetryCount] = useState(0);
@@ -86,6 +88,15 @@ export function useLiveListeners(detail: LiveSummaryDetail): LiveListenersState 
       }
 
       if (response.data) {
+        // Listeners can be on artists outside the browse list. A summary whose
+        // artists can't be fetched still shows the ones already stored.
+        await ensureCatalogArtists(realm, apiClient, summaryArtistUuids(response.data)).catch(
+          () => undefined
+        );
+        if (!active) {
+          return;
+        }
+
         cachedSummaries.set(detail, { summary: response.data, fetchedAt: Date.now() });
         setSummary(response.data);
         setFailed(false);
@@ -106,7 +117,7 @@ export function useLiveListeners(detail: LiveSummaryDetail): LiveListenersState 
       active = false;
       clearTimeout(timer);
     };
-  }, [apiClient, detail, polling, retryCount]);
+  }, [apiClient, detail, polling, realm, retryCount]);
 
   const live = useLiveSummaryArtists(summary);
 
@@ -123,8 +134,8 @@ export function useLiveListeners(detail: LiveSummaryDetail): LiveListenersState 
 }
 
 /**
- * Maps the summary onto the artists it names, looked up by ID so a summary
- * never triggers a download of the whole artist list.
+ * Maps the summary onto the artists it names, looked up by ID. The poll
+ * fetches any the device doesn't have before it publishes a summary.
  */
 function useLiveSummaryArtists(summary: LiveSummaryResource | undefined) {
   const artistUuids = useMemo(() => (summary ? summaryArtistUuids(summary) : []), [summary]);
@@ -149,7 +160,11 @@ function summaryArtistUuids(summary: LiveSummaryResource) {
     ...summary.deep_cuts.map((entry) => entry.show.artist_id),
   ];
 
-  return [...new Set(ids.map((id) => parseUuidTypedId(id, 'artist')).filter((uuid) => !!uuid))];
+  return [
+    ...new Set(
+      ids.map((id) => parseUuidTypedId(id, 'artist')).filter((uuid): uuid is string => !!uuid)
+    ),
+  ];
 }
 
 /** Whether the app is in the foreground; background audio keeps JS running. */

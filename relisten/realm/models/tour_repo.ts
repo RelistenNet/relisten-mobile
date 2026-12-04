@@ -8,7 +8,8 @@ import { mergeNetworkBackedResults } from '../network_backed_results';
 import { useRealm } from '../schema';
 import { applyArtistTours } from '../catalog_apply';
 import { RealmQueryValueStream } from '../value_streams';
-import { ensureCatalogArtist, useArtist } from './artist_repo';
+import { ensureCatalogArtist } from '../catalog_artists';
+import { useArtist } from './artist_repo';
 import { Tour } from './tour';
 
 export class ToursNetworkBackedBehavior extends NetworkBackedBehavior<

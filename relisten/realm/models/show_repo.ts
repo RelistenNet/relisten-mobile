@@ -18,7 +18,7 @@ import { useNetworkBackedBehavior } from '../network_backed_behavior_hooks';
 import { NetworkBackedResults } from '../network_backed_results';
 import { applyFullShow } from '../catalog_apply';
 import { Artist } from './artist';
-import { ensureCatalogArtist } from './artist_repo';
+import { ensureCatalogArtist } from '../catalog_artists';
 import { Show } from './show';
 import { Source } from './source';
 import { sortSources } from './source_sort';

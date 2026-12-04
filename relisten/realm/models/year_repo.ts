@@ -1,7 +1,7 @@
 import type { YearResource, YearWithShowsResource } from '@/relisten/api/catalog/resources';
 import { useRealm } from '../schema';
 import { applyArtistYears, applyYearDetail } from '../catalog_apply';
-import { ensureCatalogArtist } from './artist_repo';
+import { ensureCatalogArtist } from '../catalog_artists';
 import { Year } from './year';
 
 import { NetworkBackedBehavior } from '@/relisten/realm/network_backed_behavior';

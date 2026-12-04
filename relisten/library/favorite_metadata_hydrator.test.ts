@@ -6,9 +6,9 @@ import Realm from 'realm';
 import { CatalogRedirect, CatalogIdentity } from '@/relisten/realm/catalog_identity';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-const { loggerWarn, ensureCatalogArtist } = vi.hoisted(() => ({
+const { loggerWarn, loadMissingArtists } = vi.hoisted(() => ({
   loggerWarn: vi.fn(),
-  ensureCatalogArtist: vi.fn(),
+  loadMissingArtists: vi.fn(),
 }));
 
 vi.mock('expo-crypto', () => ({
@@ -22,7 +22,19 @@ vi.mock('expo-file-system', () => ({
 }));
 vi.mock('@/relisten/events', () => ({ sharedStatsigClient: vi.fn() }));
 vi.mock('@/relisten/api/client', () => ({ RelistenApiClient: class {} }));
-vi.mock('@/relisten/realm/models/artist_repo', () => ({ ensureCatalogArtist }));
+// Stands in for the resolver's artist fetch: rows that name an artist load it first.
+vi.mock('@/relisten/realm/catalog_artists', () => ({
+  withResolverArtists: async (
+    _realm: unknown,
+    _api: unknown,
+    response: { entities: Record<string, { artist_id?: string }[]> }
+  ) => {
+    if (Object.values(response.entities).some((rows) => rows.some((row) => row.artist_id))) {
+      await loadMissingArtists();
+    }
+    return response;
+  },
+}));
 vi.mock('@/relisten/util/logging', () => ({
   log: { extend: () => ({ warn: loggerWarn }) },
 }));
@@ -53,8 +65,8 @@ describe('FavoriteMetadataHydrator canonical favorites', () => {
   let realm: Realm;
 
   beforeEach(() => {
-    ensureCatalogArtist.mockReset();
-    ensureCatalogArtist.mockResolvedValue(undefined);
+    loadMissingArtists.mockReset();
+    loadMissingArtists.mockResolvedValue(undefined);
     loggerWarn.mockClear();
     directory = mkdtempSync(join(tmpdir(), 'relisten-favorite-hydrator-'));
     realm = new Realm({
@@ -205,7 +217,7 @@ describe('FavoriteMetadataHydrator canonical favorites', () => {
         };
       }
     );
-    ensureCatalogArtist.mockImplementation(async () => {
+    loadMissingArtists.mockImplementation(async () => {
       realm.write(() =>
         realm.create(
           Artist,
@@ -360,7 +372,7 @@ describe('FavoriteMetadataHydrator canonical favorites', () => {
       b
     );
     expect(realm.objectForPrimaryKey('NormalizedVenue', b)?.name).toBe('Current venue');
-    expect(ensureCatalogArtist).not.toHaveBeenCalled();
+    expect(loadMissingArtists).not.toHaveBeenCalled();
   });
   it('coalesces refreshes and hydrates the latest account after an in-flight scope change', async () => {
     let current = { scopeId: 'scope-a', generation: 1 };

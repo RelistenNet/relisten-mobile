@@ -14,7 +14,8 @@ import {
 } from '../value_streams';
 import { ArtistVenue } from './catalog';
 import { Artist } from './artist';
-import { ensureCatalogArtist, useArtist } from './artist_repo';
+import { ensureCatalogArtist } from '../catalog_artists';
+import { useArtist } from './artist_repo';
 import { Venue } from './venue';
 import { VenueItem } from './venue_view';
 

@@ -7,7 +7,7 @@ import type {
 } from '@/relisten/api/catalog/resolve';
 import { applyResolvedEntities, trackHasAudio } from '@/relisten/realm/catalog_apply';
 import { applyCatalogResolutions } from '@/relisten/realm/catalog_identity';
-import { ensureResolverArtists } from '@/relisten/realm/resolver_artists';
+import { withResolverArtists } from '@/relisten/realm/catalog_artists';
 import { CatalogResolverRequestError } from '@/relisten/api/catalog/resolver_error';
 
 /** The catalog resolver's cap on references per request. */
@@ -20,7 +20,9 @@ export const MAX_REFERENCES_PER_REQUEST = 500;
  *
  * A track the catalog reports `available` but without audio is not stored, and
  * its reference reaches `applyAlso` and the caller as `unavailable`, so one
- * such track can't fail the batch. See `withoutSilentTracks`.
+ * such track can't fail the batch. See `withoutSilentTracks`. Rows of an
+ * artist the catalog reports unavailable are dropped the same way; see
+ * `withResolverArtists`.
  *
  * The reply must answer exactly the requested references, in order, or nothing
  * is written. `checkBeforeApply` sees the validated reply before anything
@@ -48,8 +50,11 @@ export async function resolveCatalogBatch(
   validateResolverResponse(batch, response.data);
   options.checkBeforeApply?.(response.data);
 
-  const { entities, references } = withoutSilentTracks(response.data);
-  await ensureResolverArtists(realm, catalogApi, entities);
+  const { entities, references } = await withResolverArtists(
+    realm,
+    catalogApi,
+    withoutSilentTracks(response.data)
+  );
   if (realm.isClosed || (options.isCurrent && !options.isCurrent())) {
     return undefined;
   }

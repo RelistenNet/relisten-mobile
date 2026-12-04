@@ -107,7 +107,7 @@ import type {
 } from '@/relisten/api/catalog/resources';
 import { Artist } from '@/relisten/realm/models/artist';
 import { ArtistFeaturedFlags } from '@/relisten/realm/models/artist';
-import { ensureCatalogArtist, artistsNetworkBackedBehavior } from './models/artist_repo';
+import { artistsNetworkBackedBehavior } from './models/artist_repo';
 import { useSongs, ArtistSongsNetworkBackedBehavior } from './models/song_repo';
 import {
   Popularity,
@@ -230,6 +230,42 @@ function artistResource(name = 'Test Artist'): ArtistResource {
     features,
     upstream_sources: [],
   };
+}
+
+function isArtistResolve(options?: RequestInit) {
+  return typeof options?.body === 'string' && options.body.includes('"kind":"artist"');
+}
+
+/** The resolver's answer to artist references: each is the test artist. */
+function artistResolveResponse(options?: RequestInit) {
+  const { references } = JSON.parse(String(options?.body)) as {
+    references: { kind: string; scheme: string; id: string }[];
+  };
+  return new Response(
+    JSON.stringify({
+      references: references.map((reference) => ({
+        ...reference,
+        artist_id: null,
+        availability: 'available',
+        target: { kind: 'artist', id: reference.id },
+        reason: null,
+      })),
+      entities: {
+        artists: [artistResource()],
+        years: [],
+        tours: [],
+        imported_venues: [],
+        imported_songs: [],
+        artist_venues: [],
+        shows: [],
+        sources: [],
+        source_sets: [],
+        tracks: [],
+        venues: [],
+        songs: [],
+      },
+    })
+  );
 }
 
 function yearResource({
@@ -831,7 +867,6 @@ describe('catalog Realm apply', () => {
     'loads canonical %s when the artist is initially missing',
     async (kind) => {
       const responses = new Map<string, object>([
-        ['/api/v4/artists', [artistResource()]],
         [
           `/api/v4/artists/${artistId}/songs`,
           [{ kind: 'song', song: normalizedSongDetailResource(), imported_song: null }],
@@ -844,8 +879,9 @@ describe('catalog Realm apply', () => {
       const api = new RelistenApiClient({
         transport: new CatalogTransport({
           apiBase: 'https://catalog.test/api',
-          fetch: async (input) => {
+          fetch: async (input, options) => {
             const path = new URL(String(input)).pathname;
+            if (path === '/api/v4/catalog/resolve') return artistResolveResponse(options);
             const payload = responses.get(path);
             if (!payload) throw new Error(`Unexpected endpoint ${path}`);
             return new Response(JSON.stringify(payload));
@@ -1602,28 +1638,30 @@ describe('catalog Realm apply', () => {
     const api = new RelistenApiClient({
       transport: new CatalogTransport({
         apiBase: 'https://catalog.test/api',
-        fetch: async (input) =>
-          new Response(
-            JSON.stringify(
-              String(input).includes('/catalog/resolve')
-                ? {
-                    references: [
-                      {
-                        kind: 'track',
-                        scheme: 'v4',
-                        id: trackAId,
-                        artist_id: null,
-                        availability: 'available',
-                        target: { kind: 'track', id: trackAId },
-                        reason: null,
-                      },
-                    ],
-                    entities,
-                  }
-                : [artistResource()]
-            ),
-            { headers: { etag: '"favorite-parents"' } }
-          ),
+        fetch: async (input, options) =>
+          isArtistResolve(options)
+            ? artistResolveResponse(options)
+            : new Response(
+                JSON.stringify(
+                  String(input).includes('/catalog/resolve')
+                    ? {
+                        references: [
+                          {
+                            kind: 'track',
+                            scheme: 'v4',
+                            id: trackAId,
+                            artist_id: null,
+                            availability: 'available',
+                            target: { kind: 'track', id: trackAId },
+                            reason: null,
+                          },
+                        ],
+                        entities,
+                      }
+                    : [artistResource()]
+                ),
+                { headers: { etag: '"favorite-parents"' } }
+              ),
       }),
     });
     const repository = new FavoriteRepository(realm, {
@@ -2076,12 +2114,12 @@ describe('catalog Realm apply', () => {
     expect(realm.objectForPrimaryKey(SourceTrack, trackAUuid)?.title).toBe('Imported Track Title');
     expect(realm.objectForPrimaryKey(Source, sourceBUuid)).toBeNull();
   });
-  it('shares cold artist prerequisites and applies dependent years after their owner', async () => {
-    let finish!: (response: Response) => void;
-    const fetch = vi.fn(async (input: string | URL | Request) => {
-      if (String(input).includes('/artists?'))
+  it('fetches a cold artist through the resolver and applies dependent years after it', async () => {
+    let finish!: () => void;
+    const fetch = vi.fn(async (input: string | URL | Request, options?: RequestInit) => {
+      if (String(input).includes('/catalog/resolve'))
         return new Promise<Response>((resolve) => {
-          finish = resolve;
+          finish = () => resolve(artistResolveResponse(options));
         });
       return new Response(JSON.stringify([yearResource()]), { headers: { etag: '"years"' } });
     });
@@ -2096,9 +2134,9 @@ describe('catalog Realm apply', () => {
     ).sharedExecutor(api);
     executors.push(executor);
     const years = executor.refresh();
-    const prerequisite = ensureCatalogArtist(realm, api, artistUuid);
-    finish(new Response(JSON.stringify([artistResource()]), { headers: { etag: '"artists"' } }));
-    await Promise.all([years, prerequisite]);
+    await vi.waitFor(() => expect(finish).toBeDefined());
+    finish();
+    await years;
     expect(fetch).toHaveBeenCalledTimes(2);
     expect(executor.currentResults().errors).toBeUndefined();
     expect(executor.currentResults().data[0].artistUuid).toBe(artistUuid);
@@ -2254,17 +2292,17 @@ describe('catalog Realm apply', () => {
     }
   });
   it('keeps a newer show response when an older response finishes preparing its artist', async () => {
-    let finishArtists!: (response: Response) => void;
+    let finishArtists!: () => void;
     let showRequests = 0;
     const olderBody = { ...fullShowResource([]), source_count: 0, display_date: 'Old date' };
     const newerBody = { ...fullShowResource([]), source_count: 0, display_date: 'New date' };
     const api = new RelistenApiClient({
       transport: new CatalogTransport({
         apiBase: 'https://review.test/api',
-        fetch: async (input) => {
-          if (String(input).includes('/artists'))
+        fetch: async (input, options) => {
+          if (String(input).includes('/catalog/resolve'))
             return new Promise<Response>((resolve) => {
-              finishArtists = resolve;
+              finishArtists = () => resolve(artistResolveResponse(options));
             });
           showRequests++;
           return new Response(JSON.stringify(showRequests === 1 ? olderBody : newerBody));
@@ -2287,7 +2325,7 @@ describe('catalog Realm apply', () => {
     executors.push(newExecutor);
     await newExecutor.refresh(true);
     expect(realm.objectForPrimaryKey(Show, showUuid)?.displayDate).toBe('New date');
-    finishArtists(new Response(JSON.stringify([artistResource()])));
+    finishArtists();
     await old;
     expect(realm.objectForPrimaryKey(Show, showUuid)?.displayDate).toBe('New date');
   });

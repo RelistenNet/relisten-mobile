@@ -13,7 +13,8 @@ import {
   RealmObjectValueStream,
   RealmQueryValueStream,
 } from '../../value_streams';
-import { ensureCatalogArtist, useArtist } from '../artist_repo';
+import { ensureCatalogArtist } from '../../catalog_artists';
+import { useArtist } from '../artist_repo';
 import { Show } from '../show';
 import { Tour } from '../tour';
 

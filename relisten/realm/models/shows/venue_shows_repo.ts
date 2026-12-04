@@ -24,7 +24,8 @@ import {
   SwitchingValueStream,
   ValueStream,
 } from '../../value_streams';
-import { ensureCatalogArtist, useArtist } from '../artist_repo';
+import { ensureCatalogArtist, keepRowsWithStoredArtists } from '../../catalog_artists';
+import { useArtist } from '../artist_repo';
 import { ArtistVenue, NormalizedVenue } from '../catalog';
 import { Show, SHOW_LIST_KEY_PATHS } from '../show';
 import { Venue } from '../venue';
@@ -132,13 +133,12 @@ export class VenueShowsNetworkBackedBehavior extends NetworkBackedBehavior<
       return api.importedVenue(importedUuid(this.venueId), { force });
     if (this.artistUuid) return api.artistVenue(this.artistUuid, this.venueId, { force });
     const response = await api.venue(this.venueId, { force });
-    const artists = new Set(response.data?.shows.map((show) => show.artist_id));
-    await Promise.all(
-      [...artists].map((id) =>
-        ensureCatalogArtist(this.realm, api, decodeUuidCatalogId(id, 'artist'))
-      )
-    );
-    return response;
+    if (!response.data) {
+      return response;
+    }
+
+    const shows = await keepRowsWithStoredArtists(this.realm, api, response.data.shows);
+    return { ...response, data: { ...response.data, shows } };
   }
   isLocalDataShowable(data: VenueShows) {
     return data.isAvailable;

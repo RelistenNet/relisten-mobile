@@ -14,7 +14,8 @@ import {
 } from '../value_streams';
 import { NormalizedSong } from './catalog';
 import { Artist } from './artist';
-import { ensureCatalogArtist, useArtist } from './artist_repo';
+import { ensureCatalogArtist } from '../catalog_artists';
+import { useArtist } from './artist_repo';
 import { Song } from './song';
 import { SongItem } from './song_view';
 

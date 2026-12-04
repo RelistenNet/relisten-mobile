@@ -5,7 +5,7 @@ import { showToast } from '@/relisten/components/toast';
 import { decodeUuidCatalogId } from '@/relisten/api/catalog/identity';
 import { seedCatalogSearchArtist } from '@/relisten/realm/catalog_apply';
 import { Artist } from '@/relisten/realm/models/artist';
-import { ensureCatalogArtist } from '@/relisten/realm/models/artist_repo';
+import { ensureCatalogArtist } from '@/relisten/realm/catalog_artists';
 import { useRealm } from '@/relisten/realm/schema';
 import { usePushShowRespectingUserSettings } from '@/relisten/util/push_show';
 import { type RelistenTabGroupSegment, useGroupSegment } from '@/relisten/util/routes';
