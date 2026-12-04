@@ -9,6 +9,7 @@ import { YearFilterKey } from '@/relisten/pages/artist/years_filters';
 import { YearsListContainer } from '@/relisten/pages/artist/years_list';
 import { Artist } from '@/relisten/realm/models/artist';
 import { useArtist } from '@/relisten/realm/models/artist_repo';
+import { useFavorite } from '@/relisten/library/favorite_hooks';
 import { useYears } from '@/relisten/realm/models/year_repo';
 import { useLocalSearchParams, useNavigation } from 'expo-router';
 import { MaterialIcons } from '@expo/vector-icons';
@@ -21,18 +22,49 @@ export default function Page() {
   const artistResults = useArtist(String(artistUuid));
   const artist = artistResults.data;
 
+  const favorite = useFavorite('artist', String(artistUuid));
+
   useEffect(() => {
     navigation.setOptions({
       title: artist?.name,
+      // iOS draws these as native bar buttons, sized and spaced like the
+      // system's; headerRight is the Android header.
+      unstable_headerRightItems: () =>
+        artist
+          ? [
+              {
+                type: 'button',
+                label: 'Share',
+                accessibilityLabel: `Share ${artist.name}`,
+                icon: { type: 'sfSymbol', name: 'square.and.arrow.up' },
+                onPress: () => shareArtist(artist),
+              },
+              {
+                type: 'button',
+                label: favorite.isFavorite ? 'Remove from My Library' : 'Add to My Library',
+                icon: { type: 'sfSymbol', name: favorite.isFavorite ? 'heart.fill' : 'heart' },
+                tintColor: favorite.isFavorite ? '#dc2625' : undefined,
+                onPress: favorite.toggleFavorite,
+              },
+            ]
+          : [],
       headerRight: () =>
         artist && (
           <View className="flex-row items-center">
-            <ArtistShareButton artist={artist} />
+            <TouchableOpacity
+              accessibilityLabel={`Share ${artist.name}`}
+              accessibilityRole="button"
+              hitSlop={8}
+              className="p-2"
+              onPress={() => shareArtist(artist)}
+            >
+              <MaterialIcons name="share" size={18} color="#93a1b8" />
+            </TouchableOpacity>
             <FavoriteObjectButton object={artist} className="p-2" />
           </View>
         ),
     });
-  }, [artist, navigation]);
+  }, [artist, favorite.isFavorite, favorite.toggleFavorite, navigation]);
 
   // The layout depends on the artist's show count, so a cold artist waits for it.
   if (!artist) {
@@ -54,31 +86,13 @@ export default function Page() {
   );
 }
 
-function ArtistShareButton({ artist }: { artist: Artist }) {
-  const share = () => {
-    const url = `https://relisten.net/${artist.slug}`;
-    // iOS shares the URL alongside the text, so receiving apps can preview it.
-    void Share.share({
-      message: `Check out ${artist.name} on Relisten${Platform.OS === 'ios' ? '' : `: ${url}`}`,
-      url,
-    });
-  };
-
-  return (
-    <TouchableOpacity
-      accessibilityLabel={`Share ${artist.name}`}
-      accessibilityRole="button"
-      hitSlop={8}
-      className="p-2"
-      onPress={share}
-    >
-      <MaterialIcons
-        name={Platform.OS === 'ios' ? 'ios-share' : 'share'}
-        size={18}
-        color="#93a1b8"
-      />
-    </TouchableOpacity>
-  );
+function shareArtist(artist: Artist) {
+  const url = `https://relisten.net/${artist.slug}`;
+  // iOS shares the URL alongside the text, so receiving apps can preview it.
+  void Share.share({
+    message: `Check out ${artist.name} on Relisten${Platform.OS === 'ios' ? '' : `: ${url}`}`,
+    url,
+  });
 }
 
 function YearsArtistPage({ artist }: { artist: Artist }) {
