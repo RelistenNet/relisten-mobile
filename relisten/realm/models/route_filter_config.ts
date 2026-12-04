@@ -1,5 +1,5 @@
 import Realm from 'realm';
-import { PersistedFilter } from '@/relisten/components/filtering/filters';
+import type { PersistedFilter } from '@/relisten/components/filtering/filters';
 
 export type PersistedFilters<K extends string> = { [persistenceKey in K]?: PersistedFilter<K> };
 
@@ -29,6 +29,24 @@ export class RouteFilterConfig extends Realm.Object<RouteFilterConfig> {
 
   key!: string;
   rawFilters!: string;
+
+  /**
+   * Saves a route's filters, creating its row if needed. Call inside a write.
+   * Looks the row up by key rather than trusting a rendered value: two taps can
+   * both write before the screen re-renders, and the second must update the row
+   * the first created.
+   */
+  static save<K extends string>(
+    realm: Realm,
+    key: string,
+    filters: ReadonlyArray<PersistedFilter<K>>
+  ) {
+    realm.create(
+      RouteFilterConfig,
+      { key, rawFilters: serializeFilters(filters) },
+      Realm.UpdateMode.Modified
+    );
+  }
 
   private _filters: PersistedFilters<string> | undefined;
   filters(): PersistedFilters<string> {

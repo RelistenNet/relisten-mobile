@@ -1,4 +1,4 @@
-import { RouteFilterConfig, serializeFilters } from '@/relisten/realm/models/route_filter_config';
+import { RouteFilterConfig } from '@/relisten/realm/models/route_filter_config';
 import { useObject, useRealm } from '@/relisten/realm/schema';
 import React, { PropsWithChildren, useCallback, useContext, useMemo, useState } from 'react';
 import Realm from 'realm';
@@ -195,25 +195,12 @@ export const FilteringProvider = <K extends string, T extends RelistenObject>({
           const globalFilters = intermediateFilters.filter((f) => f.isGlobal);
           const localFilters = intermediateFilters.filter((f) => !f.isGlobal);
 
-          const nextRouteFilterConfig =
-            routeFilterConfig ??
-            realm.create(RouteFilterConfig, {
-              key: filterPersistenceKey,
-              rawFilters: serializeFilters(localFilters),
-            });
-          nextRouteFilterConfig.setFilters(localFilters);
-
-          const nextGlobalFilterConfig =
-            globalFilterConfig ??
-            realm.create(RouteFilterConfig, {
-              key: GLOBAL_FILTER_KEY,
-              rawFilters: serializeFilters(globalFilters),
-            });
-          nextGlobalFilterConfig.setFilters(globalFilters);
+          RouteFilterConfig.save(realm, filterPersistenceKey, localFilters);
+          RouteFilterConfig.save(realm, GLOBAL_FILTER_KEY, globalFilters);
         }
       });
     },
-    [filterPersistenceKey, globalFilterConfig, preparedFilters, realm, routeFilterConfig]
+    [filterPersistenceKey, preparedFilters, realm]
   );
 
   const clearFilters = useCallback(() => {
@@ -227,24 +214,11 @@ export const FilteringProvider = <K extends string, T extends RelistenObject>({
         globalFilters.forEach((f) => f.sortDirection === undefined && (f.active = false));
         localFilters.forEach((f) => f.sortDirection === undefined && (f.active = false));
 
-        const nextRouteFilterConfig =
-          routeFilterConfig ??
-          realm.create(RouteFilterConfig, {
-            key: filterPersistenceKey,
-            rawFilters: serializeFilters(localFilters),
-          });
-        nextRouteFilterConfig.setFilters(localFilters);
-
-        const nextGlobalFilterConfig =
-          globalFilterConfig ??
-          realm.create(RouteFilterConfig, {
-            key: GLOBAL_FILTER_KEY,
-            rawFilters: serializeFilters(globalFilters),
-          });
-        nextGlobalFilterConfig.setFilters(globalFilters);
+        RouteFilterConfig.save(realm, filterPersistenceKey, localFilters);
+        RouteFilterConfig.save(realm, GLOBAL_FILTER_KEY, globalFilters);
       }
     });
-  }, [filterPersistenceKey, globalFilterConfig, preparedFilters, realm, routeFilterConfig]);
+  }, [filterPersistenceKey, preparedFilters, realm]);
 
   const filterControls = useMemo<ReadonlyArray<FilterControl<K>>>(() => {
     return preparedFilters.map((f) => ({
