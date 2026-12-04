@@ -1,9 +1,7 @@
 import { ListTemplate } from '@g4rb4g3/react-native-carplay';
 import { RelistenCarPlayContext } from '@/relisten/carplay/relisten_car_play_context';
-import {
-  ShowWithFullSourcesNetworkBackedBehavior,
-  sortSources,
-} from '@/relisten/realm/models/show_repo';
+import { ShowWithFullSourcesNetworkBackedBehavior } from '@/relisten/realm/models/show_repo';
+import { sortSources } from '@/relisten/realm/models/source_sort';
 import { Artist } from '@/relisten/realm/models/artist';
 import { Show } from '@/relisten/realm/models/show';
 import { Source } from '@/relisten/realm/models/source';

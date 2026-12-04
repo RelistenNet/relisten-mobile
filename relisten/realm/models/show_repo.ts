@@ -1,6 +1,5 @@
 import { decodeUuidCatalogId } from '@/relisten/api/catalog/identity';
 import type { ShowResource } from '@/relisten/api/catalog/resources';
-import { LibraryIndex } from '@/relisten/realm/library_index';
 import { NetworkBackedBehavior } from '@/relisten/realm/network_backed_behavior';
 import { useLibraryMembershipRevision, useRootLibraryIndex } from '@/relisten/realm/root_services';
 import { useQuery, useRealm } from '@/relisten/realm/schema';
@@ -13,7 +12,6 @@ import {
 import { useIncludesDeletedCatalog } from '@/relisten/util/routes';
 import { useMemo } from 'react';
 import Realm from 'realm';
-import { firstBy } from 'thenby';
 import { RelistenApiClient, RelistenApiResponse, RelistenApiResponseType } from '../../api/client';
 import { NetworkBackedBehaviorOptions } from '../network_backed_behavior';
 import { useNetworkBackedBehavior } from '../network_backed_behavior_hooks';
@@ -23,43 +21,12 @@ import { Artist } from './artist';
 import { ensureCatalogArtist } from './artist_repo';
 import { Show } from './show';
 import { Source } from './source';
+import { sortSources } from './source_sort';
 
 export interface ShowWithSources {
   show: Show | undefined;
   sources: Realm.Results<Source>;
 }
-
-// our magic live music sort, taken from relisten-web
-// gives precedence to favorites -> soundboards -> charlie miller/peter costello -> etree ids -> avg weighted rating
-// https://github.com/RelistenNet/relisten-web/blob/69e05607c0a0699b5ccb0b3711a3ec17faf3a855/src/redux/modules/tapes.js#L63
-export const sortSources = (
-  sources: Realm.Results<Source>,
-  libraryIndex?: Pick<LibraryIndex, 'sourceHasOfflineTracks' | 'isFavorite'>
-) => {
-  const sortedSources = sources
-    ? Array.from(sources).sort(
-        firstBy(
-          // sort first if favorited or downloaded
-          (source: Source) =>
-            !!libraryIndex?.isFavorite('source', source.uuid) ||
-            source.hasOfflineTracks(libraryIndex),
-          'desc'
-        )
-          .thenBy((t: Source) => t.isSoundboard, 'desc')
-          // Charlie for GD, Pete for JRAD
-          .thenBy(
-            (t: Source) =>
-              /(charlie miller)|(peter costello)/i.test(
-                [t.taper, t.transferrer, t.source].join('')
-              ),
-            'desc'
-          )
-          .thenBy((t) => t.avgRatingWeighted, 'desc')
-      )
-    : [];
-
-  return sortedSources;
-};
 
 export class ShowWithFullSourcesNetworkBackedBehavior extends NetworkBackedBehavior<
   ShowWithSources,
