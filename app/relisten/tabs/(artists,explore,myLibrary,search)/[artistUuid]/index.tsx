@@ -11,8 +11,9 @@ import { Artist } from '@/relisten/realm/models/artist';
 import { useArtist } from '@/relisten/realm/models/artist_repo';
 import { useYears } from '@/relisten/realm/models/year_repo';
 import { useLocalSearchParams, useNavigation } from 'expo-router';
+import { MaterialIcons } from '@expo/vector-icons';
 import { useEffect } from 'react';
-import { ActivityIndicator, View } from 'react-native';
+import { ActivityIndicator, Platform, Share, TouchableOpacity, View } from 'react-native';
 
 export default function Page() {
   const navigation = useNavigation();
@@ -23,7 +24,13 @@ export default function Page() {
   useEffect(() => {
     navigation.setOptions({
       title: artist?.name,
-      headerRight: () => artist && <FavoriteObjectButton object={artist} className="p-2" />,
+      headerRight: () =>
+        artist && (
+          <View className="flex-row items-center">
+            <ArtistShareButton artist={artist} />
+            <FavoriteObjectButton object={artist} className="p-2" />
+          </View>
+        ),
     });
   }, [artist, navigation]);
 
@@ -44,6 +51,33 @@ export default function Page() {
     <CompactArtistPage artist={artist} />
   ) : (
     <YearsArtistPage artist={artist} />
+  );
+}
+
+function ArtistShareButton({ artist }: { artist: Artist }) {
+  const share = () => {
+    const url = `https://relisten.net/${artist.slug}`;
+    // iOS shares the URL alongside the text, so receiving apps can preview it.
+    void Share.share({
+      message: `Check out ${artist.name} on Relisten${Platform.OS === 'ios' ? '' : `: ${url}`}`,
+      url,
+    });
+  };
+
+  return (
+    <TouchableOpacity
+      accessibilityLabel={`Share ${artist.name}`}
+      accessibilityRole="button"
+      hitSlop={8}
+      className="p-2"
+      onPress={share}
+    >
+      <MaterialIcons
+        name={Platform.OS === 'ios' ? 'ios-share' : 'share'}
+        size={18}
+        color="#93a1b8"
+      />
+    </TouchableOpacity>
   );
 }
 
