@@ -35,6 +35,7 @@ import { ACCOUNT_REALM_MODELS } from '@/relisten/realm/models/accounts';
 import { FAVORITE_REALM_MODELS } from '@/relisten/realm/models/library';
 import { migrateLegacyFavoritesToAnonymous } from '@/relisten/realm/migrations/favorite_migration';
 import { migratePlaylistLibraryUsers } from '@/relisten/realm/migrations/playlist_library_migration';
+import { migrateArtistBrowseList } from '@/relisten/realm/migrations/artist_browse_list_migration';
 import { AccountIdentityUpgradeState } from '@/relisten/realm/models/accounts/account_identity_upgrade_state';
 import {
   stageLegacyAccountIdentityFields,
@@ -56,7 +57,7 @@ if (isVerboseProfileLoggingEnabled()) {
   Realm.setLogLevel('debug', 'Realm.Storage.Notification');
 }
 
-export const REALM_SCHEMA_VERSION = 30;
+export const REALM_SCHEMA_VERSION = 31;
 
 export const REALM_SCHEMA = [
   Artist,
@@ -100,6 +101,7 @@ export const realmConfig: Realm.Configuration = {
     migrateLegacyFavoritesToAnonymous(oldRealm, newRealm);
     migratePlaylistLibraryUsers(oldRealm, newRealm);
     migratePlayHistoryOwners(oldRealm, newRealm);
+    migrateArtistBrowseList(oldRealm, newRealm);
   },
   // As to not conflict with the prior versions default.realm that isn't readable with this version of the SDK
   path: './relisten.realm',

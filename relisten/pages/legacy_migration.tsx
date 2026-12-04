@@ -7,7 +7,8 @@ import { RelistenText } from '@/relisten/components/relisten_text';
 import { favoriteTargetForCatalogUuid } from '@/relisten/library/favorite_catalog_target';
 import { FavoriteRepository } from '@/relisten/library/favorite_repository';
 import { ANONYMOUS_ACCOUNT_SCOPE_ID } from '@/relisten/realm/models/accounts';
-import { artistsNetworkBackedBehavior } from '@/relisten/realm/models/artist_repo';
+import { ensureCatalogArtists } from '@/relisten/realm/catalog_artists';
+import { Artist } from '@/relisten/realm/models/artist';
 import { ShowWithFullSourcesNetworkBackedBehavior } from '@/relisten/realm/models/show_repo';
 import { OFFLINE_DIRECTORY } from '@/relisten/realm/models/source_track';
 import {
@@ -343,16 +344,11 @@ export class LegacyDataMigrator {
   }
 
   public async migrateFavoriteArtists(artistUuids: string[]): Promise<LegacyDataMigrationResult[]> {
-    const artistsBehavior = artistsNetworkBackedBehavior(this.realm, false, true, 'all');
-    const { data: artists } = await NetworkBackedBehaviorExecutor.executeToFirstShowableData(
-      artistsBehavior,
-      this.api
-    );
-
-    const artistByUuid = groupByUuid([...artists]);
+    // Favorites can name artists outside the artist list, so look each one up.
+    await ensureCatalogArtists(this.realm, this.api, artistUuids);
 
     const results: LegacyDataMigrationResult[] = artistUuids.map((uuid) => {
-      const artist = artistByUuid[uuid];
+      const artist = this.realm.objectForPrimaryKey(Artist, uuid);
 
       if (artist) {
         const alreadyMigrated = this.favoriteRepository.isFavorite(

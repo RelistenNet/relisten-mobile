@@ -108,6 +108,7 @@ import type {
 import { Artist } from '@/relisten/realm/models/artist';
 import { ArtistFeaturedFlags } from '@/relisten/realm/models/artist';
 import { artistsNetworkBackedBehavior } from './models/artist_repo';
+import { migrateArtistBrowseList } from './migrations/artist_browse_list_migration';
 import { useSongs, ArtistSongsNetworkBackedBehavior } from './models/song_repo';
 import {
   Popularity,
@@ -234,6 +235,14 @@ function artistResource(name = 'Test Artist'): ArtistResource {
 
 function isArtistResolve(options?: RequestInit) {
   return typeof options?.body === 'string' && options.body.includes('"kind":"artist"');
+}
+
+/** The UUIDs a list behavior shows from Realm, without fetching. */
+function localArtists(behavior: ReturnType<typeof artistsNetworkBackedBehavior>) {
+  const stream = behavior.createLocalUpdatingResults();
+  const uuids = [...stream.currentValue].map((artist) => artist.uuid).sort();
+  stream.tearDown();
+  return uuids;
 }
 
 /** The resolver's answer to artist references: each is the test artist. */
@@ -2065,24 +2074,57 @@ describe('catalog Realm apply', () => {
     expect(track.year).toBeNull();
   });
 
-  it('tombstones omitted artists and reactivates an unchanged returned row in place', () => {
+  it('an artist missing from the list leaves browse but is not deleted', () => {
     const otherArtist: ArtistResource = {
       ...artistResource('Other Artist'),
       id: encodeUuidCatalogId(otherArtistUuid, 'artist'),
       slug: 'other-artist',
       sort_name: 'Other Artist',
+      featured: ArtistFeaturedFlags.AutoCreated,
     };
+    const browse = () => localArtists(artistsNetworkBackedBehavior(realm, false, false, 'browse'));
 
     realm.write(() => applyArtistList(realm, [artistResource(), otherArtist]));
-    const firstArtist = realm.objectForPrimaryKey(Artist, otherArtistUuid)!;
+    expect(browse()).toEqual([artistUuid, otherArtistUuid]);
+
     realm.write(() => applyArtistList(realm, [artistResource()]));
-    expect(realm.objectForPrimaryKey(Artist, otherArtistUuid)?.deletedAt).toBeInstanceOf(Date);
+    expect(browse()).toEqual([artistUuid]);
+    expect(realm.objectForPrimaryKey(Artist, otherArtistUuid)?.deletedAt).toBeNull();
+
+    // A favorite stays on the Artists tab after leaving the browse list.
+    expect(
+      localArtists(artistsNetworkBackedBehavior(realm, false, false, new Set([otherArtistUuid])))
+    ).toEqual([artistUuid, otherArtistUuid]);
 
     realm.write(() => applyArtistList(realm, [otherArtist]));
-    expect(firstArtist.isValid()).toBe(true);
-    expect(firstArtist.updatedAt.toISOString()).toBe(timestamp);
-    expect(firstArtist.deletedAt).toBeNull();
-    expect(realm.objectForPrimaryKey(Artist, artistUuid)?.deletedAt).toBeInstanceOf(Date);
+    expect(browse()).toEqual([otherArtistUuid]);
+  });
+
+  it('an empty artist list empties browse', () => {
+    realm.write(() => applyArtistList(realm, [artistResource()]));
+    realm.write(() => applyArtistList(realm, []));
+
+    expect(localArtists(artistsNetworkBackedBehavior(realm, false, false, 'browse'))).toEqual([]);
+    expect(realm.objectForPrimaryKey(Artist, artistUuid)?.deletedAt).toBeNull();
+  });
+
+  it('an upgraded device starts with its stored artists in browse', () => {
+    realm.write(() => {
+      applyArtistList(realm, []);
+      seedArtistAndYear(realm);
+      const deleted = realm.create(Artist, {
+        ...realm.objectForPrimaryKey(Artist, artistUuid)!.toJSON(),
+        uuid: otherArtistUuid,
+        deletedAt: new Date(timestamp),
+      } as unknown as Realm.Unmanaged<Artist>);
+      deleted.inBrowseList = false;
+      realm.objectForPrimaryKey(Artist, artistUuid)!.inBrowseList = false;
+    });
+
+    realm.write(() => migrateArtistBrowseList({ schemaVersion: 30 } as Realm, realm));
+
+    expect(realm.objectForPrimaryKey(Artist, artistUuid)?.inBrowseList).toBe(true);
+    expect(realm.objectForPrimaryKey(Artist, otherArtistUuid)?.inBrowseList).toBe(false);
   });
 
   it('rolls back graph changes when a required parent is inconsistent', () => {

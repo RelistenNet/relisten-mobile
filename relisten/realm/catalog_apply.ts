@@ -802,14 +802,23 @@ function applySourceResource(
 }
 
 /** Applies the exact artists query result without deleting catalog entity rows. */
+/**
+ * The artist list holds featured and listed artists only. An artist missing
+ * from it leaves the browse list but stays stored, since favorites, history
+ * and links can still name it.
+ */
 export function applyArtistList(realm: Realm, resources: ArtistResource[]) {
   const artists = resources.map((resource) => applyArtist(realm, resource));
-  return reconcileExactMembership(
-    realm.objects(Artist),
-    artists,
-    'Artist query result',
-    new Date()
-  );
+  const listed = new Set(artists.map((artist) => artist.uuid));
+  for (const artist of realm.objects(Artist).filtered('inBrowseList == true')) {
+    if (!listed.has(artist.uuid)) {
+      artist.inBrowseList = false;
+    }
+  }
+  for (const artist of artists) {
+    artist.inBrowseList = true;
+  }
+  return artists;
 }
 
 /** Applies one artist's complete year list without changing other artist collections. */

@@ -48,7 +48,13 @@ export class ArtistsNetworkBackedBehavior extends NetworkBackedBehavior<
   }
 }
 
-type AutomaticallyCreatedArtistVisibility = ReadonlySet<string> | 'all';
+/**
+ * Which stored artists a list shows:
+ * - a set of UUIDs: featured artists plus those (the Artists tab passes favorites);
+ * - `'browse'`: the artists the latest artist list returned;
+ * - `'all'`: every stored artist.
+ */
+type ArtistListScope = ReadonlySet<string> | 'browse' | 'all';
 
 export interface ArtistMetadataSummary {
   shows: number | undefined;
@@ -59,7 +65,7 @@ export function artistsNetworkBackedBehavior(
   realm: Realm.Realm,
   availableOfflineOnly: boolean,
   includeDeleted: boolean,
-  automaticallyCreatedVisibility: AutomaticallyCreatedArtistVisibility,
+  scope: ArtistListScope,
   options?: NetworkBackedBehaviorOptions
 ) {
   return new ArtistsNetworkBackedBehavior(
@@ -74,10 +80,10 @@ export function artistsNetworkBackedBehavior(
         isPlayableOffline: availableOfflineOnly ? availableOfflineOnly : null,
       });
 
-      if (automaticallyCreatedVisibility !== 'all') {
-        q = q.filtered(`featured != ${ArtistFeaturedFlags.AutoCreated} OR uuid IN $0`, [
-          ...automaticallyCreatedVisibility,
-        ]);
+      if (scope === 'browse') {
+        q = q.filtered('inBrowseList == true');
+      } else if (scope !== 'all') {
+        q = q.filtered(`featured != ${ArtistFeaturedFlags.AutoCreated} OR uuid IN $0`, [...scope]);
       }
 
       return q;
@@ -102,7 +108,7 @@ export function useAllArtists(options?: NetworkBackedBehaviorOptions) {
   const realm = useRealm();
 
   const behavior = useMemo(() => {
-    return artistsNetworkBackedBehavior(realm, false, false, 'all', options);
+    return artistsNetworkBackedBehavior(realm, false, false, 'browse', options);
   }, [realm, options]);
 
   return useNetworkBackedBehavior(behavior);

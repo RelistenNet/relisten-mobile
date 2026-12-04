@@ -1,6 +1,11 @@
 import { carplay_logger } from '@/relisten/carplay/carplay_logger';
 import { RelistenCarPlayContext } from '@/relisten/carplay/relisten_car_play_context';
-import { CarPlayScope, SCOPE_META } from '@/relisten/carplay/scope';
+import {
+  CarPlayScope,
+  includeArtistForScope,
+  includeYearForScope,
+  SCOPE_META,
+} from '@/relisten/carplay/scope';
 import { formatShowDetail } from '@/relisten/carplay/show_formatters';
 import { createSourcesListTemplate } from '@/relisten/carplay/show_templates';
 import { createTodayShowsTemplate } from '@/relisten/carplay/today';
@@ -572,30 +577,6 @@ function createYearsListTemplate(
   });
 
   return template;
-}
-
-function includeArtistForScope(ctx: RelistenCarPlayContext, scope: CarPlayScope, artist: Artist) {
-  if (scope === 'offline') {
-    return ctx.libraryIndex.artistHasOfflineTracks(artist.uuid);
-  }
-
-  if (scope === 'library') {
-    return ctx.libraryIndex.artistIsInLibrary(artist.uuid);
-  }
-
-  return !artist.isAutomaticallyCreated() || ctx.libraryIndex.isFavorite('artist', artist.uuid);
-}
-
-function includeYearForScope(ctx: RelistenCarPlayContext, scope: CarPlayScope, year: Year) {
-  if (scope === 'offline') {
-    return ctx.libraryIndex.yearHasOfflineTracks(year.uuid);
-  }
-
-  if (scope === 'library') {
-    return ctx.libraryIndex.yearIsInLibrary(year.uuid);
-  }
-
-  return true;
 }
 
 function includeShowForScope(ctx: RelistenCarPlayContext, scope: CarPlayScope, show: Show) {

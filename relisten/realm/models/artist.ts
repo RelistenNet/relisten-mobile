@@ -96,6 +96,9 @@ export class Artist
       upstreamSourcesRaw: 'string',
       showCount: 'int',
       sourceCount: 'int',
+      // Whether the latest artist list returned this artist. Artists reached
+      // through search, links or feeds are stored too, outside the list.
+      inBrowseList: { type: 'bool', default: false, indexed: true },
       // Deprecated compatibility mirror. Canonical membership is in UserFavorite.
       isFavorite: { default: false, type: 'bool' },
       sourceTracks: {
@@ -120,6 +123,7 @@ export class Artist
   upstreamSourcesRaw!: string;
   showCount!: number;
   sourceCount!: number;
+  inBrowseList!: boolean;
   /** @deprecated Use `useFavorite` or `LibraryIndex` for active-account membership. */
   isFavorite!: boolean;
   sourceTracks!: Realm.List<SourceTrack>;
