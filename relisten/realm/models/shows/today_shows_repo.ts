@@ -42,13 +42,16 @@ export class TodayShowsNetworkBackedBehavior extends ShowsWithVenueNetworkBacked
   }
 
   async fetchShows(api: RelistenApiClient): Promise<RelistenApiResponse<ApiShow[] | undefined>> {
-    const response = await api.todayShows(this.asOf);
+    return api.todayShows(this.asOf);
+  }
 
-    if (response.data && this.fetchedKey) {
+  // Marked only once the shows are stored: a failed artist lookup must leave
+  // the day unfetched so the next visit retries it.
+  override upsert(localData: Realm.Results<Show>, apiData: ApiShow[]): void {
+    super.upsert(localData, apiData);
+    if (this.fetchedKey) {
       fetchedTodayKeys.add(this.fetchedKey);
     }
-
-    return response;
   }
 
   override createLocalUpdatingResults(): RealmQueryValueStream<Show> {

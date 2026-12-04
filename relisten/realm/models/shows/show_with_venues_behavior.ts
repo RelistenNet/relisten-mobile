@@ -1,4 +1,5 @@
 import { RelistenApiClient, RelistenApiResponse } from '@/relisten/api/client';
+import { withResponseData } from '@/relisten/api/response_data';
 import { ShowSummaryResource as ApiShow } from '@/relisten/api/catalog/resources';
 import { Show } from '@/relisten/realm/models/show';
 import {
@@ -29,7 +30,8 @@ export abstract class ShowsWithVenueNetworkBackedBehavior extends NetworkBackedB
     }
 
     // A feed names many artists; drop shows whose artist the catalog no longer has.
-    return { ...response, data: await keepRowsWithStoredArtists(this.realm, api, response.data) };
+    const shows = await keepRowsWithStoredArtists(this.realm, api, response.data);
+    return withResponseData(response, shows);
   }
 
   isLocalDataShowable(localData: Realm.Results<Show>): boolean {

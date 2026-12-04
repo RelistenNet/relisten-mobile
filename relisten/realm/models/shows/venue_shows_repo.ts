@@ -1,4 +1,5 @@
 import type { RelistenApiClient } from '@/relisten/api/client';
+import { withResponseData } from '@/relisten/api/response_data';
 import { decodeUuidCatalogId } from '@/relisten/api/catalog/identity';
 import type {
   ArtistVenueWithShowsResource,
@@ -138,7 +139,7 @@ export class VenueShowsNetworkBackedBehavior extends NetworkBackedBehavior<
     }
 
     const shows = await keepRowsWithStoredArtists(this.realm, api, response.data.shows);
-    return { ...response, data: { ...response.data, shows } };
+    return withResponseData(response, { ...response.data, shows });
   }
   isLocalDataShowable(data: VenueShows) {
     return data.isAvailable;
