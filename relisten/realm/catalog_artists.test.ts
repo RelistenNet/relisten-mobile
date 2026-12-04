@@ -259,6 +259,28 @@ describe('ensureCatalogArtists', () => {
     ).resolves.toEqual(new Map([[uuid(1), 'fetched']]));
   });
 
+  it('a malformed reply fails only its batch and stores nothing from it', async () => {
+    const numbers = Array.from({ length: 501 }, (_, index) => index + 1);
+    const catalog = artistCatalog(numbers);
+    const resolve = vi.fn(async (request: CatalogReferenceRequest[]) => {
+      const reply = await catalog(request);
+      if (request.length === 500) {
+        reply.data.references = reply.data.references.map((ref) => ({
+          ...ref,
+          scheme: 'legacy_slug' as const,
+        }));
+      }
+
+      return reply;
+    });
+
+    const outcomes = await ensureCatalogArtists(realm, apiWith(resolve), numbers.map(uuid));
+
+    expect(outcomes.get(uuid(1))).toBe('failed');
+    expect(outcomes.get(uuid(501))).toBe('fetched');
+    expect(realm.objectForPrimaryKey(Artist, uuid(1))).toBeNull();
+  });
+
   it('a show feed keeps its other shows when one owner is unavailable', async () => {
     const shows = [show(1), show(2)];
 
@@ -285,7 +307,8 @@ describe('ensureCatalogArtists', () => {
         ? artists(request)
         : {
             data: {
-              references: request.map((ref, index) => answer(ref, true, artistId(index + 1))),
+              // Like the server, a show reference carries no artist scope.
+              references: request.map((ref) => answer(ref, true)),
               entities: entities({ years: [year(1), year(2)], shows: [show(1), show(2)] }),
             },
           }

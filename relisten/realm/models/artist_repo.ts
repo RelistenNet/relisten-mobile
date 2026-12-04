@@ -7,6 +7,7 @@ import {
 import { applyArtistList, applyResolvedEntities } from '@/relisten/realm/catalog_apply';
 import { artistReference, type ArtistLookup } from '@/relisten/realm/catalog_artists';
 import type { CatalogResolveResponse } from '@/relisten/api/catalog/resolve';
+import { validateResolverResponse } from '@/relisten/api/catalog/resolve_validation';
 import { useMemo } from 'react';
 import Realm from 'realm';
 import { useNetworkBackedBehavior } from '../network_backed_behavior_hooks';
@@ -167,7 +168,12 @@ class SingleArtistNetworkBackedBehavior extends NetworkBackedBehavior<
       return { type: RelistenApiResponseType.Offline };
     }
 
-    const response = await api.resolveCatalogReferences([artistReference(this.lookup)]);
+    const request = [artistReference(this.lookup)];
+    const response = await api.resolveCatalogReferences(request);
+    if (response.data) {
+      validateResolverResponse(request, response.data);
+    }
+
     return { ...response, data: response.data?.entities };
   }
 

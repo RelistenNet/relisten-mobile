@@ -3,7 +3,6 @@ import { decodeUuidCatalogId, encodeUuidCatalogId } from '@/relisten/api/catalog
 import type { RelistenApiClient } from '@/relisten/api/client';
 import type {
   CatalogReferenceRequest,
-  CatalogReferenceResolution,
   CatalogResolveResponse,
 } from '@/relisten/api/catalog/resolve';
 import { applyResolvedEntities } from '@/relisten/realm/catalog_apply';
@@ -146,8 +145,8 @@ const ARTIST_OWNED_KINDS = [
 /**
  * Resolver responses omit artists the device may already hold. Stores the
  * missing ones, then drops the rows of any artist the catalog reports
- * unavailable and reports their references as unavailable, so the rest of
- * the batch still applies.
+ * unavailable and reports the references that targeted them as unavailable,
+ * so the rest of the batch still applies.
  */
 export async function withResolverArtists(
   realm: Realm,
@@ -165,16 +164,25 @@ export async function withResolverArtists(
   }
 
   const kept = { ...entities };
+  const dropped = new Set<string>();
   for (const kind of ARTIST_OWNED_KINDS) {
-    (kept[kind] as { artist_id: string }[]) = (entities[kind] as { artist_id: string }[]).filter(
-      (row) => !unavailable.has(row.artist_id)
-    );
+    const rows = entities[kind] as { id: string; artist_id: string }[];
+    (kept[kind] as typeof rows) = rows.filter((row) => {
+      if (unavailable.has(row.artist_id)) {
+        dropped.add(row.id);
+        return false;
+      }
+
+      return true;
+    });
   }
 
+  // A reference's artist_id echoes the request's artist scope, which track
+  // and show requests leave null, so match on the dropped target instead.
   return {
     entities: kept,
     references: references.map((reference) =>
-      reference.artist_id && unavailable.has(reference.artist_id)
+      reference.target && dropped.has(reference.target.id)
         ? { ...reference, availability: 'unavailable', target: null, reason: 'artist_unavailable' }
         : reference
     ),
@@ -211,28 +219,25 @@ async function fetchArtistBatch(
     scheme: 'v4',
     id: encodeUuidCatalogId(uuid, 'artist'),
   }));
+  const failed = () => new Map(artistUuids.map((uuid) => [uuid, 'failed' as const]));
   const response = await api.resolveCatalogReferences(request);
-  const references = response.data?.references;
-  if (response.error || !references || !answersEveryArtist(request, references) || realm.isClosed) {
-    return new Map(artistUuids.map((uuid) => [uuid, 'failed']));
+  if (response.error || !response.data || realm.isClosed) {
+    return failed();
   }
 
-  realm.write(() => applyResolvedEntities(realm, response.data!.entities));
+  // A malformed reply or one that fails to apply fails only this batch, so
+  // later batches still run and this one is retried next time.
+  try {
+    validateResolverResponse(request, response.data);
+    realm.write(() => applyResolvedEntities(realm, response.data!.entities));
+  } catch {
+    return failed();
+  }
 
   // An artist the catalog answered but didn't return as stored is gone: unavailable,
   // retired, or redirected to another ID that rows naming this one predate.
   return new Map(
     artistUuids.map((uuid) => [uuid, isStored(realm, uuid) ? 'fetched' : 'unavailable'])
-  );
-}
-
-function answersEveryArtist(
-  request: CatalogReferenceRequest[],
-  references: CatalogReferenceResolution[]
-) {
-  return (
-    references.length === request.length &&
-    references.every((reference, index) => reference.id === request[index].id)
   );
 }
 
