@@ -1,6 +1,5 @@
 import { RelistenButton } from '@/relisten/components/relisten_button';
 import { Artist } from '@/relisten/realm/models/artist';
-import { tw } from '@/relisten/util/tw';
 import { Link } from 'expo-router';
 import React from 'react';
 import { useWindowDimensions, View } from 'react-native';
@@ -18,7 +17,6 @@ export function ArtistActionButtons({
 
   const rowCount = fontScale > 1.25 ? 3 : 2;
   const buttonsPerRow = rowCount === 3 ? 2 : 3;
-  const basis = `basis-1/${buttonsPerRow}`;
 
   const buttons: React.JSX.Element[] = [
     <Link
@@ -32,7 +30,7 @@ export function ArtistActionButtons({
       asChild
     >
       <RelistenButton
-        className={tw(`grow shrink`, basis)}
+        className="flex-1"
         textClassName="text-l"
         disabled={!(artist.features().per_source_venues || artist.features().per_show_venues)}
         disabledPopoverText="Venues feature not available for this artist"
@@ -51,7 +49,7 @@ export function ArtistActionButtons({
       asChild
     >
       <RelistenButton
-        className={tw(`grow shrink`, basis)}
+        className="flex-1"
         textClassName="text-l"
         disabled={!artist.features().tours}
         disabledPopoverText="Tours feature not available for this artist"
@@ -70,7 +68,7 @@ export function ArtistActionButtons({
       asChild
     >
       <RelistenButton
-        className={tw(`grow shrink`, basis)}
+        className="flex-1"
         textClassName="text-l"
         disabledPopoverText="Songs feature not available for this artist"
       >
@@ -88,7 +86,7 @@ export function ArtistActionButtons({
       asChild
     >
       <RelistenButton
-        className={tw(`grow shrink`, basis)}
+        className="flex-1"
         textClassName="text-l"
         disabled={!artist.features().ratings}
         disabledPopoverText="Top Rated feature not available for this artist"
@@ -106,13 +104,13 @@ export function ArtistActionButtons({
       }}
       asChild
     >
-      <RelistenButton className={tw(`grow shrink`, basis)} textClassName="text-l">
+      <RelistenButton className="flex-1" textClassName="text-l">
         Recent
       </RelistenButton>
     </Link>,
     <RelistenButton
       key="random"
-      className={tw(`grow shrink`, basis)}
+      className="flex-1"
       textClassName="text-l"
       automaticLoadingIndicator
       asyncOnPress={goToRandomShow}
