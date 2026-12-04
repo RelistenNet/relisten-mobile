@@ -183,6 +183,11 @@ export class RelistenApiClient {
     return this.request<ShowResource>(`${this.artistPath(artistUuid)}/shows/random`);
   }
 
+  /** Every show by the artist; meant for artists small enough for the compact page. */
+  artistShows(artistUuid: string, options?: RelistenApiRequestOptions) {
+    return this.get<ShowSummaryResource[]>(`${this.artistPath(artistUuid)}/shows`, options);
+  }
+
   topShow(artistUuid: string) {
     return this.get<ShowSummaryResource[]>(`${this.artistPath(artistUuid)}/shows/top`);
   }
