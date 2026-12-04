@@ -16,16 +16,19 @@ import type {
 
 export type ResolvedFavoriteKind = FavoriteTargetKind;
 
+/** `legacy_slug` looks an artist up by its slug, as web links name it. */
+export type CatalogReferenceScheme = 'v4' | 'legacy_integer' | 'legacy_slug';
+
 export interface CatalogReferenceRequest {
   kind: ResolvedFavoriteKind;
-  scheme: 'v4' | 'legacy_integer';
+  scheme: CatalogReferenceScheme;
   id: string;
   artist_id?: string;
 }
 
 export interface CatalogReferenceResolution {
   kind: ResolvedFavoriteKind;
-  scheme: 'v4' | 'legacy_integer';
+  scheme: CatalogReferenceScheme;
   id: string;
   artist_id: string | null;
   availability: 'available' | 'redirected' | 'unavailable' | 'retired';

@@ -43,6 +43,7 @@ import { CATALOG_REALM_MODELS } from '@/relisten/realm/models/catalog';
 import { applyResolvedEntities } from '@/relisten/realm/catalog_apply';
 import {
   ensureCatalogArtist,
+  ensureCatalogArtistBySlug,
   ensureCatalogArtists,
   keepRowsWithStoredArtists,
 } from '@/relisten/realm/catalog_artists';
@@ -296,5 +297,38 @@ describe('ensureCatalogArtists', () => {
     expect(realm.objectForPrimaryKey(Show, uuid(0x201))).not.toBeNull();
     expect(realm.objectForPrimaryKey(Show, uuid(0x202))).toBeNull();
     expect(realm.objectForPrimaryKey(Year, uuid(0x102))).toBeNull();
+  });
+  it('resolves an artist by legacy slug', async () => {
+    const resolve = vi.fn(async (request: CatalogReferenceRequest[]) => ({
+      data: {
+        references: request.map((ref) => ({
+          kind: 'artist',
+          scheme: ref.scheme,
+          id: ref.id,
+          artist_id: null,
+          availability: ref.id === 'artist-7' ? 'available' : 'unavailable',
+          target: ref.id === 'artist-7' ? { kind: 'artist', id: artistId(7) } : null,
+          reason: null,
+        })),
+        entities: entities({
+          artists: request.some((ref) => ref.id === 'artist-7') ? [artist(7)] : [],
+        }),
+      },
+    }));
+
+    const found = await ensureCatalogArtistBySlug(realm, apiWith(resolve), 'artist-7');
+
+    expect(resolve.mock.calls[0][0]).toEqual([
+      { kind: 'artist', scheme: 'legacy_slug', id: 'artist-7' },
+    ]);
+    expect(found?.uuid).toBe(uuid(7));
+    await expect(
+      ensureCatalogArtistBySlug(realm, apiWith(resolve), 'no-such-band')
+    ).resolves.toBeNull();
+
+    // A stored artist opens without a request.
+    resolve.mockClear();
+    await ensureCatalogArtistBySlug(realm, apiWith(resolve), 'artist-7');
+    expect(resolve).not.toHaveBeenCalled();
   });
 });

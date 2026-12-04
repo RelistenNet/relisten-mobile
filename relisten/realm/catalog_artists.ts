@@ -7,6 +7,7 @@ import type {
   CatalogResolveResponse,
 } from '@/relisten/api/catalog/resolve';
 import { applyResolvedEntities } from '@/relisten/realm/catalog_apply';
+import { validateResolverResponse } from '@/relisten/api/catalog/resolve_validation';
 import { Artist } from '@/relisten/realm/models/artist';
 
 /**
@@ -66,6 +67,45 @@ export async function ensureCatalogArtist(
   if (!isAvailable(outcome)) {
     throw new Error(`Artist ${artistUuid} is ${outcome}.`);
   }
+}
+
+/** How a screen names its artist: by UUID, or by slug from a web link. */
+export type ArtistLookup = { uuid: string } | { slug: string };
+
+export function artistReference(lookup: ArtistLookup): CatalogReferenceRequest {
+  return 'uuid' in lookup
+    ? { kind: 'artist', scheme: 'v4', id: encodeUuidCatalogId(lookup.uuid, 'artist') }
+    : { kind: 'artist', scheme: 'legacy_slug', id: lookup.slug };
+}
+
+/**
+ * The artist a web link names, stored if needed. Returns null when the
+ * catalog has no artist with that slug; throws when the request fails.
+ */
+export async function ensureCatalogArtistBySlug(
+  realm: Realm,
+  api: RelistenApiClient,
+  slug: string
+): Promise<Artist | null> {
+  const stored = realm.objects(Artist).filtered('slug == $0 && deletedAt == nil', slug)[0];
+  if (stored) {
+    return stored;
+  }
+
+  const request = [artistReference({ slug })];
+  const response = await api.resolveCatalogReferences(request);
+  if (response.error || !response.data) {
+    throw new Error(`Couldn't look up artist ${slug}.`);
+  }
+
+  validateResolverResponse(request, response.data);
+  const target = response.data.references[0].target;
+  if (!target || realm.isClosed) {
+    return null;
+  }
+
+  realm.write(() => applyResolvedEntities(realm, response.data!.entities));
+  return realm.objectForPrimaryKey(Artist, decodeUuidCatalogId(target.id, 'artist'));
 }
 
 /**

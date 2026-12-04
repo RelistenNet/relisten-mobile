@@ -1,10 +1,10 @@
 import { useRelistenApi } from '@/relisten/api/context';
 import { decodeUuidCatalogId, encodeUuidCatalogId } from '@/relisten/api/catalog/identity';
 import { WebRewriteLoader } from '@/relisten/components/web_rewrite_loader';
-import { useArtists } from '@/relisten/realm/models/artist_repo';
+import { ensureCatalogArtistBySlug } from '@/relisten/realm/catalog_artists';
+import { useRealm } from '@/relisten/realm/schema';
 import { AutoplayDeepLinkToTrackSetting } from '@/relisten/realm/models/user_settings';
 import { useUserSettings } from '@/relisten/realm/models/user_settings_repo';
-import { groupByUuid } from '@/relisten/util/group_by';
 import { log } from '@/relisten/util/logging';
 import { PushShowOptions, usePushShowRespectingUserSettings } from '@/relisten/util/push_show';
 import { useLocalSearchParams, useRouter } from 'expo-router';
@@ -18,15 +18,17 @@ export default function Page() {
   const { apiClient } = useRelistenApi();
   const userSettings = useUserSettings();
   const { pushShow } = usePushShowRespectingUserSettings();
-  const artistsResults = useArtists();
+  const realm = useRealm();
 
   useEffect(() => {
-    if (artistsResults.data.length === 0) {
-      return;
-    }
-
     (async () => {
-      const artist = artistsResults.data.find((candidate) => candidate.slug === String(artistSlug));
+      // Links can name any artist, including ones outside the artist list.
+      const artist = await ensureCatalogArtistBySlug(realm, apiClient, String(artistSlug)).catch(
+        (error: unknown) => {
+          logger.error(`Could not look up artist ${artistSlug}: ${error}`);
+          return null;
+        }
+      );
       if (!artist) {
         router.replace('/relisten/tabs');
         return;
@@ -91,11 +93,9 @@ export default function Page() {
         userSettings.autoplayDeepLinkToTrackWithDefault() ===
         AutoplayDeepLinkToTrackSetting.PlayTrack;
 
-      const artistByUuid = groupByUuid([...artistsResults.data]);
-
       setTimeout(() => {
         const params: PushShowOptions = {
-          artist: artistByUuid[decodeUuidCatalogId(showData.artist_id, 'artist')],
+          artist,
           showUuid: decodeUuidCatalogId(showData.id, 'show'),
           sourceUuid: sourceUuid,
           overrideGroupSegment: '(artists)',
@@ -112,7 +112,7 @@ export default function Page() {
         }, 0);
       }, 0);
     })();
-  }, [artistSlug, year, month, day, artistsResults.data]);
+  }, [artistSlug, year, month, day, realm]);
 
   return <WebRewriteLoader />;
 }

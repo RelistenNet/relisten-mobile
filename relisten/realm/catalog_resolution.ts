@@ -8,6 +8,7 @@ import type {
 import { applyResolvedEntities, trackHasAudio } from '@/relisten/realm/catalog_apply';
 import { applyCatalogResolutions } from '@/relisten/realm/catalog_identity';
 import { withResolverArtists } from '@/relisten/realm/catalog_artists';
+import { validateResolverResponse } from '@/relisten/api/catalog/resolve_validation';
 import { CatalogResolverRequestError } from '@/relisten/api/catalog/resolver_error';
 
 /** The catalog resolver's cap on references per request. */
@@ -95,29 +96,4 @@ function withoutSilentTracks(response: CatalogResolveResponse): CatalogResolveRe
         : reference
     ),
   };
-}
-
-export function validateResolverResponse(
-  request: CatalogReferenceRequest[],
-  response: CatalogResolveResponse
-) {
-  if (response.references.length !== request.length) {
-    throw new Error('Catalog resolver omitted requested references.');
-  }
-
-  for (let index = 0; index < request.length; index++) {
-    const expected = request[index];
-    const actual = response.references[index];
-    if (actual.scheme !== 'v4' || actual.id !== expected.id || actual.kind !== expected.kind) {
-      throw new Error('Catalog resolver returned an unexpected reference.');
-    }
-
-    if (actual.availability === 'available' || actual.availability === 'redirected') {
-      if (actual.target?.kind !== actual.kind || typeof actual.target.id !== 'string') {
-        throw new Error('Catalog resolver returned an invalid target.');
-      }
-    } else if (actual.availability !== 'unavailable' && actual.availability !== 'retired') {
-      throw new Error('Catalog resolver returned an unknown availability.');
-    }
-  }
 }

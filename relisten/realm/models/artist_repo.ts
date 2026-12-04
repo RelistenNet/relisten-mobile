@@ -1,10 +1,12 @@
-import { RelistenApiClient } from '@/relisten/api/client';
+import { RelistenApiClient, RelistenApiResponseType } from '@/relisten/api/client';
 import type { ArtistResource } from '@/relisten/api/catalog/resources';
 import {
   NetworkBackedBehaviorFetchStrategy,
   NetworkBackedBehaviorOptions,
 } from '@/relisten/realm/network_backed_behavior';
-import { applyArtistList } from '@/relisten/realm/catalog_apply';
+import { applyArtistList, applyResolvedEntities } from '@/relisten/realm/catalog_apply';
+import { artistReference, type ArtistLookup } from '@/relisten/realm/catalog_artists';
+import type { CatalogResolveResponse } from '@/relisten/api/catalog/resolve';
 import { useMemo } from 'react';
 import Realm from 'realm';
 import { useNetworkBackedBehavior } from '../network_backed_behavior_hooks';
@@ -143,13 +145,15 @@ class SingleArtistValueStream extends ValueStream<Artist | null> {
   }
 }
 
-class ArtistBootstrapNetworkBackedBehavior extends NetworkBackedBehavior<
+/** One artist, fetched through the resolver when it isn't stored. */
+class SingleArtistNetworkBackedBehavior extends NetworkBackedBehavior<
   Artist | null,
-  ArtistResource[]
+  CatalogResolveResponse['entities']
 > {
   constructor(
     realm: Realm,
-    private readonly localQueryFactory: (realm: Realm) => Realm.Results<Artist>,
+    private readonly lookup: ArtistLookup | undefined,
+    private readonly includeDeleted: boolean,
     options?: NetworkBackedBehaviorOptions
   ) {
     super(realm, {
@@ -158,20 +162,33 @@ class ArtistBootstrapNetworkBackedBehavior extends NetworkBackedBehavior<
     });
   }
 
-  fetchFromApi(api: RelistenApiClient, force: boolean) {
-    return api.artists({ force });
+  async fetchFromApi(api: RelistenApiClient) {
+    if (!this.lookup) {
+      return { type: RelistenApiResponseType.Offline };
+    }
+
+    const response = await api.resolveCatalogReferences([artistReference(this.lookup)]);
+    return { ...response, data: response.data?.entities };
   }
 
   createLocalUpdatingResults(): ValueStream<Artist | null> {
-    return new SingleArtistValueStream(this.realm, this.localQueryFactory(this.realm));
+    const lookup = this.lookup ?? { uuid: '__missing__' };
+    const [field, value] = 'uuid' in lookup ? ['uuid', lookup.uuid] : ['slug', lookup.slug];
+    const query = this.realm
+      .objects(Artist)
+      .filtered(
+        this.includeDeleted ? `${field} == $0` : `${field} == $0 && deletedAt == nil`,
+        value
+      );
+    return new SingleArtistValueStream(this.realm, query);
   }
 
   isLocalDataShowable(data: Artist | null) {
     return data !== null;
   }
 
-  upsert(_data: Artist | null, resources: ArtistResource[]) {
-    return applyArtistList(this.realm, resources);
+  upsert(_data: Artist | null, entities: CatalogResolveResponse['entities']) {
+    applyResolvedEntities(this.realm, entities);
   }
 }
 
@@ -187,56 +204,28 @@ export function useArtist(
   artistUuid?: string,
   options?: NetworkBackedBehaviorOptions
 ): NetworkBackedResults<Artist | null> {
-  const memoOptions = useMemo(() => {
-    return {
-      fetchStrategy: NetworkBackedBehaviorFetchStrategy.NetworkOnlyIfLocalIsNotShowable,
-      ...options,
-    };
-  }, [options]);
-  const realm = useRealm();
-  const includeDeleted = useIncludesDeletedCatalog();
-  const behavior = useMemo(() => {
-    return new ArtistBootstrapNetworkBackedBehavior(
-      realm,
-      (currentRealm) =>
-        currentRealm
-          .objects(Artist)
-          .filtered(
-            includeDeleted ? 'uuid == $0' : 'uuid == $0 && deletedAt == nil',
-            artistUuid ?? '__missing__'
-          ),
-      memoOptions
-    );
-  }, [artistUuid, includeDeleted, memoOptions, realm]);
-
-  return useNetworkBackedBehavior(behavior);
+  return useSingleArtist('uuid', artistUuid, options);
 }
 
 export function useArtistBySlug(
   artistSlug?: string,
   options?: NetworkBackedBehaviorOptions
 ): NetworkBackedResults<Artist | null> {
-  const memoOptions = useMemo(() => {
-    return {
-      fetchStrategy: NetworkBackedBehaviorFetchStrategy.NetworkOnlyIfLocalIsNotShowable,
-      ...options,
-    };
-  }, [options]);
+  return useSingleArtist('slug', artistSlug, options);
+}
+
+function useSingleArtist(
+  field: 'uuid' | 'slug',
+  value: string | undefined,
+  options?: NetworkBackedBehaviorOptions
+) {
   const realm = useRealm();
   const includeDeleted = useIncludesDeletedCatalog();
   const behavior = useMemo(() => {
-    return new ArtistBootstrapNetworkBackedBehavior(
-      realm,
-      (currentRealm) =>
-        currentRealm
-          .objects(Artist)
-          .filtered(
-            includeDeleted ? 'slug == $0' : 'slug == $0 && deletedAt == nil',
-            artistSlug ?? '__missing__'
-          ),
-      memoOptions
-    );
-  }, [artistSlug, includeDeleted, memoOptions, realm]);
+    const lookup: ArtistLookup | undefined =
+      value === undefined ? undefined : field === 'uuid' ? { uuid: value } : { slug: value };
+    return new SingleArtistNetworkBackedBehavior(realm, lookup, includeDeleted, options);
+  }, [field, value, includeDeleted, options, realm]);
 
   return useNetworkBackedBehavior(behavior);
 }
