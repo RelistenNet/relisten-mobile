@@ -138,6 +138,7 @@ import { Venue } from '@/relisten/realm/models/venue';
 import { Year } from '@/relisten/realm/models/year';
 import {
   applyArtistList,
+  applyArtistShows,
   applyArtistSongs,
   applyArtistVenues,
   applyArtistYears,
@@ -912,6 +913,22 @@ describe('catalog Realm apply', () => {
       );
     }
   );
+
+  it("an artist's complete show list hides a show it stops returning", () => {
+    const otherShowUuid = '00000000-0000-4000-8000-0000000000f3';
+    realm.write(() => seedArtistAndYear(realm));
+    realm.write(() =>
+      applyArtistShows(realm, artistUuid, [
+        showSummaryResource(),
+        showSummaryResource({ uuid: otherShowUuid }),
+      ])
+    );
+
+    realm.write(() => applyArtistShows(realm, artistUuid, [showSummaryResource()]));
+
+    expect(realm.objectForPrimaryKey(Show, showUuid)?.deletedAt).toBeNull();
+    expect(realm.objectForPrimaryKey(Show, otherShowUuid)?.deletedAt).toBeInstanceOf(Date);
+  });
 
   it('browses and prunes imported lists for artists without normalization', () => {
     realm.write(() => {

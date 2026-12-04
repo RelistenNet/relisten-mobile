@@ -1,52 +1,68 @@
-import {
-  RelistenApiClient,
-  RelistenApiResponse,
-  RelistenApiResponseType,
-} from '@/relisten/api/client';
+import { RelistenApiClient, RelistenApiResponseType } from '@/relisten/api/client';
 import { ShowSummaryResource as ApiShow } from '@/relisten/api/catalog/resources';
+import { applyArtistShows } from '@/relisten/realm/catalog_apply';
 import { Show } from '@/relisten/realm/models/show';
-import { ShowsWithVenueNetworkBackedBehavior } from '@/relisten/realm/models/shows/show_with_venues_behavior';
-import { NetworkBackedBehaviorOptions } from '@/relisten/realm/network_backed_behavior';
+import {
+  NetworkBackedBehavior,
+  NetworkBackedBehaviorOptions,
+} from '@/relisten/realm/network_backed_behavior';
 import { useNetworkBackedBehavior } from '@/relisten/realm/network_backed_behavior_hooks';
 import { useRealm } from '@/relisten/realm/schema';
 import { RealmQueryValueStream } from '@/relisten/realm/value_streams';
+import { useIncludesDeletedCatalog } from '@/relisten/util/routes';
 import { useMemo } from 'react';
 import Realm from 'realm';
 
-/** All of one artist's shows, for the compact artist page. */
-class ArtistShowsNetworkBackedBehavior extends ShowsWithVenueNetworkBackedBehavior {
+/**
+ * All of one artist's shows, for the compact artist page. The page opens only
+ * for a stored artist, so unlike show feeds this needs no artist lookup.
+ */
+export class ArtistShowsNetworkBackedBehavior extends NetworkBackedBehavior<
+  Realm.Results<Show>,
+  ApiShow[]
+> {
   constructor(
     realm: Realm.Realm,
     private readonly artistUuid: string,
+    private readonly includeDeleted: boolean,
     options?: NetworkBackedBehaviorOptions
   ) {
     super(realm, options);
   }
 
-  fetchShows(api: RelistenApiClient): Promise<RelistenApiResponse<ApiShow[] | undefined>> {
+  fetchFromApi(api: RelistenApiClient, force: boolean) {
     if (!this.artistUuid) {
-      return Promise.resolve({ type: RelistenApiResponseType.Offline, data: undefined });
+      return Promise.resolve({ type: RelistenApiResponseType.Offline });
     }
 
-    return api.artistShows(this.artistUuid);
+    return api.artistShows(this.artistUuid, { force });
   }
 
-  override createLocalUpdatingResults(): RealmQueryValueStream<Show> {
+  createLocalUpdatingResults(): RealmQueryValueStream<Show> {
+    const predicate = this.includeDeleted
+      ? 'artistUuid == $0'
+      : 'artistUuid == $0 && deletedAt == nil';
     return new RealmQueryValueStream<Show>(
       this.realm,
-      this.realm
-        .objects(Show)
-        .filtered('artistUuid == $0 && deletedAt == nil', this.artistUuid)
-        .sorted('date')
+      this.realm.objects(Show).filtered(predicate, this.artistUuid).sorted('date')
     );
+  }
+
+  isLocalDataShowable(localData: Realm.Results<Show>): boolean {
+    return localData.length > 0;
+  }
+
+  upsert(_localData: Realm.Results<Show>, apiData: ApiShow[]): void {
+    applyArtistShows(this.realm, this.artistUuid, apiData);
   }
 }
 
 export function useArtistShows(artistUuid: string) {
   const realm = useRealm();
+  const includeDeleted = useIncludesDeletedCatalog();
   const behavior = useMemo(
-    () => new ArtistShowsNetworkBackedBehavior(realm, artistUuid),
-    [artistUuid, realm]
+    () => new ArtistShowsNetworkBackedBehavior(realm, artistUuid, includeDeleted),
+    [artistUuid, includeDeleted, realm]
   );
 
   return useNetworkBackedBehavior(behavior);

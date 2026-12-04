@@ -1012,6 +1012,28 @@ export function applyShowSummaries(realm: Realm, resources: ShowSummaryResource[
   return applyShowCollection(realm, resources, 'Show feed', () => {});
 }
 
+/**
+ * An artist's complete show list, for the compact artist page. Like the other
+ * browse lists, it owns visibility: a show it no longer returns is marked
+ * deleted, so Library can still open a downloaded copy.
+ */
+export function applyArtistShows(
+  realm: Realm,
+  artistUuid: string,
+  resources: ShowSummaryResource[]
+) {
+  const shows = applyShowCollection(realm, resources, `Artist ${artistUuid}'s shows`, (show) =>
+    requireMatchingArtist(show.artistUuid, artistUuid, `Show ${show.uuid}`)
+  );
+  const returned = new Set(shows.map((show) => show.uuid));
+  pruneBrowseRows(
+    realm.objects(Show).filtered('artistUuid == $0', artistUuid),
+    returned,
+    (row) => row.uuid
+  );
+  return shows;
+}
+
 /** A search result can supply a missing artist without refreshing the whole catalog. */
 export function seedCatalogSearchArtist(realm: Realm, artist: ArtistResource) {
   const uuid = decodeUuidCatalogId(artist.id, 'artist');
