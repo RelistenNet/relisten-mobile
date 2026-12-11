@@ -25,6 +25,7 @@ import {
   markdownPreview,
   showLine,
 } from '@/relisten/playlists/playlist_format';
+import { rangeLabel } from '@/relisten/playlists/playlist_ranges';
 import {
   type GuideTextPlace,
   type GuideTextTarget,
@@ -395,7 +396,12 @@ function EntryText({ item }: { item: EntryItem }) {
     );
   }
 
-  const subtitle = showLine(row);
+  // Rows keep a fixed height while dragging, so a trimmed entry's range leads
+  // its one subtitle line, where truncation can't hide it.
+  const range = row.sourceTrack
+    ? rangeLabel(row.entry, row.sourceTrack.duration ?? undefined)
+    : null;
+  const subtitle = [range, showLine(row)].filter(Boolean).join(' · ');
   return (
     <View className="min-w-0 flex-1 justify-center">
       <RelistenText className="text-lg" numberOfLines={1}>

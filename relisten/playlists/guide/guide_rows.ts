@@ -34,6 +34,13 @@ export function entryStateOf(row: PlaylistEntry): EntryState {
   if (row.trackId) {
     state.trackId = row.trackId;
   }
+  // Realm reads an unset optional int as null; state holds only set ends.
+  if (row.startMs != null) {
+    state.startMs = row.startMs;
+  }
+  if (row.endMs != null) {
+    state.endMs = row.endMs;
+  }
   return withOptional(state, row.description);
 }
 
@@ -63,15 +70,32 @@ export function writeSegmentRow(realm: Realm, playlistId: string, segment: Segme
   writeDescription(realm, row, description);
 }
 
-/** Writes an entry's displayed state, like `writeSegmentRow`. Its track never changes. */
+/**
+ * Writes an entry's displayed state, like `writeSegmentRow`. Its track never
+ * changes. The range is written separately too, so a cleared end is cleared.
+ */
 export function writeEntryRow(realm: Realm, playlistId: string, entry: EntryState) {
-  const { description, ...fields } = entry;
+  const { description, startMs, endMs, ...fields } = entry;
   const row = realm.create(
     PlaylistEntry,
     { ...fields, playlistId, live: true },
     Realm.UpdateMode.Modified
   );
+  writeRange(row, startMs, endMs);
   writeDescription(realm, row, description);
+}
+
+/**
+ * Sets an entry's displayed range, writing only an end that changed. Write it
+ * before the description: which timestamps link depends on it.
+ */
+export function writeRange(row: PlaylistEntry, startMs?: number, endMs?: number) {
+  if ((row.startMs ?? undefined) !== startMs) {
+    row.startMs = startMs;
+  }
+  if ((row.endMs ?? undefined) !== endMs) {
+    row.endMs = endMs;
+  }
 }
 
 /**
@@ -170,14 +194,34 @@ export function renderableDescription(
 
 /** Who owns a row's description, which decides how timestamps link. */
 export function contextOf(realm: Realm, row: PlaylistSegment | PlaylistEntry): GuideTextContext {
-  return isEntry(row) ? entryContext(realm, row.trackId) : { kind: 'segment' };
+  return isEntry(row)
+    ? entryContext(realm, row.trackId, { startMs: row.startMs, endMs: row.endMs })
+    : { kind: 'segment' };
 }
 
-/** The context of an entry's description: a track's note, or a text block when there's no track. */
-export function entryContext(realm: Realm, trackId: string | undefined): GuideTextContext {
-  return trackId
-    ? { kind: 'track', durationSeconds: trackDurationSeconds(realm, trackId) }
-    : { kind: 'text' };
+/**
+ * The context of an entry's description: a track's note, or a text block when
+ * there's no track. A track's range decides which of its timestamps link.
+ */
+export function entryContext(
+  realm: Realm,
+  trackId: string | undefined,
+  range: { startMs?: number | null; endMs?: number | null } = {}
+): GuideTextContext {
+  if (!trackId) {
+    return { kind: 'text' };
+  }
+  const context: GuideTextContext = {
+    kind: 'track',
+    durationSeconds: trackDurationSeconds(realm, trackId),
+  };
+  if (range.startMs != null) {
+    context.startSeconds = range.startMs / 1000;
+  }
+  if (range.endMs != null) {
+    context.endSeconds = range.endMs / 1000;
+  }
+  return context;
 }
 
 function isEntry(row: PlaylistSegment | PlaylistEntry): row is PlaylistEntry {
@@ -193,13 +237,18 @@ function writeSanitized(row: PlaylistSegment | PlaylistEntry, context: GuideText
 
 /**
  * Identifies what a stored copy was computed from: the sanitizer version and,
- * for a track's note, the duration that decided which bare timestamps link
- * (`1:track:229` while known, `1:track:` before the track loads).
+ * for a track's note, the duration and range that decided which timestamps
+ * link (`1:track:229` while known, `1:track:` before the track loads,
+ * `1:track:229:60-180` for a trimmed entry).
  */
-function keyOf(context: GuideTextContext) {
-  return context.kind === 'track'
-    ? `${GUIDE_MARKDOWN_VERSION}:track:${context.durationSeconds ?? ''}`
-    : `${GUIDE_MARKDOWN_VERSION}:${context.kind}`;
+export function keyOf(context: GuideTextContext) {
+  if (context.kind !== 'track') {
+    return `${GUIDE_MARKDOWN_VERSION}:${context.kind}`;
+  }
+  const key = `${GUIDE_MARKDOWN_VERSION}:track:${context.durationSeconds ?? ''}`;
+  return context.startSeconds === undefined && context.endSeconds === undefined
+    ? key
+    : `${key}:${context.startSeconds ?? ''}-${context.endSeconds ?? ''}`;
 }
 
 /**

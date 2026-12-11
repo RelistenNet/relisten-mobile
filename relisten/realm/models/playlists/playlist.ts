@@ -55,6 +55,10 @@ export class Playlist extends Realm.Object<Playlist> {
       summaryRevision: 'int?',
       canonicalName: 'string?',
       canonicalDescription: 'string?',
+      // Milliseconds to crossfade between entries that don't join seamlessly.
+      // Null is the server's default. Mobile stores it but doesn't fade.
+      crossfadeMs: 'int?',
+      canonicalCrossfadeMs: 'int?',
     },
   };
 
@@ -80,6 +84,8 @@ export class Playlist extends Realm.Object<Playlist> {
   summaryRevision?: number;
   canonicalName?: string;
   canonicalDescription?: string;
+  crossfadeMs?: number;
+  canonicalCrossfadeMs?: number;
 }
 
 /** Collaboration may later add `editor` and `viewer`. */
@@ -142,6 +148,9 @@ export class PlaylistSegment extends Realm.Object<PlaylistSegment> {
  * One authored position in a playlist. The same track may appear in many
  * entries. An entry with no `trackId` is a text block: it has a description,
  * ranks among the tracks, and is never played, downloaded or hydrated.
+ *
+ * A track entry may play part of its file: `startMs` to `endMs`, absent for
+ * the file's start or end (RelistenApi `2026-12-05-playlist-ranges.md`).
  */
 export class PlaylistEntry extends Realm.Object<PlaylistEntry> {
   static schema: Realm.ObjectSchema = {
@@ -157,6 +166,10 @@ export class PlaylistEntry extends Realm.Object<PlaylistEntry> {
       canonicalSegmentId: 'string?',
       canonicalRank: 'string?',
       canonicalLive: { type: 'bool', default: false },
+      startMs: 'int?',
+      endMs: 'int?',
+      canonicalStartMs: 'int?',
+      canonicalEndMs: 'int?',
       ...guideTextProperties,
     },
   };
@@ -170,6 +183,10 @@ export class PlaylistEntry extends Realm.Object<PlaylistEntry> {
   canonicalSegmentId?: string;
   canonicalRank?: string;
   canonicalLive!: boolean;
+  startMs?: number;
+  endMs?: number;
+  canonicalStartMs?: number;
+  canonicalEndMs?: number;
   description?: string;
   canonicalDescription?: string;
   descriptionMarkdown?: string;

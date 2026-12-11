@@ -137,6 +137,10 @@ export const nativeMenuIcons = {
     ios: 'pencil',
     android: import('@expo/material-symbols/edit.xml'),
   }),
+  trim: Icon.select({
+    ios: 'scissors',
+    android: import('@expo/material-symbols/content_cut.xml'),
+  }),
   group: Icon.select({
     ios: 'link',
     android: import('@expo/material-symbols/link.xml'),

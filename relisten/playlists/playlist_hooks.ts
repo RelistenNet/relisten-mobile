@@ -32,6 +32,7 @@ import { parseUuidTypedId } from '@/relisten/util/typed_uuid_id';
 import {
   contextOf,
   entryContext,
+  keyOf,
   entryStateOf,
   renderableDescription,
   segmentStateOf,
@@ -41,6 +42,7 @@ import {
   sanitizeGuideMarkdown,
 } from '@/relisten/playlists/guide/guide_markdown';
 import type { PlaylistSnapshotResponse } from '@/relisten/playlists/sync/playlist_wire';
+import { type EntryRange, playedSeconds } from '@/relisten/playlists/playlist_ranges';
 
 export { trackIdForSourceTrack };
 
@@ -189,7 +191,13 @@ const DISPLAYED_SEGMENT_FIELDS = [
   'descriptionMarkdown',
   'descriptionMarkdownKey',
 ];
-const DISPLAYED_ENTRY_FIELDS = [...DISPLAYED_SEGMENT_FIELDS, 'entryId', 'trackId'];
+const DISPLAYED_ENTRY_FIELDS = [
+  ...DISPLAYED_SEGMENT_FIELDS,
+  'entryId',
+  'trackId',
+  'startMs',
+  'endMs',
+];
 
 /** The playlist's groups in order, with each entry's catalog track and whether it can play. */
 export function usePlaylistGroups(playlistId: string): PlaylistRowGroup[] {
@@ -250,7 +258,7 @@ export function useSnapshotRowGroups(
         rowEntry(
           entry,
           catalog,
-          snapshot.markdown(entry.entryId, entryContext(realm, entry.trackId))
+          snapshot.markdown(entry.entryId, entryContext(realm, entry.trackId, entry))
         )
       ),
     }));
@@ -286,6 +294,12 @@ function snapshotRows(segments: PlaylistSnapshotResponse['segments']) {
         state.trackId = entry.track_id;
         trackIds.add(entry.track_id);
       }
+      if (entry.start_ms != null) {
+        state.startMs = entry.start_ms;
+      }
+      if (entry.end_ms != null) {
+        state.endMs = entry.end_ms;
+      }
       states.entries.set(entry.entry_id, state);
       if (entry.description) {
         descriptions.set(entry.entry_id, entry.description);
@@ -299,7 +313,7 @@ function snapshotRows(segments: PlaylistSnapshotResponse['segments']) {
     if (!description) {
       return undefined;
     }
-    const key = `${id}|${context.kind}|${context.kind === 'track' ? (context.durationSeconds ?? '') : ''}`;
+    const key = `${id}|${keyOf(context)}`;
     let result = sanitized.get(key);
     if (result === undefined) {
       result = sanitizeGuideMarkdown(description, context);
@@ -452,15 +466,18 @@ export function summarizePlaylist(groups: PlaylistRowGroup[]): PlaylistSummary {
   return summarizeTracks(
     groups.flatMap((group) =>
       group.entries.flatMap(({ entry, sourceTrack }) =>
-        entry.trackId ? [{ trackId: entry.trackId, track: sourceTrack }] : []
+        entry.trackId ? [{ trackId: entry.trackId, track: sourceTrack, range: entry }] : []
       )
     )
   );
 }
 
-/** Totals over a playlist's track entries, in any order; text blocks are left out. */
+/**
+ * Totals over a playlist's track entries, in any order; text blocks are left
+ * out. Its length is what the entries play: a trimmed entry counts its range.
+ */
 function summarizeTracks(
-  entries: Iterable<{ trackId: string; track: SourceTrack | null }>
+  entries: Iterable<{ trackId: string; track: SourceTrack | null; range: EntryRange }>
 ): PlaylistSummary {
   let durationSeconds = 0;
   let downloadable = 0;
@@ -470,13 +487,13 @@ function summarizeTracks(
   const artistCounts = new Map<string, number>();
   const trackIds = new Set<string>();
 
-  for (const { trackId, track } of entries) {
+  for (const { trackId, track, range } of entries) {
     trackIds.add(trackId);
     if (!track) {
       unresolved += 1;
       continue;
     }
-    durationSeconds += track.duration ?? 0;
+    durationSeconds += playedSeconds(range, track.duration ?? undefined);
     artistCounts.set(track.artist.name, (artistCounts.get(track.artist.name) ?? 0) + 1);
     if (!track.supportsOfflineDownload()) {
       continue;
@@ -525,7 +542,7 @@ export function usePlaylistSummaries(
       type: PlaylistEntry,
       query: (rows) =>
         rows.filtered('playlistId IN $0 AND live == true AND trackId != null', playlistIds),
-      keyPaths: ['trackId'],
+      keyPaths: ['trackId', 'startMs', 'endMs'],
     },
     [playlistIds]
   );
@@ -534,11 +551,15 @@ export function usePlaylistSummaries(
 
   return useMemo(() => {
     const catalog = catalogViewOf(availability, tracks);
-    const tracksByPlaylist = new Map<string, { trackId: string; track: SourceTrack | null }[]>();
-    for (const { playlistId, trackId } of entries) {
+    const tracksByPlaylist = new Map<
+      string,
+      { trackId: string; track: SourceTrack | null; range: EntryRange }[]
+    >();
+    for (const entry of entries) {
+      const { playlistId, trackId } = entry;
       if (trackId) {
         const rows = tracksByPlaylist.get(playlistId) ?? [];
-        rows.push({ trackId, track: catalog.trackFor(trackId) });
+        rows.push({ trackId, track: catalog.trackFor(trackId), range: entry });
         tracksByPlaylist.set(playlistId, rows);
       }
     }

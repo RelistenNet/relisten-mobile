@@ -1,0 +1,134 @@
+import { useState } from 'react';
+import { type LayoutChangeEvent, View } from 'react-native';
+import { Gesture, GestureDetector } from 'react-native-gesture-handler';
+import { useSharedValue } from 'react-native-reanimated';
+import { RelistenBlue } from '@/relisten/relisten_blue';
+
+/** Within this share of the bar of the playhead, a dragged end lands on it. */
+const PLAYHEAD_SNAP = 0.015;
+const HANDLE_WIDTH = 14;
+const HANDLE_HEIGHT = 36;
+const BAR_HEIGHT = 6;
+
+export type RangeEnd = 'start' | 'end';
+
+/**
+ * A bar across the whole file with a handle at each end of the range. Each
+ * handle sits just outside the range (the start's right edge at the start, the
+ * end's left edge at the end), so they never overlap however short it is. A
+ * press picks the nearer end and moves it to the finger, so a tap jumps it
+ * there. Times are milliseconds into the file.
+ */
+export function TrimRangeSlider({
+  durationMs,
+  startMs,
+  endMs,
+  playheadMs,
+  onMove,
+}: {
+  durationMs: number;
+  startMs: number;
+  endMs: number;
+  /** Where the track is playing, when it is: shown on the bar, and ends snap to it. */
+  playheadMs?: number;
+  /** Called as an end moves; the caller snaps it and stores the range. */
+  onMove: (end: RangeEnd, ms: number) => void;
+}) {
+  const [width, setWidth] = useState(0);
+  // Which end this drag moves, picked when the finger lands.
+  const moving = useSharedValue<RangeEnd>('start');
+
+  // Touches arrive relative to the outer view, whose padding holds the handles.
+  const msAt = (touchX: number) => {
+    if (width <= 0) {
+      return 0;
+    }
+    const ratio = Math.min(1, Math.max(0, (touchX - HANDLE_WIDTH) / width));
+    const ms = ratio * durationMs;
+    return playheadMs !== undefined && Math.abs(ms - playheadMs) <= PLAYHEAD_SNAP * durationMs
+      ? playheadMs
+      : ms;
+  };
+
+  const pan = Gesture.Pan()
+    .runOnJS(true)
+    // Start on touch down, so a tap moves an end too.
+    .minDistance(0)
+    .onBegin((event) => {
+      const ms = msAt(event.x);
+      const end: RangeEnd =
+        ms <= startMs
+          ? 'start'
+          : ms >= endMs
+            ? 'end'
+            : ms - startMs <= endMs - ms
+              ? 'start'
+              : 'end';
+      moving.set(end);
+      onMove(end, ms);
+    })
+    .onUpdate((event) => onMove(moving.get(), msAt(event.x)));
+
+  const onLayout = (event: LayoutChangeEvent) => setWidth(event.nativeEvent.layout.width);
+
+  const x = (ms: number) => (durationMs > 0 ? (ms / durationMs) * width : 0);
+  const startX = x(startMs);
+  const endX = x(endMs);
+
+  return (
+    <GestureDetector gesture={pan}>
+      <View
+        accessible
+        accessibilityRole="adjustable"
+        accessibilityLabel="Trim range"
+        // The fields below the bar are the accessible way to set each end.
+        accessibilityHint="Use the Start and End fields to type a time."
+        style={{ height: HANDLE_HEIGHT + 8, paddingHorizontal: HANDLE_WIDTH }}
+      >
+        <View onLayout={onLayout} className="flex-1 justify-center">
+          {/* The whole file, under the range, so trimmed-off parts stay visible. */}
+          <View
+            style={{ height: BAR_HEIGHT, borderRadius: BAR_HEIGHT / 2 }}
+            className="bg-white/40"
+          />
+          <View
+            style={{
+              position: 'absolute',
+              left: startX,
+              width: Math.max(0, endX - startX),
+              height: BAR_HEIGHT,
+              backgroundColor: RelistenBlue[400],
+            }}
+          />
+          {playheadMs !== undefined && (
+            <View
+              style={{ position: 'absolute', left: x(playheadMs) - 1, width: 2, height: 22 }}
+              className="bg-white"
+            />
+          )}
+          <Handle left={startX - HANDLE_WIDTH} side="start" />
+          <Handle left={endX} side="end" />
+        </View>
+      </View>
+    </GestureDetector>
+  );
+}
+
+function Handle({ left, side }: { left: number; side: RangeEnd }) {
+  const radius = 6;
+  return (
+    <View
+      style={{
+        position: 'absolute',
+        left,
+        width: HANDLE_WIDTH,
+        height: HANDLE_HEIGHT,
+        backgroundColor: RelistenBlue[300],
+        borderTopLeftRadius: side === 'start' ? radius : 0,
+        borderBottomLeftRadius: side === 'start' ? radius : 0,
+        borderTopRightRadius: side === 'end' ? radius : 0,
+        borderBottomRightRadius: side === 'end' ? radius : 0,
+      }}
+    />
+  );
+}

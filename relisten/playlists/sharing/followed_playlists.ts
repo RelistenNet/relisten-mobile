@@ -2,6 +2,7 @@ import Realm from 'realm';
 import { FavoriteSyncState } from '@/relisten/realm/models/library/favorite_sync_state';
 import { Playlist } from '@/relisten/realm/models/playlists/playlist';
 import { writeEntryRow, writeSegmentRow } from '@/relisten/playlists/guide/guide_rows';
+import { crossfadeOf } from '@/relisten/playlists/sync/playlist_wire';
 import {
   deletePlaylistRows,
   playlistRows,
@@ -212,6 +213,8 @@ function writeFollowedSnapshot(realm: Realm, playlist: Playlist, snapshot: Publi
         trackId: entry.track_id ?? undefined,
         rank: entry.rank,
         description: entry.description ?? undefined,
+        startMs: entry.start_ms ?? undefined,
+        endMs: entry.end_ms ?? undefined,
       });
     }
   }
@@ -224,6 +227,7 @@ function writeFollowedSnapshot(realm: Realm, playlist: Playlist, snapshot: Publi
   playlist.updatedAt = new Date();
   playlist.name = snapshot.metadata.name;
   playlist.description = snapshot.metadata.description ?? undefined;
+  playlist.crossfadeMs = crossfadeOf(snapshot.metadata.crossfade_ms);
   playlist.entryCount = publicTrackCount(snapshot);
   playlist.ownerUserId = snapshot.owner.id;
   playlist.ownerUsername = snapshot.owner.username;

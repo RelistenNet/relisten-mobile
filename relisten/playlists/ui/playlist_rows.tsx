@@ -17,7 +17,8 @@ import type {
   PlaylistRowEntry,
   PlaylistRowGroup,
 } from '@/relisten/playlists/playlist_hooks';
-import { showLine, trackTitle } from '@/relisten/playlists/playlist_format';
+import { entryDuration, showLine, trackTitle } from '@/relisten/playlists/playlist_format';
+import { rangeLabel } from '@/relisten/playlists/playlist_ranges';
 import type { LinkPosition } from '@/relisten/playlists/playlist_drag_slots';
 import { TrackMenu } from '@/relisten/playlists/ui/playlist_menus';
 import { isQueueable } from '@/relisten/playlists/playlist_playback';
@@ -295,6 +296,7 @@ export const PlaylistTrackRow = memo(function PlaylistTrackRow({
   const hasDetails = row.status === 'playable';
   const title = row.sourceTrack ? row.sourceTrack.title : 'Track';
   const subtitle = showLine(row);
+  const range = hasDetails ? rangeLabel(row.entry, row.sourceTrack!.duration ?? undefined) : null;
   // A track and its note read as one unit, so the hairline goes below the note.
   const hairlineBelow = !closesCard(link) && !viewRow.beforeCard;
 
@@ -310,6 +312,7 @@ export const PlaylistTrackRow = memo(function PlaylistTrackRow({
           accessibilityLabel={[
             title,
             subtitle,
+            range ? `Plays ${range}` : '',
             link ? 'Linked' : '',
             isCurrent ? 'Now playing' : '',
           ]
@@ -342,6 +345,14 @@ export const PlaylistTrackRow = memo(function PlaylistTrackRow({
                 {subtitle}
               </RelistenText>
             )}
+            {range && (
+              <RelistenText
+                className={tw('text-sm text-gray-400', { 'opacity-60': !canPlay })}
+                numberOfLines={1}
+              >
+                {range}
+              </RelistenText>
+            )}
             <StatusLine row={row} online={online} />
           </View>
           {hasDetails && (
@@ -351,7 +362,7 @@ export const PlaylistTrackRow = memo(function PlaylistTrackRow({
                 observeProgress
               />
               <View className="ml-2">
-                <TrackDuration duration={row.sourceTrack!.humanizedDuration} />
+                <TrackDuration duration={entryDuration(row)} />
               </View>
             </View>
           )}

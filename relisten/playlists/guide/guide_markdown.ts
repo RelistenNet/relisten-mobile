@@ -39,12 +39,14 @@ export const GUIDE_MARKDOWN_VERSION = 1;
 /**
  * Who owns the description. Bare timestamps link only in a track's own
  * description, and only once its duration is known. `#t=` links without an
- * entry point at that track, so they are text anywhere else.
+ * entry point at that track, so they are text anywhere else. A track entry
+ * that plays part of its file (`startSeconds` to `endSeconds`, in the file's
+ * time) links only the timestamps inside that part.
  */
 export type GuideTextContext =
   | { kind: 'segment' }
   | { kind: 'text' }
-  | { kind: 'track'; durationSeconds?: number };
+  | { kind: 'track'; durationSeconds?: number; startSeconds?: number; endSeconds?: number };
 
 // region Grammar
 
@@ -86,6 +88,18 @@ export function timestampSeconds(timestamp: string): number {
  */
 export function isTimestampWithin(timestamp: string, durationSeconds: number): boolean {
   return timestampSeconds(timestamp) < Math.floor(durationSeconds);
+}
+
+/** Whether a timestamp falls inside the part of the file a track entry plays. */
+function isTimestampInRange(timestamp: string, context: GuideTextContext): boolean {
+  if (context.kind !== 'track') {
+    return false;
+  }
+  const seconds = timestampSeconds(timestamp);
+  return (
+    seconds >= Math.floor(context.startSeconds ?? 0) &&
+    (context.endSeconds === undefined || seconds < Math.floor(context.endSeconds))
+  );
 }
 
 // endregion
@@ -332,6 +346,10 @@ class GuideSanitizer {
     if (!isAllowedGuideLink(url, this.context)) {
       return this.inline(children);
     }
+    // A link to a moment outside the part of the file the entry plays is its label.
+    if (OWN_TIMESTAMP_LINK.test(url) && !isTimestampInRange(url.slice(3), this.context)) {
+      return this.inline(children);
+    }
 
     const link: Link = { type: 'link', url, children: this.inline(children, true) };
     return [link];
@@ -355,7 +373,7 @@ class GuideSanitizer {
     let copied = 0;
     for (const match of value.matchAll(BARE_TIMESTAMP)) {
       const timestamp = match[0];
-      if (!isTimestampWithin(timestamp, duration)) {
+      if (!isTimestampWithin(timestamp, duration) || !isTimestampInRange(timestamp, this.context)) {
         continue;
       }
 
