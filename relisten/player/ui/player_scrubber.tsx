@@ -3,8 +3,11 @@ import {
   useNativeActiveTrackDownloadProgress,
   useNativePlaybackProgress,
   useIsRemotePlayback,
+  usePlaybackSource,
 } from '@/relisten/player/native_playback_state_hooks';
 import { useRelistenPlayer } from '@/relisten/player/relisten_player_hooks';
+import { useRelistenPlayerCurrentTrack } from '@/relisten/player/relisten_player_queue_hooks';
+import { PlaybackSource } from '@/relisten/player/shared_state';
 import { RelistenBlue } from '@/relisten/relisten_blue';
 import { trackDuration } from '@/relisten/util/duration';
 import * as Haptics from 'expo-haptics';
@@ -40,8 +43,13 @@ export function ScrubberRow({
   );
   const elapsed = progressObj?.elapsed ?? 0;
   const duration = progressObj?.duration ?? 0;
+  // Progress counts from a trimmed entry's start; times are shown in the
+  // file's time, like setlists. Sonos plays whole files.
+  const currentTrack = useRelistenPlayerCurrentTrack();
+  const source = usePlaybackSource();
+  const offset = source === PlaybackSource.Sonos ? 0 : (currentTrack?.clipStartSeconds ?? 0);
   const displayedTime = trackDuration(
-    timeDisplay === 'remaining' ? Math.max(0, duration - elapsed) : duration
+    timeDisplay === 'remaining' ? Math.max(0, duration - elapsed) : offset + duration
   );
 
   useEffect(() => {
@@ -115,7 +123,7 @@ export function ScrubberRow({
           min: 0,
           max: duration,
           now: elapsed,
-          text: `${trackDuration(elapsed)} of ${trackDuration(duration)}`,
+          text: `${trackDuration(offset + elapsed)} of ${trackDuration(offset + duration)}`,
         }}
         accessibilityState={{ disabled: duration <= 0 }}
         accessibilityHint="Swipe up or down to seek by 15 seconds."
@@ -147,7 +155,7 @@ export function ScrubberRow({
               cacheTrackTintColor: subduedCache ? 'rgba(255, 255, 255, 0.52)' : RelistenBlue['600'],
               bubbleBackgroundColor: RelistenBlue['900'],
             }}
-            bubble={(value) => trackDuration(value)}
+            bubble={(value) => trackDuration(offset + value)}
             bubbleTextStyle={{
               fontVariant: ['tabular-nums'],
               textAlign: 'center',
@@ -162,7 +170,7 @@ export function ScrubberRow({
             maxFontSizeMultiplier={1.8}
             selectable={false}
           >
-            {trackDuration(elapsed)}
+            {trackDuration(offset + elapsed)}
           </Text>
           <Pressable
             onPress={playbackTimePreference.toggle}

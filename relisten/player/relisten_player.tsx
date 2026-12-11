@@ -593,9 +593,7 @@ export class RelistenPlayer {
 
   private get seekDuration() {
     return (
-      sharedStateProgress.lastState()?.duration ??
-      this.queue.currentTrack?.sourceTrack.duration ??
-      100
+      sharedStateProgress.lastState()?.duration ?? this.queue.currentTrack?.playbackDuration ?? 100
     );
   }
 
@@ -644,7 +642,7 @@ ${indentString(this.queue.debugState(true))}
 
   private optimisticallyUpdateCurrentTrack(track: PlayerQueueTrack, seekToTime?: number) {
     const elapsed = seekToTime ?? 0;
-    const catalogDuration = track.sourceTrack.duration;
+    const catalogDuration = track.playbackDuration;
     const duration =
       (track.identifier === this.queue.currentTrack?.identifier
         ? this.progress?.duration
@@ -781,7 +779,7 @@ ${indentString(this.queue.debugState(true))}
       this.progress = sharedStateProgress.lastState();
     } else if (track.identifier !== this.confirmedTrackIdentifier) {
       // An automatic track change starts at zero. Duplicate notifications keep existing timing.
-      const catalogDuration = track.sourceTrack.duration;
+      const catalogDuration = track.playbackDuration;
       this.progress = {
         elapsed: 0,
         duration: catalogDuration != null && catalogDuration > 0 ? catalogDuration : 100,
@@ -902,7 +900,7 @@ ${indentString(this.queue.debugState(true))}
     selectionChanged: boolean
   ): PlaybackContextProgress {
     const previous = selectionChanged ? undefined : this.progress;
-    let duration = previous?.duration ?? (track.sourceTrack.duration || 100);
+    let duration = previous?.duration ?? (track.playbackDuration || 100);
     let elapsed = previous?.elapsed ?? 0;
 
     if (

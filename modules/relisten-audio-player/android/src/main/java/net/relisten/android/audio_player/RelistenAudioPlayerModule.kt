@@ -39,9 +39,27 @@ class RelistenStreamable : Record {
     @Field
     var downloadDestination: URL? = null
 
+    /** The part of the file to play, in ms into the file; absent ends are the file's own. */
+    @Field
+    var startMs: Double? = null
+
+    @Field
+    var endMs: Double? = null
+
     fun toGaplessStreamable(): RelistenGaplessStreamable? {
         if (url != null && identifier != null && cacheKey != null && title != null && albumTitle != null && albumArt != null && artist != null) {
-            return RelistenGaplessStreamable(url!!, identifier!!, cacheKey!!, title!!, artist!!, albumTitle!!, albumArt!!, downloadDestination)
+            return RelistenGaplessStreamable(
+                url!!,
+                identifier!!,
+                cacheKey!!,
+                title!!,
+                artist!!,
+                albumTitle!!,
+                albumArt!!,
+                downloadDestination,
+                startMs = startMs?.toLong(),
+                endMs = endMs?.toLong(),
+            )
         }
 
         return null

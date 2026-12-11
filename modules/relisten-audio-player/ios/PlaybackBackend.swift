@@ -11,6 +11,10 @@ public struct RelistenGaplessStreamable: Sendable {
     let albumArt: String
 
     let downloadDestination: URL?
+
+    /// The clip to play, in ms into the file. Positions and duration are then the clip's.
+    var startMs: Double? = nil
+    var endMs: Double? = nil
 }
 
 public enum PlaybackState: String, Enumerable {

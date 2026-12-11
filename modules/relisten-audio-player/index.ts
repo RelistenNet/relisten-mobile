@@ -37,6 +37,13 @@ export interface RelistenStreamable {
   albumTitle: string;
   albumArt: string;
   downloadDestination?: string;
+  /**
+   * The part of the file to play, in ms into the file. Either may be absent
+   * (the file's start or end). Positions, durations and seeks are then
+   * relative to the clip: 0 is startMs, and the track ends at endMs.
+   */
+  startMs?: number;
+  endMs?: number;
 }
 
 export enum RelistenPlaybackState {

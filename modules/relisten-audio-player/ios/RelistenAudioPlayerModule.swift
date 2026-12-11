@@ -29,6 +29,13 @@ struct RelistenStreamable: Record {
 
     @Field
     var downloadDestination: URL?
+
+    /// The part of the file to play, in ms into the file; absent ends are the file's own.
+    @Field
+    var startMs: Double?
+
+    @Field
+    var endMs: Double?
 }
 
 var DEBUG_state = ""
@@ -195,7 +202,9 @@ public class RelistenAudioPlayerModule: Module {
                     artist: artist,
                     albumTitle: albumTitle,
                     albumArt: albumArt,
-                    downloadDestination: streamable.downloadDestination
+                    downloadDestination: streamable.downloadDestination,
+                    startMs: streamable.startMs,
+                    endMs: streamable.endMs
                 ),
                 startingAtMs: startingAtMs
             ) {
@@ -229,7 +238,9 @@ public class RelistenAudioPlayerModule: Module {
                     artist: artist,
                     albumTitle: albumTitle,
                     albumArt: albumArt,
-                    downloadDestination: streamable.downloadDestination
+                    downloadDestination: streamable.downloadDestination,
+                    startMs: streamable.startMs,
+                    endMs: streamable.endMs
                 )
             )
         }

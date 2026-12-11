@@ -10,19 +10,39 @@ public struct GaplessPlaybackSource: Codable, Equatable, Sendable {
     public var cacheKey: String
     public var headers: [String: String]
     public var expectedContentLength: Int64?
+    /// Seconds into the file where playback of this source starts, after encoder delay.
+    /// Times reported for the source, and seek targets, are relative to it.
+    public var clipStart: TimeInterval?
+    /// Seconds into the file where this source ends. Past the file's end, the file's end wins.
+    public var clipEnd: TimeInterval?
 
     public init(
         id: String,
         url: URL,
         cacheKey: String,
         headers: [String: String] = [:],
-        expectedContentLength: Int64? = nil
+        expectedContentLength: Int64? = nil,
+        clipStart: TimeInterval? = nil,
+        clipEnd: TimeInterval? = nil
     ) {
         self.id = id
         self.url = url
         self.cacheKey = cacheKey
         self.headers = headers
         self.expectedContentLength = expectedContentLength
+        self.clipStart = clipStart
+        self.clipEnd = clipEnd
+    }
+
+    /// Where the clip starts in the file, in seconds: 0 for the whole file.
+    var clipStartTime: TimeInterval {
+        max(clipStart ?? 0, 0)
+    }
+
+    /// How long this source plays, given the file's trimmed duration.
+    func clipDuration(fileDuration: TimeInterval) -> TimeInterval {
+        let end = min(clipEnd ?? fileDuration, fileDuration)
+        return max(end - clipStartTime, 0)
     }
 }
 

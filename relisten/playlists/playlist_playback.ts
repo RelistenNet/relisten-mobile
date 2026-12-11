@@ -45,7 +45,13 @@ export function queueTrackFor(
   segmentInstanceId = createUuidV7()
 ): PlayerQueueTrack {
   const track = PlayerQueueTrack.fromSourceTrack(row.sourceTrack!);
-  track.playlistContext = { playlistId, entryId: row.entry.entryId, segmentInstanceId };
+  track.playlistContext = {
+    playlistId,
+    entryId: row.entry.entryId,
+    segmentInstanceId,
+    startMs: row.entry.startMs ?? undefined,
+    endMs: row.entry.endMs ?? undefined,
+  };
   return track;
 }
 
@@ -111,12 +117,14 @@ export function playEntryAt(
       track.playlistContext?.playlistId === playlistId && track.playlistContext.entryId === entryId
   );
   if (queued >= 0) {
+    // Timestamps are in the file's time; a trimmed occurrence counts from its start.
+    const position = player.queue.orderedTracks[queued].clipTime(seconds);
     const isPlaying =
       queued === player.queue.currentIndex && player.state === RelistenPlaybackState.Playing;
     if (isPlaying) {
-      void player.seekToTime(seconds);
+      void player.seekToTime(position);
     } else {
-      player.playTrackAtIndex(queued, seconds);
+      player.playTrackAtIndex(queued, position);
     }
     return true;
   }
@@ -127,7 +135,7 @@ export function playEntryAt(
     return false;
   }
   player.queue.replaceQueue(tracks, undefined, { resetShuffle: true });
-  player.playTrackAtIndex(startIndex, seconds);
+  player.playTrackAtIndex(startIndex, tracks[startIndex].clipTime(seconds));
   sharedStatsigClient().logEvent(playlistActionEvent('play', tracks.length));
   return true;
 }

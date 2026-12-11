@@ -74,7 +74,7 @@ export class LastFmService {
         artist: artistName,
         track: track.title,
         album: this.getAlbumName(track),
-        duration: track.sourceTrack.duration,
+        duration: track.playbackDuration,
       });
       this.lastNowPlayingId = track.identifier;
       this.lastNowPlayingAt = now;
@@ -108,7 +108,7 @@ export class LastFmService {
       artist: artistName,
       track: event.playerQueueTrack.title,
       album: this.getAlbumName(event.playerQueueTrack),
-      duration: event.playerQueueTrack.sourceTrack.duration,
+      duration: event.playerQueueTrack.playbackDuration,
       timestamp: event.playbackStartedAt,
     };
 
