@@ -1,7 +1,10 @@
 /// <reference types="node" />
 import { PlaylistSyncService } from './playlist_sync_service';
 import { storeConfirmedFollow } from '../sharing/followed_playlists';
-import type { AuthorizedAccountsApiClient } from '@/relisten/accounts/api/accounts_api_client';
+import {
+  AccountsApiError,
+  type AuthorizedAccountsApiClient,
+} from '@/relisten/accounts/api/accounts_api_client';
 import {
   duplicatePlaylist,
   readPlaylistSnapshot,
@@ -40,6 +43,7 @@ import {
 import {
   type CreatePlaylistRequest,
   type PlaylistSnapshotResponse,
+  type WireOperation,
   toWireOperation,
 } from './playlist_wire';
 
@@ -125,6 +129,119 @@ describe('playlist range sync', () => {
     rmSync(directory, { recursive: true, force: true });
   });
 
+  function startSync(api: AuthorizedAccountsApiClient) {
+    const account = {
+      scopeId: owner,
+      userId: owner,
+      generation: 1,
+      nativeSessionId: 'session',
+      isAuthenticated: true,
+    };
+    const service = new PlaylistSyncService(realm, api, {
+      capture: () => account,
+      getSnapshot: () => account,
+      subscribe: () => () => {},
+      isCurrent: () => true,
+    });
+    service.start();
+    service.updateEnvironment({ account, appIsActive: true, canMakeNetworkRequests: true });
+    return service;
+  }
+
+  it('keeps a split together across the batch limit', async () => {
+    realm.write(() => {
+      for (let i = 0; i < 499; i++) {
+        appendOperation(realm, playlist(), { type: 'update_metadata', name: 'Demo' + i });
+      }
+    });
+    splitEntry(realm, playlistId, clipId, 90_000, 300_000);
+    const sent: WireOperation[][] = [];
+    const service = startSync({
+      request: async (path: string, init: RequestInit) => {
+        if (path.endsWith('operations:batch')) {
+          const batch: WireOperation[] = JSON.parse(String(init.body)).operations;
+          sent.push(batch);
+          return {
+            history_generation: snapshot.history_generation,
+            head_revision: 3,
+            results: batch.map((op) => ({
+              operation_id: op.operation_id,
+              status: 'no_op',
+              revision: null,
+            })),
+          };
+        }
+        return snapshot;
+      },
+    } as unknown as AuthorizedAccountsApiClient);
+    try {
+      service.flush();
+      await vi.waitFor(() => expect(sent).toHaveLength(2));
+      expect(sent[0]).toHaveLength(499);
+      expect(sent[1].map((op) => op.operation_type)).toEqual(['update_entry', 'insert_entries']);
+    } finally {
+      service.stop();
+    }
+  });
+
+  it('keeps both clips when the combined note would exceed the server limit', () => {
+    splitEntry(realm, playlistId, clipId, 90_000, 300_000);
+    const second = orderedGroups(readPlaylistSnapshot(realm, playlistId))[0].entries[1].entryId;
+    setEntryDescription(realm, playlistId, clipId, 'a'.repeat(1000));
+    setEntryDescription(realm, playlistId, second, 'b'.repeat(1000));
+    const before = unsent();
+    expect(() => joinEntries(realm, playlistId, clipId, second)).toThrow(/Notes can be at most/);
+    expect(unsent()).toEqual(before);
+    expect(entry(second).live).toBe(true);
+  });
+
+  it('refreshes a rejected trim even before the library feed announces the newer revision', async () => {
+    setEntryRange(realm, playlistId, clipId, { endMs: 90_000 });
+    const remote = structuredClone(snapshot);
+    remote.revision++;
+    remote.segments[0].entries[0].start_ms = 89_000;
+    const service = startSync({
+      request: async (path: string) => {
+        if (path.endsWith('operations:batch')) {
+          throw new AccountsApiError('Range too short', 422, 'invalid_playlist_operation', false);
+        }
+        return remote;
+      },
+    } as unknown as AuthorizedAccountsApiClient);
+    try {
+      service.flush();
+      await vi.waitFor(() => expect(entry(clipId).startMs).toBe(89_000));
+      expect(entry(clipId).endMs).toBe(180_000);
+    } finally {
+      service.stop();
+    }
+  });
+
+  it('discards an impossible split on pull and keeps later edits', () => {
+    splitEntry(realm, playlistId, clipId, 90_000, 300_000);
+    setEntryDescription(realm, playlistId, wholeId, 'Encore');
+    const remote = structuredClone(snapshot);
+    remote.revision++;
+    remote.segments[0].entries[0].start_ms = 89_000;
+    realm.write(() => applySnapshot(realm, playlist(), remote));
+    expect(playlist().appliedRevision).toBe(4);
+    expect(playlist().entryCount).toBe(2);
+    expect(entry(clipId).endMs).toBe(180_000);
+    expect(unsent()).toEqual([{ type: 'update_entry', entryId: wholeId, description: 'Encore' }]);
+  });
+
+  it('keeps the surviving clip when another device deletes the first half of a pending join', () => {
+    const remote = structuredClone(snapshot);
+    remote.segments[0].entries[1].start_ms = 180_000;
+    realm.write(() => applySnapshot(realm, playlist(), remote));
+    expect(joinEntries(realm, playlistId, clipId, wholeId)).toBe(true);
+    remote.segments[0].entries.shift();
+    remote.revision++;
+    realm.write(() => applySnapshot(realm, playlist(), remote));
+    expect(entry(wholeId).live).toBe(true);
+    expect(unsent()).toEqual([]);
+  });
+
   it('resyncs owned and followed ranges skipped by an older build at the same revision', async () => {
     const followedEntryId = createUuidV7TypedId('playlist_entry');
     const published = {
@@ -147,26 +264,12 @@ describe('playlist range sync', () => {
         entry(id).startMs = undefined;
       }
     });
-    const account = {
-      scopeId: owner,
-      userId: owner,
-      generation: 1,
-      nativeSessionId: 'session',
-      isAuthenticated: true,
-    };
     const api = {
       request: async () => snapshot,
       requestAnonymously: async () => published,
     } as unknown as AuthorizedAccountsApiClient;
-    const service = new PlaylistSyncService(realm, api, {
-      capture: () => account,
-      getSnapshot: () => account,
-      subscribe: () => () => {},
-      isCurrent: () => true,
-    });
-    service.start();
+    const service = startSync(api);
     try {
-      service.updateEnvironment({ account, appIsActive: true, canMakeNetworkRequests: true });
       expect(service.resyncPlaylists()).toBe(2);
       await vi.waitFor(() => {
         expect(entry(clipId).startMs).toBe(60000);

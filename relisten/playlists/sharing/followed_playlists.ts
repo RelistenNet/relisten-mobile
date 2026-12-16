@@ -2,7 +2,7 @@ import Realm from 'realm';
 import { FavoriteSyncState } from '@/relisten/realm/models/library/favorite_sync_state';
 import { Playlist } from '@/relisten/realm/models/playlists/playlist';
 import { writeEntryRow, writeSegmentRow } from '@/relisten/playlists/guide/guide_rows';
-import { crossfadeOf } from '@/relisten/playlists/sync/playlist_wire';
+import { entryFromWire, crossfadeOf } from '@/relisten/playlists/sync/playlist_wire';
 import {
   deletePlaylistRows,
   playlistRows,
@@ -210,15 +210,7 @@ function writeFollowedSnapshot(realm: Realm, playlist: Playlist, snapshot: Publi
     });
     for (const entry of segment.entries) {
       entryIds.add(entry.entry_id);
-      writeEntryRow(realm, playlistId, {
-        entryId: entry.entry_id,
-        segmentId: segment.segment_id,
-        trackId: entry.track_id ?? undefined,
-        rank: entry.rank,
-        description: entry.description ?? undefined,
-        startMs: entry.start_ms ?? undefined,
-        endMs: entry.end_ms ?? undefined,
-      });
+      writeEntryRow(realm, playlistId, entryFromWire(segment.segment_id, entry));
     }
   }
 

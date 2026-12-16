@@ -41,7 +41,10 @@ import {
   type GuideTextContext,
   sanitizeGuideMarkdown,
 } from '@/relisten/playlists/guide/guide_markdown';
-import type { PlaylistSnapshotResponse } from '@/relisten/playlists/sync/playlist_wire';
+import {
+  entryFromWire,
+  type PlaylistSnapshotResponse,
+} from '@/relisten/playlists/sync/playlist_wire';
 import { type EntryRange, playedSeconds } from '@/relisten/playlists/playlist_ranges';
 
 export { trackIdForSourceTrack };
@@ -290,25 +293,10 @@ function snapshotRows(segments: PlaylistSnapshotResponse['segments']) {
       descriptions.set(segment.segment_id, segment.description);
     }
     for (const entry of segment.entries) {
-      const state: EntryState = {
-        entryId: entry.entry_id,
-        segmentId: segment.segment_id,
-        rank: entry.rank,
-      };
-      if (entry.track_id) {
-        state.trackId = entry.track_id;
-        trackIds.add(entry.track_id);
-      }
-      if (entry.start_ms != null) {
-        state.startMs = entry.start_ms;
-      }
-      if (entry.end_ms != null) {
-        state.endMs = entry.end_ms;
-      }
-      states.entries.set(entry.entry_id, state);
-      if (entry.description) {
-        descriptions.set(entry.entry_id, entry.description);
-      }
+      const { description, ...state } = entryFromWire(segment.segment_id, entry);
+      if (state.trackId) trackIds.add(state.trackId);
+      states.entries.set(state.entryId, state);
+      if (description) descriptions.set(state.entryId, description);
     }
   }
 

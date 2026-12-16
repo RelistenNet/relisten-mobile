@@ -1,4 +1,8 @@
-import type { NewEntry, PlaylistOperation } from '@/relisten/playlists/playlist_operations';
+import type {
+  EntryState,
+  NewEntry,
+  PlaylistOperation,
+} from '@/relisten/playlists/playlist_operations';
 
 /**
  * Wire shapes for the private playlist API (`/v1/playlists`), from the frozen
@@ -45,6 +49,28 @@ export interface WireEntry {
   end_ms?: number;
 }
 
+interface ServerEntry {
+  entry_id: string;
+  track_id: string | null;
+  rank: string;
+  description?: string | null;
+  start_ms?: number | null;
+  end_ms?: number | null;
+}
+
+/** Both snapshots and upserts carry the whole entry, including cleared fields. */
+export function entryFromWire(segmentId: string, entry: ServerEntry): EntryState {
+  return {
+    entryId: entry.entry_id,
+    segmentId,
+    rank: entry.rank,
+    trackId: entry.track_id ?? undefined,
+    description: entry.description ?? undefined,
+    startMs: entry.start_ms ?? undefined,
+    endMs: entry.end_ms ?? undefined,
+  };
+}
+
 export interface PlaylistSnapshotResponse {
   contract_version: 1;
   playlist_id: string;
@@ -56,14 +82,7 @@ export interface PlaylistSnapshotResponse {
     segment_id: string;
     rank: string;
     description?: string | null;
-    entries: {
-      entry_id: string;
-      track_id: string | null;
-      rank: string;
-      description?: string | null;
-      start_ms?: number | null;
-      end_ms?: number | null;
-    }[];
+    entries: ServerEntry[];
   }[];
   created_at: string;
   updated_at: string;
@@ -88,16 +107,7 @@ export type PlaylistChange =
   // An upsert carries the full current state: an absent or null description means none.
   | { type: 'segment_upserted'; segment_id: string; rank: string; description?: string | null }
   | { type: 'segment_deleted'; segment_id: string }
-  | {
-      type: 'entry_upserted';
-      entry_id: string;
-      segment_id: string;
-      track_id: string | null;
-      rank: string;
-      description?: string | null;
-      start_ms?: number | null;
-      end_ms?: number | null;
-    }
+  | (ServerEntry & { type: 'entry_upserted'; segment_id: string })
   | { type: 'entry_deleted'; entry_id: string };
 
 export interface PlaylistChangesResponse {

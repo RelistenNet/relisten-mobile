@@ -51,6 +51,16 @@ export interface NewEntry {
 /** The shortest range an entry may play (RelistenApi PlaylistValidation.MinimumRangeMs). */
 export const MIN_RANGE_MS = 5000;
 
+export function canJoin(first: EntryState, next?: EntryState) {
+  return (
+    !!first.trackId &&
+    next?.trackId === first.trackId &&
+    first.endMs != null &&
+    next.startMs != null &&
+    first.endMs <= next.startMs
+  );
+}
+
 export type EntryDestination =
   | { segmentId: string; afterEntryId?: string; beforeEntryId?: string }
   | { newSegmentId: string; afterSegmentId?: string; beforeSegmentId?: string };
@@ -83,6 +93,8 @@ export type PlaylistOperation =
    */
   | {
       type: 'update_entry';
+      /** Local only. Split inserts this entry next, Join deletes it. */
+      pairedEntryId?: string;
       entryId: string;
       description?: string | null;
       startMs?: number | null;
@@ -258,10 +270,7 @@ function updateEntry(
   if (!entry) {
     return result('target_missing');
   }
-  const patched = (value: number | null | undefined, current: number | undefined) =>
-    value === undefined ? current : (value ?? undefined);
-  const description =
-    op.description !== undefined ? (op.description ?? undefined) : entry.description;
+  const description = patched(op.description, entry.description);
   const startMs = patched(op.startMs, entry.startMs);
   const endMs = patched(op.endMs, entry.endMs);
   if (!entry.trackId && !description) {
@@ -275,7 +284,11 @@ function updateEntry(
   }
 
   const changes = emptyChanges();
-  changes.upsertEntries.push(withRange(withDescription(entry, description), startMs, endMs));
+  const next = { ...entry, description, startMs, endMs };
+  if (description === undefined) delete next.description;
+  if (startMs === undefined) delete next.startMs;
+  if (endMs === undefined) delete next.endMs;
+  changes.upsertEntries.push(next);
   return result('applied', changes);
 }
 
@@ -435,21 +448,11 @@ function withDescription<T extends { description?: string }>(row: T, description
   return description ? { ...next, description } : next;
 }
 
-/** Sets or clears a range's ends, leaving no explicit `undefined` keys behind. */
-function withRange<T extends { startMs?: number; endMs?: number }>(
-  row: T,
-  startMs?: number,
-  endMs?: number
-): T {
-  const next = { ...row };
-  delete next.startMs;
-  delete next.endMs;
-  return {
-    ...next,
-    ...(startMs !== undefined && { startMs }),
-    ...(endMs !== undefined && { endMs }),
-  };
+function patched<T>(value: T | null | undefined, current: T | undefined) {
+  return value === undefined ? current : (value ?? undefined);
 }
+
+export class InvalidRangeError extends Error {}
 
 /** The server's rule for a range (PlaylistValidation.CheckRange); it refuses the whole batch. */
 function checkRange(
@@ -467,7 +470,7 @@ function checkRange(
     throw new Error('A range cannot start before the file does.');
   }
   if (endMs !== undefined && endMs - (startMs ?? 0) < MIN_RANGE_MS) {
-    throw new Error('A range must be at least 5 seconds long.');
+    throw new InvalidRangeError('A range must be at least 5 seconds long.');
   }
 }
 

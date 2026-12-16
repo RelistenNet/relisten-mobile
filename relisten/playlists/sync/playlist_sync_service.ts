@@ -17,6 +17,7 @@ import {
 import {
   applyChangesPage,
   applySnapshot,
+  editGroups,
   issueCreateCommand,
   markNeedsSnapshot,
   needsSnapshot,
@@ -33,7 +34,6 @@ import {
   MAX_BATCH_OPERATIONS,
   type OperationBatchResponse,
   type PlaylistChangesResponse,
-  type PlaylistEdit,
   type PlaylistSnapshotResponse,
   toWireOperation,
   type WireOperation,
@@ -564,20 +564,20 @@ export class PlaylistSyncService {
       .sorted('localSequence');
     const batch: WireOperation[] = [];
     let bytes = 0;
-    for (const op of pending) {
-      bytes += op.operationJson.length;
-      if (batch.length >= this.batchLimit || (batch.length > 0 && bytes > MAX_BATCH_BYTES)) {
+    for (const group of editGroups(pending)) {
+      for (const { row } of group) bytes += row.operationJson.length;
+      // Always try the first complete edit, even after a 413 reduced the limit to one.
+      if (
+        batch.length > 0 &&
+        (batch.length + group.length > this.batchLimit || bytes > MAX_BATCH_BYTES)
+      ) {
         break;
       }
-      op.state = 'in_flight';
-      op.attemptCount += 1;
-      batch.push(
-        toWireOperation(
-          op.operationId,
-          op.baseRevision,
-          JSON.parse(op.operationJson) as PlaylistEdit
-        )
-      );
+      for (const { row, edit } of group) {
+        row.state = 'in_flight';
+        row.attemptCount += 1;
+        batch.push(toWireOperation(row.operationId, row.baseRevision, edit));
+      }
     }
     return batch;
   }
@@ -678,6 +678,10 @@ export class PlaylistSyncService {
         }
         return;
       case 'refuse':
+        // A range may have become invalid before we pulled the other device's edit.
+        if (problemCode(error) === 'invalid_playlist_operation') {
+          this.refreshRequested.add(playlistId);
+        }
         for (const op of sent) {
           op.state = 'needs_attention';
           op.lastErrorCode = problemCode(error) ?? 'rejected';

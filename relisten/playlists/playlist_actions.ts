@@ -3,8 +3,8 @@ import Realm from 'realm';
 import { Playlist } from '@/relisten/realm/models/playlists/playlist';
 import {
   MIN_RANGE_MS,
+  canJoin,
   orderedGroups,
-  type EntryState,
   type PlaylistGroup,
   type PlaylistOperation,
   type PlaylistSnapshot,
@@ -12,8 +12,7 @@ import {
 import {
   appendSegment,
   applyOperations,
-  entryDescriptionEdit,
-  entryRangeEdit,
+  entryEdit,
   groupCopies,
   insertProseSegment,
   insertTextBlock,
@@ -174,7 +173,7 @@ export function setEntryDescription(
   entryId: string,
   description: string | null
 ): boolean {
-  return edit(realm, playlistId, [entryDescriptionEdit(entryId, description)]);
+  return edit(realm, playlistId, [entryEdit(entryId, { description })]);
 }
 
 /**
@@ -187,7 +186,8 @@ export function setEntryRange(
   entryId: string,
   range: { startMs?: number | null; endMs?: number | null }
 ): boolean {
-  return edit(realm, playlistId, [entryRangeEdit(entryId, range)]);
+  if (range.startMs === undefined && range.endMs === undefined) return false;
+  return edit(realm, playlistId, [entryEdit(entryId, range)]);
 }
 
 /** Split one occurrence and keep both pieces together when shuffled. */
@@ -207,15 +207,16 @@ export function splitEntry(
     Math.min(entry.endMs ?? durationMs, durationMs) - split < MIN_RANGE_MS
   )
     return false;
+  const pairedEntryId = newEntryId();
   return edit(realm, playlistId, [
-    entryRangeEdit(entryId, { endMs: split }),
+    entryEdit(entryId, { endMs: split, pairedEntryId }),
     {
       type: 'insert_entries',
       segmentId: entry.segmentId,
       afterEntryId: entryId,
       entries: [
         {
-          entryId: newEntryId(),
+          entryId: pairedEntryId,
           trackId: entry.trackId,
           startMs: split,
           endMs: entry.endMs,
@@ -223,16 +224,6 @@ export function splitEntry(
       ],
     },
   ]);
-}
-
-export function canJoin(first: EntryState, next?: EntryState) {
-  return (
-    !!first.trackId &&
-    next?.trackId === first.trackId &&
-    first.endMs != null &&
-    next.startMs != null &&
-    first.endMs <= next.startMs
-  );
 }
 
 /** Re-check adjacency at commit time. Joining restores the skipped audio between clips. */
@@ -244,12 +235,11 @@ export function joinEntries(realm: Realm, playlistId: string, entryId: string, n
   if (!next || next.entryId !== nextId || !canJoin(entry, next)) return false;
   const description = [entry.description, next.description].filter(Boolean).join('\n\n');
   return edit(realm, playlistId, [
-    {
-      type: 'update_entry',
-      entryId,
+    entryEdit(entryId, {
       endMs: next.endMs ?? null,
-      ...(next.description ? { description } : {}),
-    },
+      description: next.description ? description : undefined,
+      pairedEntryId: nextId,
+    }),
     { type: 'delete_entry', entryId: nextId },
   ]);
 }

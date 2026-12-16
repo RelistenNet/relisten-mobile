@@ -266,29 +266,21 @@ export function segmentDescriptionEdit(
   return { type: 'update_segment', segmentId, description: guideText(description) ?? null };
 }
 
-/** Sets or clears a track's note, or changes a text block's text (which can't be cleared). */
-export function entryDescriptionEdit(
-  entryId: string,
-  description: string | null
-): PlaylistOperation {
-  return { type: 'update_entry', entryId, description: guideText(description) ?? null };
-}
+type EntryUpdate = Extract<PlaylistOperation, { type: 'update_entry' }>;
 
-/**
- * Sets the part of its file a track entry plays, in ms. `null` clears an end
- * (back to the file's start or end); an absent one is left as it is.
- */
-export function entryRangeEdit(
+/** Omitted fields survive, null clears them. Validate the combined note on Join too. */
+export function entryEdit(
   entryId: string,
-  range: { startMs?: number | null; endMs?: number | null }
-): PlaylistOperation {
-  const whole = (ms: number | null | undefined) => (ms == null ? ms : Math.round(ms));
-  return {
-    type: 'update_entry',
-    entryId,
-    ...(range.startMs !== undefined && { startMs: whole(range.startMs) }),
-    ...(range.endMs !== undefined && { endMs: whole(range.endMs) }),
-  };
+  patch: Omit<EntryUpdate, 'type' | 'entryId'>
+): EntryUpdate {
+  const edit: EntryUpdate = { type: 'update_entry', entryId };
+  if (patch.description !== undefined) edit.description = guideText(patch.description) ?? null;
+  if (patch.startMs !== undefined) {
+    edit.startMs = patch.startMs === null ? null : Math.round(patch.startMs);
+  }
+  if (patch.endMs !== undefined) edit.endMs = patch.endMs === null ? null : Math.round(patch.endMs);
+  if (patch.pairedEntryId) edit.pairedEntryId = patch.pairedEntryId;
+  return edit;
 }
 
 /** Inserts a text block into a group, after or before an entry. */

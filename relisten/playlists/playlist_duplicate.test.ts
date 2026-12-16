@@ -19,7 +19,7 @@ import {
   duplicatePlaylist,
   insertProseSegment,
   insertTextBlock,
-  entryDescriptionEdit,
+  entryEdit,
   readPlaylistSnapshot,
   updatePlaylistDetails,
 } from '@/relisten/playlists/playlist_repository';
@@ -61,7 +61,7 @@ describe('duplicatePlaylist', () => {
     const linkedTrack = second.entries[1].entryId;
     applyOperations(realm, playlistId, [
       { type: 'update_segment', segmentId: first.segment.segmentId, description: 'Opener' },
-      entryDescriptionEdit(first.entries[0].entryId, 'Listen for the jam'),
+      entryEdit(first.entries[0].entryId, { description: 'Listen for the jam' }),
       insertTextBlock(second.segment.segmentId, `[Here](#entry=${linkedTrack}&t=1:00)`, {
         afterEntryId: linkedTrack,
       }),

@@ -14,6 +14,9 @@ import {
 import {
   applyChanges,
   applyPlaylistOperation,
+  InvalidRangeError,
+  canJoin,
+  sortedEntriesOf,
   type EntryState,
   orderedGroups,
   type PlaylistChanges,
@@ -38,7 +41,7 @@ import {
   writeRange,
   writeSegmentRow,
 } from '@/relisten/playlists/guide/guide_rows';
-import { crossfadeOf, wireEntries } from '@/relisten/playlists/sync/playlist_wire';
+import { entryFromWire, crossfadeOf, wireEntries } from '@/relisten/playlists/sync/playlist_wire';
 
 /**
  * Durable sync state for account playlists. Every function here runs inside a
@@ -519,7 +522,11 @@ export function rebuildDisplayed(realm: Realm, playlistId: string) {
 
   const { segments: segmentRows, entries: entryRows } = playlistRows(realm, playlistId);
   const state = readCanonical(playlist, segmentRows, entryRows);
-  replayOverlay(state, overlayEdits(realm, playlistId));
+  const overlay = realm
+    .objects(PlaylistOperation)
+    .filtered('playlistId == $0 AND state IN $1', playlistId, OVERLAY_STATES)
+    .sorted('localSequence');
+  replayOverlay(realm, state, overlay);
 
   writeRebuilt(
     realm,
@@ -623,14 +630,69 @@ function readCanonical(
   };
 }
 
-/** Applies the overlay to the working state in order, with the same engine edits use. */
-function replayOverlay(state: WorkingState, edits: PlaylistEdit[]) {
-  for (const edit of edits) {
-    if (edit.type === 'update_metadata') {
-      Object.assign(state, applyMetadata(state, edit));
-      continue;
+interface StoredEdit {
+  row: PlaylistOperation;
+  edit: PlaylistEdit;
+}
+
+/** Keep a Split or Join together when replaying edits and when cutting a batch.
+ * After a server response either half may already have left the outbox. */
+export function* editGroups(rows: Iterable<PlaylistOperation>): Generator<StoredEdit[]> {
+  let first:
+    | { row: PlaylistOperation; edit: Extract<PlaylistEdit, { type: 'update_entry' }> }
+    | undefined;
+  for (const row of rows) {
+    const edit = JSON.parse(row.operationJson) as PlaylistEdit;
+    if (first) {
+      const id = first.edit.pairedEntryId;
+      const matches =
+        (edit.type === 'insert_entries' && edit.entries[0]?.entryId === id) ||
+        (edit.type === 'delete_entry' && edit.entryId === id);
+      yield matches ? [first, { row, edit }] : [first];
+      first = undefined;
+      if (matches) continue;
     }
-    applyChanges(state, applyPlaylistOperation(state, edit).changes);
+    if (edit.type === 'update_entry' && edit.pairedEntryId) first = { row, edit };
+    else yield [{ row, edit }];
+  }
+  if (first) yield [first];
+}
+
+function canReplayPair(state: WorkingState, first: PlaylistEdit, second: PlaylistEdit) {
+  if (first.type !== 'update_entry') return false;
+  const entry = state.entries.get(first.entryId);
+  if (!entry) return false;
+  if (second.type === 'insert_entries') {
+    return entry.segmentId === second.segmentId && entry.endMs === second.entries[0].endMs;
+  }
+  const tracks = sortedEntriesOf(state, entry.segmentId).filter((e) => e.trackId);
+  const next = tracks[tracks.indexOf(entry) + 1];
+  return (
+    next?.entryId === first.pairedEntryId &&
+    canJoin(entry, next) &&
+    next.endMs === (first.endMs ?? undefined)
+  );
+}
+
+function replayOverlay(realm: Realm, state: WorkingState, rows: Iterable<PlaylistOperation>) {
+  for (const group of editGroups(rows)) {
+    const [first, second] = group;
+    try {
+      if (!second || canReplayPair(state, first.edit, second.edit)) {
+        for (const { edit } of group) {
+          if (edit.type === 'update_metadata') Object.assign(state, applyMetadata(state, edit));
+          else applyChanges(state, applyPlaylistOperation(state, edit).changes);
+        }
+        continue;
+      }
+    } catch (error) {
+      // The other end moved and the pending range would now be too short.
+      if (!(error instanceof InvalidRangeError)) throw error;
+    }
+    // Keep the confirmed version. Sent edits still need their receipts or revisions.
+    for (const { row } of group) {
+      if (row.state !== 'acknowledged' && row.state !== 'in_flight') realm.delete(row);
+    }
   }
 }
 
@@ -669,14 +731,6 @@ function writeRebuilt<Row extends PlaylistSegment | PlaylistEntry, State>(
     }
     create(state);
   }
-}
-
-function overlayEdits(realm: Realm, playlistId: string): PlaylistEdit[] {
-  return realm
-    .objects(PlaylistOperation)
-    .filtered('playlistId == $0 AND state IN $1', playlistId, OVERLAY_STATES)
-    .sorted('localSequence')
-    .map((op) => JSON.parse(op.operationJson) as PlaylistEdit);
 }
 
 function applyMetadata(
@@ -767,15 +821,7 @@ export function applySnapshot(
     });
     for (const entry of segment.entries) {
       entryIds.add(entry.entry_id);
-      upsertCanonicalEntry(realm, playlistId, {
-        entryId: entry.entry_id,
-        segmentId: segment.segment_id,
-        trackId: entry.track_id ?? undefined,
-        rank: entry.rank,
-        description: entry.description ?? undefined,
-        startMs: entry.start_ms ?? undefined,
-        endMs: entry.end_ms ?? undefined,
-      });
+      upsertCanonicalEntry(realm, playlistId, entryFromWire(segment.segment_id, entry));
     }
   }
 
@@ -863,15 +909,7 @@ export function applyChangesPage(realm: Realm, playlist: Playlist, page: Playlis
           break;
         }
         case 'entry_upserted':
-          upsertCanonicalEntry(realm, playlistId, {
-            entryId: change.entry_id,
-            segmentId: change.segment_id,
-            trackId: change.track_id ?? undefined,
-            rank: change.rank,
-            description: change.description ?? undefined,
-            startMs: change.start_ms ?? undefined,
-            endMs: change.end_ms ?? undefined,
-          });
+          upsertCanonicalEntry(realm, playlistId, entryFromWire(change.segment_id, change));
           break;
         case 'entry_deleted': {
           const entry = realm.objectForPrimaryKey(PlaylistEntry, change.entry_id);

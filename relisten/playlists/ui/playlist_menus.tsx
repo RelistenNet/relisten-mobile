@@ -1,3 +1,4 @@
+import { canJoin } from '../playlist_operations';
 import { PlayerQueueTrack } from '@/relisten/player/relisten_player_queue';
 import { useRelistenPlayerCurrentTrack } from '@/relisten/player/relisten_player_queue_hooks';
 import { playbackSource, PlaybackSource } from '@/relisten/player/shared_state';
@@ -10,7 +11,6 @@ import { NativeMenuView, type MenuAction } from '@/relisten/components/menus/nat
 import { useRelistenPlayer } from '@/relisten/player/relisten_player_hooks';
 import { useRealm } from '@/relisten/realm/schema';
 import {
-  canJoin,
   joinEntries,
   splitEntry,
   keepWithAbove,
