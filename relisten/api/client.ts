@@ -292,7 +292,7 @@ export class RelistenApiClient {
       return existing.promise as Promise<RelistenApiResponse<T>>;
     }
     if (existing) existing.superseded = true;
-    const request = { superseded: false, promise: this.fetch<T>(path) };
+    const request = { superseded: false, promise: this.fetch<T>(path, options?.force) };
     this.requests.set(path, request);
     try {
       const response = await request.promise;
@@ -306,9 +306,9 @@ export class RelistenApiClient {
     }
   }
 
-  private async fetch<T>(path: string): Promise<RelistenApiResponse<T>> {
+  private async fetch<T>(path: string, force?: boolean): Promise<RelistenApiResponse<T>> {
     try {
-      const data = await this.transport.getJson<T>(path);
+      const data = await this.transport.getJson<T>(path, force);
       return { type: RelistenApiResponseType.OnlineRequestCompleted, data };
     } catch (error) {
       return this.failure(error);

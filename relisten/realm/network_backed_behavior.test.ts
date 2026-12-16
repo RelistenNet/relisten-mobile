@@ -118,6 +118,19 @@ describe('repository request execution', () => {
     vi.useRealTimers();
   });
 
+  it('revalidates the HTTP cache on manual refresh and allows ordinary reads to reuse it', async () => {
+    fetch.mockImplementation(async (_, init) => {
+      const revalidate = new Headers(init?.headers).get('Cache-Control') === 'max-age=0';
+      return body(revalidate ? 'Correction' : 'Cached title');
+    });
+    const executor = repository.sharedExecutor(api);
+    await executor.refresh();
+    expect(executor.currentResults().data[0].title).toBe('Cached title');
+    await executor.refresh(true);
+    expect(executor.currentResults().data[0].title).toBe('Correction');
+    executor.tearDown();
+  });
+
   it('keeps fetching separate from Realm application and accepts bodies without ETags', async () => {
     fetch.mockImplementation(
       async () => new Response(JSON.stringify({ id, title: 'No validator' }))

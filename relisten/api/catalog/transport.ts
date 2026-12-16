@@ -101,13 +101,16 @@ export class CatalogTransport {
     }
   }
 
-  async getJson<T>(path: string): Promise<T> {
+  async getJson<T>(path: string, force = false): Promise<T> {
     if (!path.startsWith('/') || path.startsWith('//')) {
       throw new CatalogProtocolError('Catalog paths must be origin-relative');
     }
 
     const url = `${this.apiBase}/v4${path}`;
     const headers = new Headers({ Accept: 'application/json' });
+    // On iOS no-cache returned fresh data but left the old response in URLCache.
+    // Revalidate the same URL so reopening the screen also gets the new body.
+    if (force) headers.set('Cache-Control', 'max-age=0');
     const response = await this.fetchGet(url, headers);
 
     if (!response.ok) {
