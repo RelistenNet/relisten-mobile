@@ -21,6 +21,8 @@ import { ScrollScreen } from '@/relisten/components/screens/ScrollScreen';
 import { SectionHeader } from '@/relisten/components/section_header';
 import { ArtistShowsByMomentumTray } from '@/relisten/pages/artist/artist_shows_by_momentum_tray';
 import { ArtistShowsOnThisDayTray } from '@/relisten/pages/artist/artist_shows_on_this_day_tray';
+import { useCollections } from '@/relisten/realm/models/collection_repo';
+import { CollectionLinks } from '@/relisten/pages/collections/collection_links';
 import { LegacyDataMigrationModal } from '@/relisten/pages/legacy_migration';
 import { selectFeaturedArtists } from '@/relisten/pages/tab_roots/featured_artists';
 import { Artist } from '@/relisten/realm/models/artist';
@@ -72,6 +74,7 @@ const FavoritesSectionHeader = ({ favorites }: { favorites: Artist[] }) => {
 
 type ArtistsListProps = {
   artists: Realm.Results<Artist>;
+  collections: ReturnType<typeof useCollections>['data'];
 };
 
 const FEATURED_ARTISTS_FILTER_OPTIONS: FilteringOptions<ArtistSortKey> = {
@@ -128,7 +131,7 @@ const FavoritesEmptyState = ({ onViewAll }: { onViewAll: () => void }) => {
   );
 };
 
-const OnlineArtistsListContent = ({ artists }: { artists: Realm.Results<Artist> }) => {
+const OnlineArtistsListContent = ({ artists, collections }: ArtistsListProps) => {
   const router = useRouter();
   const groupSegment = useGroupSegment();
   const { filter } = useFilters<ArtistSortKey, Artist>();
@@ -230,32 +233,41 @@ const OnlineArtistsListContent = ({ artists }: { artists: Realm.Results<Artist> 
         return <SectionHeader title={sectionTitle} />;
       }}
       ListHeaderComponent={
-        favoritesForSection.length === 0 ? (
-          <FavoritesEmptyState onViewAll={() => router.push(allArtistsRoute)} />
-        ) : undefined
+        <View>
+          <CollectionLinks data={collections} />
+          {favoritesForSection.length === 0 && (
+            <FavoritesEmptyState onViewAll={() => router.push(allArtistsRoute)} />
+          )}
+        </View>
       }
       pullToRefresh
     />
   );
 };
 
-const ArtistsList = ({ artists }: ArtistsListProps) => {
+const ArtistsList = (props: ArtistsListProps) => {
   return (
     <FilteringProvider filters={ARTIST_SORT_FILTERS} options={FEATURED_ARTISTS_FILTER_OPTIONS}>
-      <OnlineArtistsListContent artists={artists} />
+      <OnlineArtistsListContent {...props} />
     </FilteringProvider>
   );
 };
 
 function ArtistsRootPage() {
   const results = useArtists();
+  const collections = useCollections();
+  // Collection errors stay local to the optional header. A pull refreshes both requests.
+  const refresh = (force?: boolean) => {
+    results.refresh(force);
+    collections.refresh(force);
+  };
   const groupSegment = useGroupSegment();
   const { data: artists } = results;
   const downloadsCount = useRemainingDownloadsCount();
 
   return (
     <ScrollScreen>
-      <RefreshContextProvider networkBackedResults={results}>
+      <RefreshContextProvider networkBackedResults={{ ...results, refresh }}>
         {downloadsCount > 0 && (
           <TouchableOpacity>
             <Link
@@ -269,7 +281,7 @@ function ArtistsRootPage() {
           </TouchableOpacity>
         )}
 
-        <ArtistsList artists={artists} />
+        <ArtistsList artists={artists} collections={collections.data} />
       </RefreshContextProvider>
       <LegacyDataMigrationModal />
     </ScrollScreen>
