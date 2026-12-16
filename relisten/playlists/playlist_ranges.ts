@@ -1,3 +1,5 @@
+import type { PlaylistRowEntry, PlaylistRowGroup } from './playlist_hooks';
+import type { SourceTrack } from '@/relisten/realm/models/source_track';
 import { MIN_RANGE_MS } from '@/relisten/playlists/playlist_operations';
 import { trackDuration } from '@/relisten/util/duration';
 
@@ -93,4 +95,52 @@ export function parseTypedTime(text: string): number | null {
     return null;
   }
   return value.split(':').reduce((total, part) => total * 60 + Number(part), 0);
+}
+
+/** A split in one track or consecutive files of a live recording has no audible cut. */
+export function isContinuous(
+  from: SourceTrack,
+  endMs: number | null | undefined,
+  to: SourceTrack,
+  startMs: number | null | undefined
+) {
+  if (from.uuid === to.uuid) return endMs != null && endMs === startMs;
+  return (
+    endMs == null &&
+    startMs == null &&
+    from.sourceUuid === to.sourceUuid &&
+    from.trackPosition + 1 === to.trackPosition
+  );
+}
+
+export const PREVIEW_MS = 10_000;
+
+/** Listen to the first or last ten seconds inside the unsaved selection. */
+export function previewWindow(side: 'start' | 'end', start: number, end: number) {
+  return side === 'start'
+    ? { start, end: Math.min(end, start + PREVIEW_MS) }
+    : { start: Math.max(start, end - PREVIEW_MS), end };
+}
+
+/** Offer the control when the playlist has a cut in its authored order. */
+export function hasCrossfadeTransition(groups: PlaylistRowGroup[]) {
+  let previous: PlaylistRowEntry | undefined;
+  for (const group of groups) {
+    for (const row of group.entries) {
+      if (row.status !== 'playable' || !row.sourceTrack) continue;
+      if (
+        previous?.sourceTrack &&
+        !isContinuous(
+          previous.sourceTrack,
+          previous.entry.endMs,
+          row.sourceTrack,
+          row.entry.startMs
+        )
+      ) {
+        return true;
+      }
+      previous = row;
+    }
+  }
+  return false;
 }

@@ -1,8 +1,11 @@
+import type { PlaylistRowGroup } from './playlist_hooks';
 import { describe, expect, it } from 'vitest';
 import '@/relisten/util/dayjs_setup';
 import {
+  hasCrossfadeTransition,
   isTrimmed,
   parseTypedTime,
+  previewWindow,
   playedSeconds,
   rangeLabel,
   rangeSeconds,
@@ -51,4 +54,31 @@ describe('playlist ranges', () => {
     expect(parseTypedTime('soon')).toBeNull();
     expect(parseTypedTime('')).toBeNull();
   });
+});
+
+it('previews only kept audio up to the draft cut, including short clips and fractional times', () => {
+  expect(previewWindow('end', 1170000, 1450250)).toEqual({ start: 1440250, end: 1450250 });
+  for (const side of ['start', 'end'] as const) {
+    expect(previewWindow(side, 1170000, 1176500)).toEqual({ start: 1170000, end: 1176500 });
+  }
+});
+
+it('offers crossfade for a cut between shows even without trims, and skips a continuous recording', () => {
+  const group = (sourceUuid: string, trackPosition: number) =>
+    ({
+      entries: [
+        {
+          status: 'playable',
+          entry: {},
+          sourceTrack: { uuid: sourceUuid + trackPosition, sourceUuid, trackPosition },
+        },
+      ],
+    }) as PlaylistRowGroup;
+  const first = group('show-a', 1);
+  const next = group('show-a', 2);
+  expect(hasCrossfadeTransition([first])).toBe(false);
+  expect(hasCrossfadeTransition([first, next])).toBe(false);
+  expect(hasCrossfadeTransition([first, group('show-b', 2)])).toBe(true);
+  next.entries[0].entry.startMs = 30000;
+  expect(hasCrossfadeTransition([first, next])).toBe(true);
 });

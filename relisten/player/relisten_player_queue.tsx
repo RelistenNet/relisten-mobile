@@ -1,3 +1,4 @@
+import { isContinuous } from '@/relisten/playlists/playlist_ranges';
 import { DEFAULT_CROSSFADE_MS } from '@/relisten/playlists/sync/playlist_wire';
 import { trackDuration } from '@/relisten/util/duration';
 import { RelistenStreamable } from '@/modules/relisten-audio-player';
@@ -64,16 +65,8 @@ export function transitionMs(from: PlayerQueueTrack | undefined, to: PlayerQueue
   if (!from || from.identifier === to.identifier) return 0;
   const a = from.playlistContext;
   const b = to.playlistContext;
-  const sameTrack = from.sourceTrack.uuid === to.sourceTrack.uuid;
-  if (sameTrack && a?.endMs != null && a.endMs === b?.startMs) return 0;
+  if (isContinuous(from.sourceTrack, a?.endMs, to.sourceTrack, b?.startMs)) return 0;
   const trimmed = a?.endMs != null || b?.startMs != null;
-  if (
-    !sameTrack &&
-    !trimmed &&
-    from.sourceTrack.sourceUuid === to.sourceTrack.sourceUuid &&
-    from.sourceTrack.trackPosition + 1 === to.sourceTrack.trackPosition
-  )
-    return 0;
   if (a?.crossfadeMs != null && b?.crossfadeMs != null && a.playlistId === b.playlistId) {
     return b.crossfadeMs;
   }

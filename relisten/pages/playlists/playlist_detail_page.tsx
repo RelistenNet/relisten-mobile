@@ -1,3 +1,4 @@
+import { hasCrossfadeTransition } from '@/relisten/playlists/playlist_ranges';
 import { DEFAULT_CROSSFADE_MS } from '@/relisten/playlists/sync/playlist_wire';
 import { hasPublicPlaylistAudience } from '@/relisten/playlists/playlist_audience';
 import { usePublicPlaylistAudience } from '@/relisten/playlists/ui/playlist_audience';
@@ -288,7 +289,11 @@ export default function PlaylistDetailPage() {
           onTopRowChange={reportTopRow}
           header={
             <EditHeader
-              crossfadeMs={playlist.crossfadeMs ?? DEFAULT_CROSSFADE_MS}
+              crossfadeMs={
+                hasCrossfadeTransition(allGroups)
+                  ? (playlist.crossfadeMs ?? DEFAULT_CROSSFADE_MS)
+                  : undefined
+              }
               onFade={(crossfadeMs) => updatePlaylistDetails(realm, playlistId, { crossfadeMs })}
               initialDraft={initialDraft}
               onChange={updateDraft}
@@ -377,7 +382,7 @@ function EditHeader({
   onAddText: () => void;
   onAddTracks: () => void;
   initialDraft: Draft;
-  crossfadeMs: number;
+  crossfadeMs?: number;
   onFade: (ms: number) => void;
   onChange: (field: keyof Draft, text: string) => void;
   nameInput: React.RefObject<TextInputInstance | null>;
@@ -404,7 +409,7 @@ function EditHeader({
         defaultValue={initialDraft.description}
         onChangeText={(description) => onChange('description', description)}
       />
-      {Platform.OS === 'ios' && (
+      {Platform.OS === 'ios' && crossfadeMs != null && (
         <View className="mt-4">
           <RelistenText className="mb-2 font-semibold">Crossfade</RelistenText>
           <View className="flex-row rounded-xl bg-relisten-blue-800 p-1">
@@ -429,8 +434,7 @@ function EditHeader({
               })}
           </View>
           <RelistenText className="mt-2 text-sm text-gray-400">
-            Continuous audio stays gapless. Other transitions use this setting when you play the
-            playlist.
+            As one track fades out, the next fades in.
           </RelistenText>
         </View>
       )}
