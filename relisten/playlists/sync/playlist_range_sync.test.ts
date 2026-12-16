@@ -1,4 +1,7 @@
 /// <reference types="node" />
+import { PlaylistSyncService } from './playlist_sync_service';
+import { storeConfirmedFollow } from '../sharing/followed_playlists';
+import type { AuthorizedAccountsApiClient } from '@/relisten/accounts/api/accounts_api_client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import Realm from 'realm';
 import { mkdtempSync, rmSync } from 'node:fs';
@@ -13,7 +16,7 @@ import {
   PLAYLIST_REALM_MODELS,
 } from '@/relisten/realm/models/playlists/playlist';
 import { setEntryRange } from '@/relisten/playlists/playlist_actions';
-import { parseUuidTypedId } from '@/relisten/util/typed_uuid_id';
+import { createUuidV7TypedId, parseUuidTypedId } from '@/relisten/util/typed_uuid_id';
 import {
   appendOperation,
   applyChangesPage,
@@ -27,6 +30,8 @@ import {
   type PlaylistSnapshotResponse,
   toWireOperation,
 } from './playlist_wire';
+
+vi.mock('@/relisten/util/logging', () => ({ log: { extend: () => console } }));
 
 vi.mock('expo-crypto', () => ({
   getRandomValues: (bytes: Uint8Array<ArrayBuffer>) => globalThis.crypto.getRandomValues(bytes),
@@ -106,6 +111,58 @@ describe('playlist range sync', () => {
   afterEach(() => {
     realm.close();
     rmSync(directory, { recursive: true, force: true });
+  });
+
+  it('resyncs owned and followed ranges skipped by an older build at the same revision', async () => {
+    const followedEntryId = createUuidV7TypedId('playlist_entry');
+    const published = {
+      ...snapshot,
+      playlist_id: createUuidV7TypedId('playlist'),
+      owner: { id: createUuidV7TypedId('user'), username: 'another' },
+      public_code: '0123456789abcdef0123456789abcdef',
+      segments: [
+        {
+          segment_id: createUuidV7TypedId('playlist_segment'),
+          rank: 'a0',
+          entries: [{ entry_id: followedEntryId, track_id: trackId, rank: 'a0', start_ms: 42000 }],
+        },
+      ],
+    };
+    realm.write(() => {
+      storeConfirmedFollow(realm, owner, published);
+      for (const id of [clipId, followedEntryId]) {
+        entry(id).canonicalStartMs = undefined;
+        entry(id).startMs = undefined;
+      }
+    });
+    const account = {
+      scopeId: owner,
+      userId: owner,
+      generation: 1,
+      nativeSessionId: 'session',
+      isAuthenticated: true,
+    };
+    const api = {
+      request: async () => snapshot,
+      requestAnonymously: async () => published,
+    } as unknown as AuthorizedAccountsApiClient;
+    const service = new PlaylistSyncService(realm, api, {
+      capture: () => account,
+      getSnapshot: () => account,
+      subscribe: () => () => {},
+      isCurrent: () => true,
+    });
+    service.start();
+    try {
+      service.updateEnvironment({ account, appIsActive: true, canMakeNetworkRequests: true });
+      expect(service.resyncPlaylists()).toBe(2);
+      await vi.waitFor(() => {
+        expect(entry(clipId).startMs).toBe(60000);
+        expect(entry(followedEntryId).startMs).toBe(42000);
+      });
+    } finally {
+      service.stop();
+    }
   });
 
   it('stores a snapshot’s ranges and crossfade as confirmed and displayed', () => {

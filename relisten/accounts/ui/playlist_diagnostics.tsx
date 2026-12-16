@@ -1,3 +1,6 @@
+import { usePlaylistSyncService } from '@/relisten/realm/root_services';
+import { RelistenButton } from '@/relisten/components/relisten_button';
+import { showToast } from '@/relisten/components/toast';
 import { useAccountScope } from '@/relisten/accounts/account_context';
 import { relativeTime, SettingsRow } from '@/relisten/accounts/ui/settings_list';
 import { DiagnosticRow } from '@/relisten/accounts/ui/favorite_diagnostics';
@@ -63,6 +66,7 @@ export function PlaylistSyncRow() {
  * the play queue came from playlists. Shown under Diagnostics.
  */
 export function PlaylistDiagnostics() {
+  const sync = usePlaylistSyncService();
   const { userId } = useAccountScope();
   const libraryUserId = userId ?? '';
   const playlists = useQuery(Playlist);
@@ -159,6 +163,21 @@ export function PlaylistDiagnostics() {
           label="Queue"
           value={`${fromPlaylists.length} of ${queue.length} from playlists · ${queueLinks.size} ${plur('occurrence group', queueLinks.size)}`}
         />
+      </View>
+      <View className="px-4 py-3">
+        <RelistenButton
+          intent="outline"
+          onPress={() => {
+            const count = sync.resyncPlaylists();
+            showToast(
+              count
+                ? `Requested fresh copies of ${count} ${plur('playlist', count)}`
+                : 'No synced playlists to refresh'
+            );
+          }}
+        >
+          Resync All Playlists
+        </RelistenButton>
       </View>
     </>
   );

@@ -8,7 +8,7 @@ import {
   type AccountScopeSnapshot,
   type AccountScopeSource,
   StaleAccountScopeError,
-} from '@/relisten/accounts/account_context';
+} from '@/relisten/accounts/account_scope_store';
 import {
   Playlist,
   PlaylistCommand,
@@ -149,6 +149,7 @@ export class PlaylistSyncService {
   private readonly followedRetryAt = new Map<string, number>();
   /** Playlists whose screen opened and should be checked on the next pull. */
   private readonly checkRequested = new Set<string>();
+  private readonly refreshRequested = new Set<string>();
   private readonly lastChecked = new Map<string, number>();
   private readonly operations;
   private readonly commands;
@@ -216,6 +217,28 @@ export class PlaylistSyncService {
     }
     this.checkRequested.add(playlistId);
     this.requestRun();
+  }
+
+  /** Re-read snapshots even when an older build cached the same revision without ranges. */
+  resyncPlaylists() {
+    const capture = this.scopes.capture();
+    const userId = capture.userId;
+    if (!capture.isAuthenticated || !userId) return 0;
+    const rows = [
+      ...this.playlists.filtered(
+        'libraryUserId == $0 AND archived == false AND deletedAt == null',
+        userId
+      ),
+    ].filter((p) =>
+      isFollowedBy(p, userId) ? !p.unavailable && !!p.publicCode : p.serverState === 'synced'
+    );
+    // Keep the applied revision for offline reads, pending edits and stale response checks.
+    for (const row of rows) {
+      this.refreshRequested.add(row.playlistId);
+      this.followedRetryAt.delete(row.playlistId);
+    }
+    this.requestRun();
+    return rows.length;
   }
 
   /** Sends pending edits now instead of waiting for the quiet period. */
@@ -702,11 +725,12 @@ export class PlaylistSyncService {
       ...owned.filter((playlist) => requested.has(playlist.playlistId)),
       ...owned.filter((playlist) => !requested.has(playlist.playlistId)),
     ];
-    const toSnapshot = openFirst.filter(needsSnapshot).map((playlist) => playlist.playlistId);
+    const refresh = (p: Playlist) => needsSnapshot(p) || this.refreshRequested.has(p.playlistId);
+    const toSnapshot = openFirst.filter(refresh).map((playlist) => playlist.playlistId);
     const toCatchUp = openFirst
       .filter(
         (playlist) =>
-          !needsSnapshot(playlist) &&
+          !refresh(playlist) &&
           (isBehind(playlist, acknowledged) || requested.has(playlist.playlistId))
       )
       .map((playlist) => playlist.playlistId);
@@ -774,6 +798,7 @@ export class PlaylistSyncService {
         } else {
           this.recoverMissing(capture, playlistId);
         }
+        this.refreshRequested.delete(playlistId);
         this.markChecked(playlistId);
       });
       if (failure) {
@@ -886,6 +911,7 @@ export class PlaylistSyncService {
     for (const playlistId of due) {
       if (await this.tryFetchFollowedSnapshot(capture, userId, playlistId)) {
         this.followedRetryAt.delete(playlistId);
+        this.refreshRequested.delete(playlistId);
       } else {
         this.followedRetryAt.set(playlistId, Date.now() + FOLLOWED_RETRY_DELAY_MS);
         nextRetryAt = Math.min(nextRetryAt, Date.now() + FOLLOWED_RETRY_DELAY_MS);
@@ -908,12 +934,17 @@ export class PlaylistSyncService {
     const due: string[] = [];
     let nextRetryAt = Infinity;
 
-    for (const playlist of followsNeedingSnapshot(this.realm, userId)) {
-      const playlistId = playlist.playlistId;
+    const candidates = new Set(followsNeedingSnapshot(this.realm, userId).map((p) => p.playlistId));
+    for (const id of this.refreshRequested) {
+      const row = this.realm.objectForPrimaryKey(Playlist, id);
+      if (row && isFollowedBy(row, userId) && !row.unavailable && row.publicCode)
+        candidates.add(id);
+    }
+    for (const playlistId of candidates) {
       const retryAt = this.followedRetryAt.get(playlistId) ?? 0;
       if (retryAt > now) {
         nextRetryAt = Math.min(nextRetryAt, retryAt);
-      } else if (opened.has(playlistId)) {
+      } else if (opened.has(playlistId) || this.refreshRequested.has(playlistId)) {
         due.push(playlistId);
       } else if (this.followedBudget > 0) {
         this.followedBudget -= 1;
@@ -987,7 +1018,12 @@ export class PlaylistSyncService {
         markFollowUnavailable(playlist);
         return true;
       }
-      return applyFollowedSnapshot(this.realm, userId, snapshot);
+      return applyFollowedSnapshot(
+        this.realm,
+        userId,
+        snapshot,
+        this.refreshRequested.has(playlistId)
+      );
     });
   }
 

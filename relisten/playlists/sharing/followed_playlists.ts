@@ -138,7 +138,8 @@ export function followsNeedingSnapshot(realm: Realm, userId: string) {
 export function applyFollowedSnapshot(
   realm: Realm,
   userId: string,
-  snapshot: PublicPlaylistSnapshot
+  snapshot: PublicPlaylistSnapshot,
+  refresh = false
 ): boolean {
   const playlist = realm.objectForPrimaryKey(Playlist, snapshot.playlist_id);
   if (!playlist || !isFollowedBy(playlist, userId)) {
@@ -154,9 +155,11 @@ export function applyFollowedSnapshot(
     return false;
   }
 
-  // An older or equal snapshot is ignored; the check below then reports the
-  // follow still behind its head, so it is fetched again.
-  if (playlist.appliedRevision == null || snapshot.revision > playlist.appliedRevision) {
+  // Diagnostics can re-read fields that a previous client omitted at the
+  // same revision. Never replace a newer copy with an older edge response.
+  if (refresh && playlist.appliedRevision != null && snapshot.revision < playlist.appliedRevision)
+    return false;
+  if (refresh || playlist.appliedRevision == null || snapshot.revision > playlist.appliedRevision) {
     writeFollowedSnapshot(realm, playlist, snapshot);
   }
   return !followNeedsSnapshot(playlist);
