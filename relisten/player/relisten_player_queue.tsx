@@ -1,4 +1,9 @@
-import { isContinuous } from '@/relisten/playlists/playlist_ranges';
+import {
+  clipDuration,
+  isContinuous,
+  toClipTime,
+  toFileTime,
+} from '@/relisten/playlists/playlist_ranges';
 import { DEFAULT_CROSSFADE_MS } from '@/relisten/playlists/sync/playlist_wire';
 import { trackDuration } from '@/relisten/util/duration';
 import { RelistenStreamable } from '@/modules/relisten-audio-player';
@@ -8,6 +13,7 @@ import { RelistenPlayer } from '@/relisten/player/relisten_player';
 import {
   currentTrackIdentifier,
   progress as sharedStateProgress,
+  PlaybackSource,
 } from '@/relisten/player/shared_state';
 import { SourceTrack } from '@/relisten/realm/models/source_track';
 import { EventSource } from '@/relisten/util/event_source';
@@ -86,31 +92,21 @@ export class PlayerQueueTrack {
     return length != null ? trackDuration(length) : this.sourceTrack.humanizedDuration;
   }
 
-  /** Where playback starts in the file, in seconds: 0 unless the entry was trimmed. */
-  get clipStartSeconds(): number {
-    return (this.playlistContext?.startMs ?? 0) / 1000;
+  /** Sonos plays the whole file. Native and Cast progress starts at the clip. */
+  fileTime(elapsed: number, source?: PlaybackSource): number {
+    return source === PlaybackSource.Sonos
+      ? elapsed
+      : toFileTime(this.playlistContext ?? {}, elapsed);
   }
 
-  /**
-   * How long this occurrence plays, in seconds: the trimmed part, or the whole
-   * file. Undefined while the catalog has no duration and the end is open.
-   */
+  playbackTime(fileSeconds: number, source?: PlaybackSource): number {
+    return source === PlaybackSource.Sonos
+      ? fileSeconds
+      : toClipTime(this.playlistContext ?? {}, fileSeconds, this.sourceTrack.duration ?? undefined);
+  }
+
   get playbackDuration(): number | undefined {
-    const duration = this.sourceTrack.duration ?? undefined;
-    const context = this.playlistContext;
-    if (context?.startMs === undefined && context?.endMs === undefined) {
-      return duration;
-    }
-    const end =
-      context.endMs !== undefined ? Math.min(context.endMs / 1000, duration ?? Infinity) : duration;
-    return end === undefined ? undefined : Math.max(0, end - this.clipStartSeconds);
-  }
-
-  /** A time in the file (a setlist or guide timestamp) as a position in this occurrence. */
-  clipTime(fileSeconds: number): number {
-    const position = Math.max(0, fileSeconds - this.clipStartSeconds);
-    const duration = this.playbackDuration;
-    return duration === undefined ? position : Math.min(position, duration);
+    return clipDuration(this.playlistContext ?? {}, this.sourceTrack.duration ?? undefined);
   }
 
   constructor(

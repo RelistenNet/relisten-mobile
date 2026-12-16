@@ -1,3 +1,6 @@
+import type { PlaylistLayout } from '../playlist_hooks';
+import { containsTimestamp } from '../playlist_ranges';
+import { sanitizeParsedGuideMarkdown } from './guide_markdown';
 import { useMemo } from 'react';
 import { Linking, useWindowDimensions } from 'react-native';
 import { EnrichedMarkdownText, type MarkdownStyle } from 'react-native-enriched-markdown';
@@ -15,10 +18,12 @@ import { guideLinkAction } from './guide_links';
  */
 export function GuideMarkdown({
   markdown,
+  layout,
   onTimestamp,
   variant = 'prose',
 }: {
   markdown: string;
+  layout: PlaylistLayout;
   /** A timestamp link was tapped. `entryId` is absent for a track's own `#t=` link. */
   onTimestamp: (entryId: string | undefined, seconds: number) => void;
   variant?: GuideTextVariant;
@@ -26,9 +31,19 @@ export function GuideMarkdown({
   const { fontScale } = useWindowDimensions();
   const markdownStyle = useMemo(() => guideStyle(fontScale, variant), [fontScale, variant]);
 
+  // The cached Markdown already resolved this note's own timestamps. Only
+  // references to other entries depend on the rest of the live playlist.
+  const resolved = useMemo(() => {
+    if (!markdown.includes('#entry=')) return markdown;
+    return sanitizeParsedGuideMarkdown(markdown, { kind: 'track' }, (id, seconds) => {
+      const at = layout.entryPositions.get(id);
+      return !!at && containsTimestamp(layout.groups[at.groupIndex].entries[at.index], seconds);
+    });
+  }, [layout, markdown]);
+
   return (
     <EnrichedMarkdownText
-      markdown={markdown}
+      markdown={resolved}
       markdownStyle={markdownStyle}
       flavor="commonmark"
       // A single newline is a line break, as it looks in the editor. Callouts

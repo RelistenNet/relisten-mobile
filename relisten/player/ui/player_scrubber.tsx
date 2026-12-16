@@ -48,7 +48,7 @@ export function ScrubberRow({
   // file's time, like setlists. Sonos plays whole files.
   const currentTrack = useRelistenPlayerCurrentTrack();
   const source = usePlaybackSource();
-  const offset = source === PlaybackSource.Sonos ? 0 : (currentTrack?.clipStartSeconds ?? 0);
+  const offset = currentTrack?.fileTime(0, source) ?? 0;
   const range =
     source !== PlaybackSource.Sonos && currentTrack?.playlistContext
       ? rangeLabel(currentTrack.playlistContext, currentTrack.sourceTrack.duration ?? undefined)

@@ -1,7 +1,6 @@
 import { Ionicons } from '@expo/vector-icons';
 import { useTrimPreview } from './use_trim_preview';
 import { MIN_RANGE_MS } from '../playlist_operations';
-import { PlaybackSource } from '@/relisten/player/shared_state';
 import {
   usePlaybackSource,
   useNativePlaybackProgress,
@@ -108,13 +107,7 @@ function TrimEditor({
   const matchesQueue = current?.sourceTrack.uuid === row.sourceTrack!.uuid;
   const queuePosition =
     matchesQueue && progress?.elapsed !== undefined
-      ? Math.min(
-          durationMs,
-          Math.round(
-            (progress.elapsed + (source === PlaybackSource.Sonos ? 0 : current.clipStartSeconds)) *
-              1000
-          )
-        )
+      ? Math.min(durationMs, Math.round(current.fileTime(progress.elapsed, source) * 1000))
       : undefined;
 
   const { playingSide, playheadMs, loading, playing, toggle, seek, listen, stop, replayEnd } =

@@ -1,3 +1,4 @@
+import { playEntryAt } from '@/relisten/playlists/playlist_playback';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import type { RelistenStreamable } from '@/modules/relisten-audio-player';
@@ -1352,6 +1353,51 @@ describe('SonosSession', () => {
   });
 
   describe('moving playback back to the phone', () => {
+    it('seeks to the guide time on Sonos and resumes at the same moment inside the clip', async () => {
+      const track = tracks[1];
+      const range = { startMs: 60_000, endMs: 180_000 };
+      track.playlistContext = { playlistId: 'p', entryId: 'e', segmentInstanceId: 's', ...range };
+      const groups = [
+        {
+          segment: { segmentId: 's', rank: 'a0' },
+          entries: [
+            {
+              entry: { entryId: 'e', segmentId: 's', trackId: 't', rank: 'a0', ...range },
+              status: 'playable' as const,
+              sourceTrack: track.sourceTrack,
+            },
+          ],
+        },
+      ];
+      room.plays(track.identifier);
+      await settle();
+      expect(playEntryAt(player, 'p', groups, true, 'e', 180)).toBe(false);
+      expect(playEntryAt(player, 'p', groups, true, 'e', 90)).toBe(true);
+      await settle();
+      expect(room.command).toHaveBeenCalledWith({ action: 'seek', positionMillis: 90_000 });
+      await session.transferToPhone();
+      await settle();
+      expect(mocks.native.play.mock.calls[0][1]).toBe(30_000);
+    });
+
+    it('keeps the phone checkpoint inside the clip if the room ends the session', async () => {
+      tracks[1].playlistContext = {
+        playlistId: 'p',
+        entryId: 'e',
+        segmentInstanceId: 's',
+        startMs: 60_000,
+        endMs: 180_000,
+      };
+      room.plays(tracks[1].identifier, { positionMillis: 90_000 });
+      await settle();
+      room.end('stopped');
+      await settle();
+      expect(player.progress).toMatchObject({ elapsed: 30, duration: 120 });
+      player.resume();
+      await settle();
+      expect(mocks.native.play.mock.calls[0][1]).toBe(30_000);
+    });
+
     it('plays on the phone at the room’s track and position', async () => {
       room.plays(tracks[1].identifier, { positionMillis: 42000 });
       await settle();

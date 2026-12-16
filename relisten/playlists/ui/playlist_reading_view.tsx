@@ -192,6 +192,7 @@ export function PlaylistReadingList({
         if (item.kind === 'intro') {
           return (
             <PlaylistIntroRow
+              layout={layout}
               viewRow={item}
               linkPlaying={linkPlaying}
               onTimestamp={playTimestamp}

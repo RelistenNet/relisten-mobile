@@ -122,6 +122,22 @@ describe('link destinations', () => {
     expect(sanitizeGuideMarkdown(link, { kind: 'text' })).toBe(link);
   });
 
+  it('shows the label when a linked entry is trimmed past the timestamp', () => {
+    const id = 'playlist_entry_01k8000000e008000000000004';
+    const link = `[**Peak**](#entry=${id}&t=1:30)`;
+    const note = sanitizeGuideMarkdown(`[Here](#t=0:30) ${link}`, {
+      kind: 'track',
+    });
+    const render = (start: number) =>
+      sanitizeParsedGuideMarkdown(
+        note,
+        { kind: 'track' },
+        (target, seconds) => target === id && seconds >= start
+      );
+    expect(render(90)).toBe(note);
+    expect(render(91)).toBe('[Here](#t=0:30) **Peak**');
+  });
+
   it('encodes characters that would end the destination', () => {
     expect(
       sanitizeGuideMarkdown('[Phish](<https://en.wikipedia.org/wiki/Phish_(band)>)', {

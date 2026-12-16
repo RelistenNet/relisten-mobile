@@ -53,7 +53,7 @@ export type GuideTextContext =
 /** `m:ss` or `h:mm:ss`. Seconds are always two digits. The server uses the same grammar. */
 const TIMESTAMP = String.raw`(?:[0-9]+:[0-5][0-9]:[0-5][0-9]|[0-9]+:[0-5][0-9])`;
 const WHOLE_TIMESTAMP = new RegExp(`^${TIMESTAMP}$`);
-const ENTRY_TIMESTAMP_LINK = new RegExp(`^#entry=playlist_entry_[0-9a-z]{26}&t=${TIMESTAMP}$`);
+const ENTRY_TIMESTAMP_LINK = new RegExp(`^#entry=(playlist_entry_[0-9a-z]{26})&t=(${TIMESTAMP})$`);
 const OWN_TIMESTAMP_LINK = new RegExp(`^#t=${TIMESTAMP}$`);
 /** A timestamp standing on its own, not part of a longer number or word. */
 const BARE_TIMESTAMP = new RegExp(`(?<![\\w:])${TIMESTAMP}(?![\\w:])`, 'g');
@@ -139,10 +139,14 @@ export function sanitizeGuideMarkdown(source: string, context: GuideTextContext)
 }
 
 /** `sanitizeGuideMarkdown` without the plain-prose fast path. */
-export function sanitizeParsedGuideMarkdown(source: string, context: GuideTextContext): string {
+export function sanitizeParsedGuideMarkdown(
+  source: string,
+  context: GuideTextContext,
+  canLink?: (entryId: string, seconds: number) => boolean
+): string {
   try {
     const tree = fromMarkdown(source);
-    const sanitizer = new GuideSanitizer(context, tree);
+    const sanitizer = new GuideSanitizer(context, tree, canLink);
     return write({ type: 'root', children: sanitizer.blocks(tree.children) });
   } catch {
     // Parsing and writing recurse once per nesting level, so a description
@@ -255,7 +259,8 @@ class GuideSanitizer {
 
   constructor(
     private readonly context: GuideTextContext,
-    tree: Root
+    tree: Root,
+    private readonly canLink?: (entryId: string, seconds: number) => boolean
   ) {
     this.collectReferences(tree);
   }
@@ -349,6 +354,11 @@ class GuideSanitizer {
     // A link to a moment outside the part of the file the entry plays is its label.
     if (OWN_TIMESTAMP_LINK.test(url) && !isTimestampInRange(url.slice(3), this.context)) {
       return this.inline(children);
+    }
+
+    const target = ENTRY_TIMESTAMP_LINK.exec(url);
+    if (target && this.canLink && !this.canLink(target[1], timestampSeconds(target[2]))) {
+      return this.inline(children, true);
     }
 
     const link: Link = { type: 'link', url, children: this.inline(children, true) };

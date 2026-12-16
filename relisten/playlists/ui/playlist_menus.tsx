@@ -1,7 +1,7 @@
 import { canJoin } from '../playlist_operations';
 import { PlayerQueueTrack } from '@/relisten/player/relisten_player_queue';
 import { useRelistenPlayerCurrentTrack } from '@/relisten/player/relisten_player_queue_hooks';
-import { playbackSource, PlaybackSource } from '@/relisten/player/shared_state';
+import { playbackSource } from '@/relisten/player/shared_state';
 import { useRouter } from 'expo-router';
 import { entryTitle, singleSourceTrack } from '@/relisten/playlists/playlist_format';
 import { type ReactNode } from 'react';
@@ -246,9 +246,7 @@ export function TrackMenu({
           !player.progress
         )
           return;
-        const fileTime =
-          player.progress.elapsed +
-          (playbackSource.lastState() === PlaybackSource.Sonos ? 0 : track.clipStartSeconds);
+        const fileTime = track.fileTime(player.progress.elapsed, playbackSource.lastState());
         try {
           if (
             !splitEntry(

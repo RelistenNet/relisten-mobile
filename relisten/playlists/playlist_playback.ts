@@ -1,3 +1,5 @@
+import { playbackSource } from '@/relisten/player/shared_state';
+import { containsTimestamp } from './playlist_ranges';
 import { DEFAULT_CROSSFADE_MS } from './sync/playlist_wire';
 import { RelistenPlaybackState } from '@/modules/relisten-audio-player';
 import type { RelistenPlayer } from '@/relisten/player/relisten_player';
@@ -125,7 +127,7 @@ export function playEntryAt(
   // An already queued copy may predate an edit. Seeking it with the new
   // timestamps would play the old clip or clamp to the wrong boundary.
   const row = groups.flatMap((group) => group.entries).find((row) => row.entry.entryId === entryId);
-  if (!row || !isQueueable(row, online)) return false;
+  if (!row || !isQueueable(row, online) || !containsTimestamp(row, seconds)) return false;
   const queued = player.queue.orderedTracks.findIndex(
     (track) =>
       track.playlistContext?.playlistId === playlistId &&
@@ -135,7 +137,10 @@ export function playEntryAt(
   );
   if (queued >= 0) {
     // Timestamps are in the file's time; a trimmed occurrence counts from its start.
-    const position = player.queue.orderedTracks[queued].clipTime(seconds);
+    const position = player.queue.orderedTracks[queued].playbackTime(
+      seconds,
+      playbackSource.lastState()
+    );
     const isPlaying =
       queued === player.queue.currentIndex && player.state === RelistenPlaybackState.Playing;
     if (isPlaying) {
@@ -152,7 +157,10 @@ export function playEntryAt(
     return false;
   }
   player.queue.replaceQueue(tracks, undefined, { resetShuffle: true });
-  player.playTrackAtIndex(startIndex, tracks[startIndex].clipTime(seconds));
+  player.playTrackAtIndex(
+    startIndex,
+    tracks[startIndex].playbackTime(seconds, playbackSource.lastState())
+  );
   sharedStatsigClient().logEvent(playlistActionEvent('play', tracks.length));
   return true;
 }

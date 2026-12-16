@@ -185,10 +185,12 @@ export type TimestampHandler = (entryId: string, seconds: number) => void;
  * only a description is bare prose. Edited from the menu or in edit mode.
  */
 export const PlaylistIntroRow = memo(function PlaylistIntroRow({
+  layout,
   viewRow,
   linkPlaying,
   onTimestamp,
 }: {
+  layout: PlaylistLayout;
   viewRow: Extract<PlaylistViewRow, { kind: 'intro' }>;
   linkPlaying: boolean;
   onTimestamp: TimestampHandler;
@@ -205,6 +207,7 @@ export const PlaylistIntroRow = memo(function PlaylistIntroRow({
         })}
       >
         <GuideMarkdown
+          layout={layout}
           markdown={viewRow.markdown}
           variant={inCard ? 'card' : 'prose'}
           // Sanitizing turns entry-less timestamps outside a track's note into text.
@@ -248,6 +251,7 @@ export const PlaylistTextRow = memo(function PlaylistTextRow({
       >
         <View className={tw('min-w-0 flex-1', inCard ? 'py-3' : PROSE_PADDING)}>
           <GuideMarkdown
+            layout={layout}
             markdown={row.descriptionMarkdown ?? ''}
             variant={inCard ? 'card' : 'prose'}
             onTimestamp={(entryId, seconds) => entryId && onTimestamp(entryId, seconds)}
@@ -355,6 +359,7 @@ export const PlaylistTrackRow = memo(function PlaylistTrackRow({
           </RelistenText>
           <View className="min-w-0 flex-1">
             <GuideMarkdown
+              layout={layout}
               markdown={row.descriptionMarkdown}
               variant="note"
               onTimestamp={(entryId, seconds) => onTimestamp(entryId ?? row.entry.entryId, seconds)}

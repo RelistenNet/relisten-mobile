@@ -362,7 +362,14 @@ export class SonosSession {
           // The player's request is still open, so the phone's own driver fulfils it.
           await this.moveToPhone({
             reason: 'playHere',
-            play: () => this.player.getNativePlaybackDriver().play(streamable, context),
+            play: () =>
+              this.player.getNativePlaybackDriver().play(streamable, {
+                ...context,
+                startTimeMs:
+                  context.startTimeMs == null
+                    ? undefined
+                    : target.playbackTime(context.startTimeMs / 1000) * 1000,
+              }),
           });
           return;
         }
@@ -1331,7 +1338,10 @@ export class SonosSession {
     if ((await this.followRoom()) === 'notTaken') {
       return undefined;
     }
-    return { identifier, seconds: latest.positionMillis / 1000 };
+    const track = this.player.queue.orderedTracks.find((t) => t.identifier === identifier);
+    return track
+      ? { identifier, seconds: track.playbackTime(latest.positionMillis / 1000) }
+      : undefined;
   }
 
   // endregion

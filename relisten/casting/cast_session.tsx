@@ -1,3 +1,4 @@
+import { playedSeconds, toClipTime } from '@/relisten/playlists/playlist_ranges';
 import { AppState } from 'react-native';
 import { useCallback, useEffect, useMemo, useRef } from 'react';
 import {
@@ -15,9 +16,7 @@ import { log } from '@/relisten/util/logging';
 import {
   CastPlaybackDriver,
   buildQueueData,
-  castClipDuration,
   castClipOf,
-  castClipStart,
   mapMediaPlayerState,
 } from '@/relisten/casting/cast_driver';
 import { RelistenPlaybackState } from '@/modules/relisten-audio-player';
@@ -45,7 +44,7 @@ export function useRelistenCastSession(player: RelistenPlayer) {
   // The receiver counts in the file; the player counts from a trimmed entry's start.
   const currentClip = castClipOf(mediaStatus?.mediaInfo?.customData);
   const streamPosition =
-    filePosition == null ? filePosition : Math.max(0, filePosition - castClipStart(currentClip));
+    filePosition == null ? filePosition : toClipTime(currentClip, filePosition);
 
   const isCasting = isConnected(castState) && !!client;
   const castDriver = useMemo(() => (client ? new CastPlaybackDriver(client) : undefined), [client]);
@@ -219,7 +218,7 @@ export function useRelistenCastSession(player: RelistenPlayer) {
 
       const queueItems = status.queueItems;
       const currentItemIndex = queueItems.findIndex((item) => item.itemId === status.currentItemId);
-      const startTime = streamPosition ?? 0;
+      const startTime = filePosition ?? 0;
       const sanitizedQueueItems = queueItems.map((item) => ({
         mediaInfo: item.mediaInfo,
         autoplay: item.autoplay,
@@ -251,7 +250,7 @@ export function useRelistenCastSession(player: RelistenPlayer) {
 
       syncInFlightRef.current = false;
     },
-    [client, isCasting, streamPosition]
+    [client, isCasting, filePosition]
   );
 
   // Cast session started: switch the playback driver, pause native audio, then
@@ -410,7 +409,7 @@ export function useRelistenCastSession(player: RelistenPlayer) {
       queueItems.find((item) => item.mediaInfo?.customData);
     const fileDuration =
       currentItem?.mediaInfo?.streamDuration ?? mediaStatus?.mediaInfo?.streamDuration ?? 0;
-    const duration = castClipDuration(
+    const duration = playedSeconds(
       castClipOf(currentItem?.mediaInfo?.customData ?? mediaStatus?.mediaInfo?.customData),
       fileDuration
     );

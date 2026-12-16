@@ -1,3 +1,4 @@
+import { toClipTime, playedSeconds } from '@/relisten/playlists/playlist_ranges';
 import { describe, expect, it, vi } from 'vitest';
 
 vi.mock('react-native-google-cast', () => ({
@@ -13,7 +14,7 @@ vi.mock('@/relisten/player/relisten_player_queue', () => ({
 }));
 vi.mock('@/relisten/util/logging', () => ({ log: { extend: () => ({ debug: vi.fn() }) } }));
 
-import { buildQueueData, castClipDuration, castClipOf, castClipStart } from './cast_driver';
+import { buildQueueData, castClipOf } from './cast_driver';
 import type { PlayerQueueTrack } from '@/relisten/player/relisten_player_queue';
 import type { PlaybackQueueContext } from '@/relisten/player/playback_driver';
 
@@ -21,7 +22,7 @@ function track(identifier: string, startMs?: number, endMs?: number) {
   return {
     identifier,
     sourceTrack: { uuid: identifier },
-    clipStartSeconds: (startMs ?? 0) / 1000,
+    fileTime: (elapsed: number) => (startMs ?? 0) / 1000 + elapsed,
     toStreamable: () => ({
       identifier,
       url: `https://example.com/${identifier}.mp3`,
@@ -56,10 +57,14 @@ describe('cast clips', () => {
   });
 
   it('reads receiver times back into the clip', () => {
-    const clip = castClipOf({ identifier: 'clip', startMs: 60_000, endMs: 180_000 });
-    expect(castClipStart(clip)).toBe(60);
-    expect(castClipDuration(clip, 600)).toBe(120);
-    expect(castClipDuration(castClipOf({ startMs: 60_000 }), 600)).toBe(540);
-    expect(castClipDuration(castClipOf(undefined), 600)).toBe(600);
+    const clip = castClipOf({
+      identifier: 'clip',
+      startMs: 60_000,
+      endMs: 180_000,
+    });
+    expect(toClipTime(clip, 90)).toBe(30);
+    expect(playedSeconds(clip, 600)).toBe(120);
+    expect(playedSeconds(castClipOf({ startMs: 60_000 }), 600)).toBe(540);
+    expect(playedSeconds(castClipOf(undefined), 600)).toBe(600);
   });
 });

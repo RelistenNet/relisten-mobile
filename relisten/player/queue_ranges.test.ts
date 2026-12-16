@@ -1,3 +1,4 @@
+import { PlaybackSource } from './shared_state';
 import { describe, expect, it, vi } from 'vitest';
 import type { PlayerStateProps } from '@/relisten/realm/models/player_state';
 
@@ -41,12 +42,15 @@ describe('trimmed playlist occurrences', () => {
 
   it('plays the trimmed part, in seconds from its start', () => {
     const clip = trimmed(60_000, 180_000);
-    expect(clip.clipStartSeconds).toBe(60);
+    expect(clip.fileTime(0)).toBe(60);
     expect(clip.playbackDuration).toBe(120);
     // A guide timestamp in the file's time lands inside the clip, clamped to it.
-    expect(clip.clipTime(90)).toBe(30);
-    expect(clip.clipTime(10)).toBe(0);
-    expect(clip.clipTime(500)).toBe(120);
+    expect(clip.playbackTime(90)).toBe(30);
+    expect(clip.fileTime(30)).toBe(90);
+    expect(clip.playbackTime(90, PlaybackSource.Sonos)).toBe(90);
+    expect(clip.fileTime(90, PlaybackSource.Sonos)).toBe(90);
+    expect(clip.playbackTime(10)).toBe(0);
+    expect(clip.playbackTime(500)).toBe(120);
 
     expect(trimmed(60_000).playbackDuration).toBe(540);
     // An end past the file (the server doesn't know durations) stops at it.

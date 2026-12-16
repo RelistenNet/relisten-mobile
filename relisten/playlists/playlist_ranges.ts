@@ -29,7 +29,7 @@ export function rangeSeconds(
   range: EntryRange,
   durationSeconds: number | undefined
 ): { start: number; end: number | undefined } {
-  const start = (range.startMs ?? 0) / 1000;
+  const start = toFileTime(range, 0);
   const end = range.endMs != null ? range.endMs / 1000 : durationSeconds;
   return {
     start,
@@ -37,10 +37,34 @@ export function rangeSeconds(
   };
 }
 
-/** How long an entry plays, in seconds: its whole file when it has no range. */
-export function playedSeconds(range: EntryRange, durationSeconds: number | undefined): number {
+export function toFileTime(range: EntryRange, elapsed: number): number {
+  return (range.startMs ?? 0) / 1000 + elapsed;
+}
+
+export function toClipTime(
+  range: EntryRange,
+  fileSeconds: number,
+  durationSeconds?: number
+): number {
   const { start, end } = rangeSeconds(range, durationSeconds);
-  return end === undefined ? 0 : Math.max(0, end - start);
+  return Math.max(0, Math.min(fileSeconds, end ?? Infinity) - start);
+}
+
+/** An open end is unknown until the file's duration is available. */
+export function clipDuration(range: EntryRange, durationSeconds?: number): number | undefined {
+  const { start, end } = rangeSeconds(range, durationSeconds);
+  return end === undefined ? undefined : Math.max(0, end - start);
+}
+
+/** Unknown durations contribute zero to playlist totals. */
+export function playedSeconds(range: EntryRange, durationSeconds: number | undefined): number {
+  return clipDuration(range, durationSeconds) ?? 0;
+}
+
+export function containsTimestamp(row: PlaylistRowEntry, seconds: number): boolean {
+  if (!row.entry.trackId) return false;
+  const { start, end } = rangeSeconds(row.entry, row.sourceTrack?.duration ?? undefined);
+  return seconds >= Math.floor(start) && (end === undefined || seconds < Math.floor(end));
 }
 
 /** "14:22 – 24:10", in the file's time. Null for an untrimmed entry. */
