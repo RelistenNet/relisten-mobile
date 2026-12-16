@@ -15,6 +15,7 @@ public struct RelistenGaplessStreamable: Sendable {
     /// The clip to play, in ms into the file. Positions and duration are then the clip's.
     var startMs: Double? = nil
     var endMs: Double? = nil
+    var crossfadeMs: Double? = nil
 }
 
 public enum PlaybackState: String, Enumerable {

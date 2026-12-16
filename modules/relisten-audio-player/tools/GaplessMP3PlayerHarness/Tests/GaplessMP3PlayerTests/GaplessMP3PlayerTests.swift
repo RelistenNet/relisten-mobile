@@ -1556,6 +1556,41 @@ final class GaplessMP3PlayerTests: XCTestCase {
         XCTAssertEqual(outputGraph.totalScheduledDuration(), 3.5, accuracy: 0.05)
     }
 
+    func testClipCrossfadeOverlapsOnlyHalfTheShorterClip() async throws {
+        let graph = TestOutputGraph(advanceTimeOnSchedule: true)
+        let player = makePlayer(outputGraph: graph)
+        var first = fixtureSource(id: "first", fixtureName: "gd77-s2t07-first-5s.mp3")
+        first.clipEnd = 4
+        var second = fixtureSource(id: "second", fixtureName: "gd77-s2t07-first-5s.mp3")
+        second.clipStart = 1
+        second.clipEnd = 3
+        second.crossfade = 4
+        try await player.prepare(current: first, next: second)
+        XCTAssertTrue(player.play())
+        try await waitForScheduledDuration(graph, atLeast: 4.95)
+        XCTAssertEqual(graph.totalScheduledDuration(), 5, accuracy: 0.05)
+
+        // Compare with an unfaded render. A hard cut that merely shortens
+        // the first clip by one second would also pass the duration check.
+        let dryGraph = TestOutputGraph(advanceTimeOnSchedule: true)
+        let dryPlayer = makePlayer(outputGraph: dryGraph)
+        second.crossfade = nil
+        try await dryPlayer.prepare(current: first, next: second)
+        XCTAssertTrue(dryPlayer.play())
+        try await waitForScheduledDuration(dryGraph, atLeast: 5.99)
+        let dry = dryGraph.scheduledChunksSnapshot().flatMap { $0.channels[0] }
+        let mixed = graph.scheduledChunksSnapshot().flatMap { $0.channels[0] }
+        let overlap = dry.count - mixed.count
+        let boundary = dry.count * 2 / 3
+        guard overlap > 0, boundary + overlap < dry.count else { return XCTFail("Unexpected overlap") }
+        let middle = boundary - overlap / 2
+        let gain = Float(0.5).squareRoot()
+        for frame in middle..<(middle + 32) {
+            let expected = (dry[frame] + dry[frame + overlap]) * gain
+            XCTAssertEqual(mixed[frame], min(1, max(-1, expected)), accuracy: 0.002)
+        }
+    }
+
     private func waitForScheduledDuration(
         _ outputGraph: TestOutputGraph,
         atLeast duration: TimeInterval

@@ -15,6 +15,8 @@ public struct GaplessPlaybackSource: Codable, Equatable, Sendable {
     public var clipStart: TimeInterval?
     /// Seconds into the file where this source ends. Past the file's end, the file's end wins.
     public var clipEnd: TimeInterval?
+    /// Requested overlap with the preceding queue occurrence, in seconds.
+    public var crossfade: TimeInterval?
 
     public init(
         id: String,
@@ -23,7 +25,8 @@ public struct GaplessPlaybackSource: Codable, Equatable, Sendable {
         headers: [String: String] = [:],
         expectedContentLength: Int64? = nil,
         clipStart: TimeInterval? = nil,
-        clipEnd: TimeInterval? = nil
+        clipEnd: TimeInterval? = nil,
+        crossfade: TimeInterval? = nil
     ) {
         self.id = id
         self.url = url
@@ -32,6 +35,7 @@ public struct GaplessPlaybackSource: Codable, Equatable, Sendable {
         self.expectedContentLength = expectedContentLength
         self.clipStart = clipStart
         self.clipEnd = clipEnd
+        self.crossfade = crossfade
     }
 
     /// Where the clip starts in the file, in seconds: 0 for the whole file.

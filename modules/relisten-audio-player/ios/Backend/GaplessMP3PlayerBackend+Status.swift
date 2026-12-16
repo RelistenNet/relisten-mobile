@@ -112,7 +112,8 @@ extension GaplessMP3PlayerBackend {
             headers: [:],
             expectedContentLength: nil,
             clipStart: streamable.startMs.map { $0 / 1000 },
-            clipEnd: streamable.endMs.map { $0 / 1000 }
+            clipEnd: streamable.endMs.map { $0 / 1000 },
+            crossfade: streamable.crossfadeMs.map { $0 / 1000 }
         )
     }
 

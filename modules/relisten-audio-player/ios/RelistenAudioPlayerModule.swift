@@ -36,6 +36,9 @@ struct RelistenStreamable: Record {
 
     @Field
     var endMs: Double?
+
+    @Field
+    var crossfadeMs: Double?
 }
 
 /// `RelistenRemoteOutputState` in index.ts.
@@ -248,7 +251,8 @@ public class RelistenAudioPlayerModule: Module {
                     albumArt: albumArt,
                     downloadDestination: streamable.downloadDestination,
                     startMs: streamable.startMs,
-                    endMs: streamable.endMs
+                    endMs: streamable.endMs,
+                    crossfadeMs: streamable.crossfadeMs
                 ),
                 startingAtMs: startingAtMs
             ) {
@@ -284,7 +288,8 @@ public class RelistenAudioPlayerModule: Module {
                     albumArt: albumArt,
                     downloadDestination: streamable.downloadDestination,
                     startMs: streamable.startMs,
-                    endMs: streamable.endMs
+                    endMs: streamable.endMs,
+                    crossfadeMs: streamable.crossfadeMs
                 )
             )
         }

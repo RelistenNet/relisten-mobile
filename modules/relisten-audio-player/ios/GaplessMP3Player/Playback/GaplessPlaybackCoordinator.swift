@@ -66,6 +66,7 @@ actor GaplessPlaybackCoordinator {
     private var lastPlaybackFailure: GaplessPlaybackFailure?
     private var activePlaybackContext: ActivePlaybackContext?
     private var nextProducerTaskState: NextProducerTaskState?
+    private var readyForFade: TrackPCMProducer?
 
     init(
         sourceManager: MP3SourceManager = MP3SourceManager(),
@@ -306,7 +307,7 @@ actor GaplessPlaybackCoordinator {
                 currentTimeProvider: currentTimeProvider
             )
 
-            try await drainProducer(
+            let mixedNext = try await drainProducer(
                 currentProducer,
                 startupBufferTarget: startupBufferTarget,
                 maxBufferedAhead: maxBufferedAhead,
@@ -315,10 +316,22 @@ actor GaplessPlaybackCoordinator {
                 becameReady: becameReady
             )
 
-            let nextProducer = try await resolveNextProducer(for: currentPlayback.current.source.id)
-            guard let nextProducer else { break }
+            let nextProducer: TrackPCMProducer
+            // Scheduling the boundary suspends the actor. A queue edit during
+            // that callback must not pair old audio with the new track's ID.
+            if let mixedNext, readyForFade === mixedNext {
+                nextProducer = mixedNext
+                cancelNextProducerTask()
+            } else if let prepared = try await resolveNextProducer(for: currentPlayback.current.source.id) {
+                nextProducer = prepared
+            } else {
+                break
+            }
 
-            let transitionBoundaryTime = currentTrackTimelineOrigin + currentPlayback.report.current.trimmedDuration
+            // Mixed frames belong to the incoming track. Its clock starts at the
+            // first frame of overlap, just like a seek to zero on that occurrence.
+            let transitionBoundaryTime = mixedNext != nil ? scheduledThroughTime
+                : currentTrackTimelineOrigin + currentPlayback.report.current.trimmedDuration
             let playbackForTransition = playbackSnapshot(for: currentPlayback.current.source.id) ?? currentPlayback
             if let pendingTransition = schedulePendingTransition(
                 from: playbackForTransition,
@@ -425,6 +438,7 @@ actor GaplessPlaybackCoordinator {
     }
 
     private func cancelNextProducerTask() {
+        readyForFade = nil
         nextProducerTaskState?.task.cancel()
         nextProducerTaskState = nil
     }
@@ -441,6 +455,11 @@ actor GaplessPlaybackCoordinator {
         }
     }
 
+    private func overlap(from duration: TimeInterval, into next: PreparedTrack) -> TimeInterval {
+        // Leave at least half of each clip for its other transition.
+        max(0, min(next.source.crossfade ?? 0, 12, duration / 2, trimmedDuration(for: next) / 2))
+    }
+
     private func makeNextProducerTask(
         nextTrack: PreparedTrack,
         currentTrackDuration: TimeInterval,
@@ -449,55 +468,23 @@ actor GaplessPlaybackCoordinator {
         plan: PlaybackSessionPlan,
         currentTimeProvider: @escaping @Sendable () async -> TimeInterval
     ) -> Task<TrackPCMProducer, Error> {
-        let sourceManager = self.sourceManager
-        let preloadImmediately = currentStartTime >= max(currentTrackDuration - plan.nextTrackPreloadLeadTime, 0)
+        let fade = overlap(from: currentTrackDuration, into: nextTrack)
+        let transitionTime = currentTrackDuration - fade
         return Task {
-            if preloadImmediately {
-                coordinatorPreloadLog.debug(
-                    "started",
-                    "immediate preload",
-                    playbackLogField("src", nextTrack.source.id)
-                )
-                try await sourceManager.preload(nextTrack.source)
-                let producer = try await TrackPCMProducer.make(
-                    track: nextTrack,
-                    sourceManager: sourceManager,
-                    startTime: 0,
-                    outputFormat: self.outputFormat,
-                    allowsParallelRangeRequests: plan.allowsParallelSeekRangeRequests,
-                    rangeRequestSizeBytes: plan.seekRangeRequestSizeBytes,
-                    rangePrefetchLowWatermarkBytes: plan.seekRangePrefetchLowWatermarkBytes,
-                    finalizationModeProvider: self.makeFinalizationModeProvider(for: nextTrack.source.id)
-                )
-                try await producer.prefetch(minimumDuration: plan.nextTrackWarmupDuration)
-                return producer
-            }
-
-            while true {
+            var position = currentStartTime
+            while !plan.shouldBeginNextTrackPreload(currentTime: position, transitionTime: transitionTime) {
                 try Task.checkCancellation()
-                let currentTrackTime = max((await currentTimeProvider()) - currentTrackTimelineOrigin, 0)
-                if plan.shouldBeginNextTrackPreload(currentTime: currentTrackTime, transitionTime: currentTrackDuration) {
-                    coordinatorPreloadLog.debug(
-                        "started",
-                        "delayed preload",
-                        playbackLogField("src", nextTrack.source.id)
-                    )
-                    try await sourceManager.preload(nextTrack.source)
-                    let producer = try await TrackPCMProducer.make(
-                        track: nextTrack,
-                        sourceManager: sourceManager,
-                        startTime: 0,
-                        outputFormat: self.outputFormat,
-                        allowsParallelRangeRequests: plan.allowsParallelSeekRangeRequests,
-                        rangeRequestSizeBytes: plan.seekRangeRequestSizeBytes,
-                        rangePrefetchLowWatermarkBytes: plan.seekRangePrefetchLowWatermarkBytes,
-                        finalizationModeProvider: self.makeFinalizationModeProvider(for: nextTrack.source.id)
-                    )
-                    try await producer.prefetch(minimumDuration: plan.nextTrackWarmupDuration)
-                    return producer
-                }
                 try await Task.sleep(for: .milliseconds(50))
+                position = await currentTimeProvider() - currentTrackTimelineOrigin
             }
+            try Task.checkCancellation()
+            try await sourceManager.preload(nextTrack.source)
+            var warmup = plan
+            warmup.nextTrackWarmupDuration = max(plan.nextTrackWarmupDuration, fade)
+            let producer = try await makeImmediateNextProducer(nextTrack: nextTrack, plan: warmup)
+            try Task.checkCancellation()
+            if fade > 0 { readyForFade = producer }
+            return producer
         }
     }
 
@@ -567,8 +554,8 @@ actor GaplessPlaybackCoordinator {
         scheduleChunk: @escaping @Sendable (ScheduledProducerChunk) async throws -> Void,
         currentTimeProvider: @escaping @Sendable () async -> TimeInterval,
         becameReady: @escaping @Sendable () async -> Void
-    ) async throws {
-        while let scheduledChunk = try await producer.nextChunk() {
+    ) async throws -> TrackPCMProducer? {
+        while var scheduledChunk = try await producer.nextChunk() {
             try Task.checkCancellation()
 
             // Backpressure is based on scheduled-ahead time instead of raw bytes because
@@ -578,14 +565,34 @@ actor GaplessPlaybackCoordinator {
                 try await Task.sleep(for: .milliseconds(50))
             }
 
+            let end = scheduledThroughTime + producer.duration(for: scheduledChunk.chunk)
+            // Do not wait for a slow successor. A late preload shortens or skips
+            // the overlap and the original gapless handoff remains available.
+            var mixedNext: TrackPCMProducer?
+            if !scheduledChunk.isTerminalChunk, let incoming = readyForFade,
+               let active = activePlaybackContext,
+               let next = playbackSnapshot(for: active.currentSourceID)?.next {
+                let remaining = active.currentTrackTimelineOrigin + active.currentTrackDuration - end
+                let fade = overlap(from: active.currentTrackDuration, into: next)
+                if remaining <= fade && remaining > 0 {
+                    try await producer.prefetch(minimumDuration: fade + 0.05)
+                    try Task.checkCancellation()
+                    if readyForFade === incoming && producer.mixTail(into: incoming, maximum: fade) {
+                        mixedNext = incoming
+                        scheduledChunk.isTerminalChunk = true
+                    }
+                }
+            }
             try await scheduleChunk(scheduledChunk)
-            scheduledThroughTime += producer.duration(for: scheduledChunk.chunk)
+            scheduledThroughTime = end
 
             if !isReadyToPlay && (scheduledThroughTime - playbackStartTime) >= startupBufferTarget {
                 isReadyToPlay = true
                 await becameReady()
             }
+            if let mixedNext { return mixedNext }
         }
+        return nil
     }
 
     /// The track's playable length: its clip when the source has one, else the whole file
@@ -759,6 +766,10 @@ private final class TrackPCMProducer: @unchecked Sendable {
             return prefetchedChunks.removeFirst()
         }
 
+        return try await decodeChunk()
+    }
+
+    private func decodeChunk() async throws -> ScheduledProducerChunk? {
         guard let currentChunk = try await dequeueNextRawChunk() else {
             return nil
         }
@@ -837,10 +848,45 @@ private final class TrackPCMProducer: @unchecked Sendable {
 
         var bufferedDuration = prefetchedChunks.reduce(0) { $0 + duration(for: $1.chunk) }
         while bufferedDuration < minimumDuration {
-            guard let chunk = try await nextChunk() else { return }
+            // Always decode new frames. nextChunk() would recycle the first
+            // prefetched buffer and count it repeatedly toward the target.
+            try Task.checkCancellation()
+            guard let chunk = try await decodeChunk() else { return }
             prefetchedChunks.append(chunk)
             bufferedDuration += duration(for: chunk.chunk)
         }
+    }
+
+    /// Mix only a complete decoded tail. If a duration estimate was short,
+    /// keep scheduling it normally until the real boundary comes into view.
+    func mixTail(into incoming: TrackPCMProducer, maximum: TimeInterval) -> Bool {
+        guard prefetchedChunks.last?.isTerminalChunk == true,
+              let first = prefetchedChunks.first else { return false }
+        let count = prefetchedChunks.reduce(0) { $0 + $1.chunk.frameCount }
+        guard count > 1, count <= Int(maximum * first.chunk.sampleRate),
+              incoming.prefetchedChunks.reduce(0, { $0 + $1.chunk.frameCount }) >= count else { return false }
+
+        let tail = first.chunk.channels.indices.map { channel in
+            prefetchedChunks.flatMap { $0.chunk.channels[channel] }
+        }
+        var offset = 0
+        for i in incoming.prefetchedChunks.indices {
+            let frames = min(count - offset, incoming.prefetchedChunks[i].chunk.frameCount)
+            for frame in 0..<frames {
+                let angle = Float(offset + frame) / Float(count - 1) * (.pi / 2)
+                let outGain = cos(angle)
+                let inGain = sin(angle)
+                for channel in tail.indices {
+                    let sample = tail[channel][offset + frame] * outGain
+                        + incoming.prefetchedChunks[i].chunk.channels[channel][frame] * inGain
+                    incoming.prefetchedChunks[i].chunk.channels[channel][frame] = max(-1, min(1, sample))
+                }
+            }
+            offset += frames
+            if offset == count { break }
+        }
+        prefetchedChunks.removeAll()
+        return true
     }
 
     static func make(

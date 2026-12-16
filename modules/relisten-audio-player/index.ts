@@ -44,6 +44,8 @@ export interface RelistenStreamable {
    */
   startMs?: number;
   endMs?: number;
+  /** Overlap into this successor, in milliseconds (local iOS playback). */
+  crossfadeMs?: number;
 }
 
 export enum RelistenPlaybackState {
