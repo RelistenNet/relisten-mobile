@@ -1,3 +1,4 @@
+import { useGroupSegment } from '@/relisten/util/routes';
 import { FavoriteHeaderButtons } from '@/relisten/components/header_buttons';
 import { SortDirection } from '@/relisten/components/filtering/filters';
 import { RefreshContextProvider } from '@/relisten/components/refresh_context';
@@ -10,12 +11,14 @@ import { YearsListContainer } from '@/relisten/pages/artist/years_list';
 import { Artist } from '@/relisten/realm/models/artist';
 import { useArtist } from '@/relisten/realm/models/artist_repo';
 import { useYears } from '@/relisten/realm/models/year_repo';
-import { useLocalSearchParams, useNavigation } from 'expo-router';
+import { useLocalSearchParams, useNavigation, useRouter } from 'expo-router';
 import { useEffect } from 'react';
 import { ActivityIndicator, Platform, Share, View } from 'react-native';
 
 export default function Page() {
   const navigation = useNavigation();
+  const router = useRouter();
+  const group = useGroupSegment();
   const { artistUuid } = useLocalSearchParams();
   const artistResults = useArtist(String(artistUuid));
   const artist = artistResults.data;
@@ -41,6 +44,14 @@ export default function Page() {
     <>
       <FavoriteHeaderButtons
         favorite={{ targetKind: 'artist', catalogId: artist.uuid }}
+        search={{
+          label: `Search ${artist.name}`,
+          onPress: () =>
+            router.push({
+              pathname: `/relisten/tabs/${group}/[artistUuid]/search`,
+              params: { artistUuid: artist.uuid },
+            }),
+        }}
         share={{ label: `Share ${artist.name}`, onPress: () => shareArtist(artist) }}
       />
       {artistPageLayout(artist.showCount) === 'compact' ? (

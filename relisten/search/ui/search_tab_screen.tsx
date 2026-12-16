@@ -1,6 +1,7 @@
+import { encodeUuidCatalogId } from '@/relisten/api/catalog/identity';
 import { Stack, useRouter } from 'expo-router';
 import { usePlaylistsEnabled } from '@/relisten/feature_gates/playlists_gate';
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { Keyboard, View } from 'react-native';
 import { usePlayerBottomScrollViewProps } from '@/relisten/player/ui/player_bar_layout';
 import { usePlaylists } from '@/relisten/playlists/playlist_hooks';
@@ -22,14 +23,29 @@ import { useNativeSearchBar } from './use_native_search_bar';
 const RECENT_SHOW_COUNT = 10;
 
 /**
- * The Search tab. Each result opens its screen inside the Search stack, so
+ * The Search tab and artist pages open results in the current stack so
  * Back returns to the same query, scope and scroll position.
  */
-export function SearchTabScreen() {
+export function SearchTabScreen({
+  initialArtist,
+}: {
+  initialArtist?: { uuid: string; name: string };
+}) {
   const router = useRouter();
   const tab = useGroupSegment();
   const online = useShouldMakeNetworkRequests();
   const { session, state } = useSearchSession('explore');
+  const artistUuid = initialArtist?.uuid;
+  const artistName = initialArtist?.name;
+  useEffect(() => {
+    if (artistUuid && artistName) {
+      session.setArtistFilter({
+        artistId: encodeUuidCatalogId(artistUuid, 'artist'),
+        label: artistName,
+      });
+    }
+  }, [artistName, artistUuid, session]);
+
   const openResult = useOpenSearchResult();
   const { pushShow } = usePushShowRespectingUserSettings();
   const recentEntries = useHistoryRecentlyPlayedShows(RECENT_SHOW_COUNT);
@@ -48,12 +64,12 @@ export function SearchTabScreen() {
     hasLocalPlaylist: (id) => localPlaylistIds.has(id),
     includePlaylists: playlistsEnabled,
   });
-  const { query, scope } = state.inputs;
+  const { query, scope, artistFilter } = state.inputs;
 
   const isLocal = presentation.catalog.kind === 'local';
   const local = useLocalSearchResults(query, {
     enabled: isLocal,
-    narrowing,
+    narrowing: artistFilter ? { ...narrowing, artistUuid } : narrowing,
     includePlaylists: playlistsEnabled,
   });
 
@@ -63,11 +79,13 @@ export function SearchTabScreen() {
         presentation,
         scope,
         query,
-        recentEntries,
-        recentEmptyHint: 'Search for artists, songs, venues and shows.',
+        recentEntries: artistFilter ? [] : recentEntries,
+        recentEmptyHint: artistFilter
+          ? `Search within ${artistFilter.label}.`
+          : 'Search for artists, songs, venues and shows.',
         local,
       }),
-    [local, presentation, query, recentEntries, scope]
+    [artistFilter, local, presentation, query, recentEntries, scope]
   );
 
   // Every way out of the list dismisses the keyboard, so Back returns to the
@@ -106,7 +124,8 @@ export function SearchTabScreen() {
 
   const searchBar = useNativeSearchBar({
     value: query,
-    placeholder: 'Artists, songs, venues, shows',
+    placeholder: artistFilter ? `Search ${artistFilter.label}` : 'Artists, songs, venues, shows',
+    focusOnMount: !!initialArtist,
     onChangeText: (text) => {
       setNarrowing({});
       session.setQuery(text);

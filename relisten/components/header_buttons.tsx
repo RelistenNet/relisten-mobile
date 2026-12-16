@@ -102,14 +102,14 @@ export function TrackSelectionToolbar({
   );
 }
 
-export interface HeaderShareAction {
+export interface HeaderAction {
   /** What screen readers announce, e.g. "Share Goose". */
   label: string;
   onPress: () => void;
 }
 
 /**
- * A detail screen's favorite heart, optionally after a share button, at the
+ * A detail screen's favorite heart, optionally after search and share buttons, at the
  * right of its header. iOS gets native bar buttons that the system sizes and
  * spaces. Android keeps React Native buttons, since its Material icons have
  * no filled heart.
@@ -120,10 +120,12 @@ export interface HeaderShareAction {
  */
 export function FavoriteHeaderButtons({
   favorite,
+  search,
   share,
 }: {
   favorite: FavoriteCatalogTarget;
-  share?: HeaderShareAction;
+  search?: HeaderAction;
+  share?: HeaderAction;
 }) {
   const { isFavorite, toggleFavorite } = useFavorite(favorite.targetKind, favorite.catalogId);
 
@@ -133,16 +135,24 @@ export function FavoriteHeaderButtons({
         options={{
           headerRight: () => (
             <View className="flex-row items-center">
-              {share && (
-                <TouchableOpacity
-                  accessibilityLabel={share.label}
-                  accessibilityRole="button"
-                  hitSlop={8}
-                  className="p-2"
-                  onPress={share.onPress}
-                >
-                  <MaterialIcons name="share" size={18} color="#93a1b8" />
-                </TouchableOpacity>
+              {(
+                [
+                  ['search', search],
+                  ['share', share],
+                ] as const
+              ).map(([icon, action]) =>
+                action ? (
+                  <TouchableOpacity
+                    key={icon}
+                    accessibilityLabel={action.label}
+                    accessibilityRole="button"
+                    hitSlop={8}
+                    className="p-2"
+                    onPress={action.onPress}
+                  >
+                    <MaterialIcons name={icon} size={18} color="#93a1b8" />
+                  </TouchableOpacity>
+                ) : null
               )}
               <FavoriteTargetButton {...favorite} className="p-2" />
             </View>
@@ -154,6 +164,13 @@ export function FavoriteHeaderButtons({
 
   return (
     <Stack.Toolbar placement="right">
+      {search && (
+        <Stack.Toolbar.Button
+          accessibilityLabel={search.label}
+          icon={nativeMenuIcons.search}
+          onPress={search.onPress}
+        />
+      )}
       {share && (
         <Stack.Toolbar.Button
           accessibilityLabel={share.label}
