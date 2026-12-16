@@ -62,7 +62,7 @@ vi.mock('expo-router', () => ({
     venueId: 'venue_00000001',
   }),
 }));
-vi.mock('@/relisten/components/favorite_icon_button', () => ({ FavoriteTargetButton: () => null }));
+vi.mock('@/relisten/components/header_buttons', () => ({ FavoriteHeaderButtons: () => null }));
 vi.mock('@/relisten/components/plur', () => ({ default: () => null }));
 vi.mock('@/relisten/components/refresh_context', () => ({
   RefreshContextProvider: 'RefreshContextProvider',
@@ -2308,9 +2308,10 @@ describe('catalog Realm apply', () => {
       const page = (
         kind === 'artist' ? ArtistVenueDetailPage() : GlobalVenueDetailPage()
       ) as ReactElement<{
-        children: ReactElement<{ networkBackedResults: NetworkBackedResults<unknown> }>;
+        children: ReactElement<{ networkBackedResults?: NetworkBackedResults<unknown> }>[];
       }>;
-      expect(page.props.children.props.networkBackedResults.errors).toEqual(results.errors);
+      const refresh = page.props.children.find((child) => child?.props?.networkBackedResults);
+      expect(refresh?.props.networkBackedResults?.errors).toEqual(results.errors);
     }
   );
 
