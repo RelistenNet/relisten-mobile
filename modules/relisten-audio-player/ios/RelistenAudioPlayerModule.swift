@@ -89,6 +89,7 @@ var DEBUG_state = ""
 
 public class RelistenAudioPlayerModule: Module {
     var player: PlaybackBackend?
+    private let preview = ClipPreview()
     private let moduleInstanceID = UUID().uuidString
     private var outputRouteObserver: NSObjectProtocol?
 
@@ -116,8 +117,11 @@ public class RelistenAudioPlayerModule: Module {
                 forName: AVAudioSession.routeChangeNotification,
                 object: AVAudioSession.sharedInstance(),
                 queue: .main
-            ) { [weak self] _ in
+            ) { [weak self] notification in
                 guard let self else { return }
+                if AVAudioSession.RouteChangeReason(rawValue: notification.userInfo?[AVAudioSessionRouteChangeReasonKey] as? UInt ?? 0) == .oldDeviceUnavailable {
+                    self.preview.stop()
+                }
                 self.sendEvent("onAudioOutputRouteChanged", self.audioOutputRoute())
             }
         }
@@ -132,6 +136,7 @@ public class RelistenAudioPlayerModule: Module {
                 "module instance",
                 playbackLogField("id", moduleInstanceID)
             )
+            DispatchQueue.main.async { [preview] in preview.stop() }
             player?.teardown()
             player = nil
         }
@@ -148,7 +153,22 @@ public class RelistenAudioPlayerModule: Module {
             "onAudioOutputRouteChanged"
         )
 
-        OnAppEntersBackground { player?.enqueuePlaybackSnapshot() }
+        OnAppEntersBackground {
+            DispatchQueue.main.async { [preview] in preview.stop() }
+            player?.enqueuePlaybackSnapshot()
+        }
+
+        AsyncFunction("previewClip") { (url: URL, startMs: Double, endMs: Double, promise: Promise) in
+            self.preview.start(url: url, start: startMs / 1000, end: endMs / 1000, promise: promise)
+        }.runOnQueue(.main)
+
+        AsyncFunction("clipPreviewPosition") {
+            self.preview.position
+        }.runOnQueue(.main)
+
+        AsyncFunction("stopClipPreview") {
+            self.preview.stop()
+        }.runOnQueue(.main)
 
         Function("getAudioOutputRoute") {
             self.audioOutputRoute()
@@ -399,6 +419,9 @@ extension RelistenAudioPlayerModule: PlaybackBackendDelegate {
     }
 
     public func playbackStateChanged(newPlaybackState playbackState: PlaybackState) {
+        if playbackState == .Playing {
+            DispatchQueue.main.async { [preview] in preview.stop() }
+        }
         self.sendAndLogEvent("onPlaybackStateChanged", [
             "newPlaybackState": String(describing: playbackState)
         ])
@@ -439,5 +462,78 @@ extension RelistenAudioPlayerModule: PlaybackBackendDelegate {
 
     public func audioSessionWasSetup() {
 
+    }
+}
+
+/// A short, bounded render using the same decoder and clip times as playback.
+/// Kept out of the queue, Now Playing and listening history. All access is on
+/// the main queue. Stopping during preparation must never start stale audio.
+private final class ClipPreview {
+    private var active: GaplessMP3Player?
+    private var completion: Promise?
+    private var preparation: Task<Void, Never>?
+    private var startTime: TimeInterval = 0
+    private var cacheDirectory: URL?
+
+    var position: Double? {
+        guard let active, active.isPlaying else { return nil }
+        return (startTime + active.currentTime) * 1000
+    }
+
+    func start(url: URL, start: TimeInterval, end: TimeInterval, promise: Promise) {
+        stop()
+        guard start.isFinite, end.isFinite, start >= 0, end > start else {
+            promise.reject("invalid_range", "Invalid preview range")
+            return
+        }
+        // Each player clears its cache directory on creation. Never share the
+        // queue player's cache or a directory still in use by a prior preview.
+        let id = UUID().uuidString
+        let directory = FileManager.default.temporaryDirectory.appendingPathComponent("Trim-\(id)")
+        let audio = GaplessMP3Player(cacheDirectory: directory, cacheMode: .disabled)
+        cacheDirectory = directory
+        active = audio
+        startTime = start
+        completion = promise
+        audio.callbackQueue = .main
+        audio.runtimeEventHandler = { [weak self, weak audio] event in
+            guard let self, let audio, self.active === audio else { return }
+            switch event {
+            case .playbackFailed: self.stop(failed: true)
+            case .playbackFinished: self.stop(finished: true)
+            default: break
+            }
+        }
+        let source = GaplessPlaybackSource(id: id, url: url, cacheKey: id, clipStart: start, clipEnd: end)
+        preparation = Task { @MainActor [weak self] in
+            do {
+                try await audio.prepare(current: source, next: nil)
+                guard let self, self.active === audio else { return }
+                try AudioSessionController().configurePlaybackSession(shouldActivate: true)
+                if !audio.play() { self.stop(failed: true) }
+            } catch {
+                if self?.active === audio { self?.stop(failed: true) }
+            }
+        }
+    }
+
+    func stop(finished: Bool = false, failed: Bool = false) {
+        guard let audio = active else { return }
+        active = nil
+        let task = preparation
+        preparation = nil
+        task?.cancel()
+        audio.pause()
+        Task { [cacheDirectory] in
+            await task?.value
+            await audio.teardown()
+            if let cacheDirectory { try? FileManager.default.removeItem(at: cacheDirectory) }
+        }
+        if failed {
+            completion?.reject("clip_preview_failed", "Could not play this clip")
+        } else {
+            completion?.resolve(finished)
+        }
+        completion = nil
     }
 }

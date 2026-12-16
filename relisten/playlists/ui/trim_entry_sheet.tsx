@@ -1,13 +1,27 @@
+import { Ionicons } from '@expo/vector-icons';
+import { useTrimPreview } from './use_trim_preview';
+import { MIN_RANGE_MS } from '../playlist_operations';
 import { PlaybackSource } from '@/relisten/player/shared_state';
-import { usePlaybackSource } from '@/relisten/player/native_playback_state_hooks';
+import {
+  usePlaybackSource,
+  useNativePlaybackProgress,
+} from '@/relisten/player/native_playback_state_hooks';
 import { Stack, useLocalSearchParams, useRouter } from 'expo-router';
 import { useHeaderHeight } from 'expo-router/react-navigation';
 import { useState } from 'react';
-import { Alert, Platform, ScrollView, TextInput, View } from 'react-native';
+import {
+  Alert,
+  Platform,
+  ScrollView,
+  TextInput,
+  View,
+  Pressable,
+  Keyboard,
+  ActivityIndicator,
+} from 'react-native';
 import { nativeMenuIcons } from '@/relisten/components/menus/native_menu_icons';
 import { RelistenButton } from '@/relisten/components/relisten_button';
 import { RelistenText } from '@/relisten/components/relisten_text';
-import { useNativePlaybackProgress } from '@/relisten/player/native_playback_state_hooks';
 import { useRelistenPlayerCurrentTrack } from '@/relisten/player/relisten_player_queue_hooks';
 import { setEntryRange } from '@/relisten/playlists/playlist_actions';
 import { showLine, trackTitle } from '@/relisten/playlists/playlist_format';
@@ -15,7 +29,7 @@ import { type PlaylistRowEntry, usePlaylistGroups } from '@/relisten/playlists/p
 import {
   isTrimmed,
   parseTypedTime,
-  playedSeconds,
+  PREVIEW_MS,
   snapRange,
 } from '@/relisten/playlists/playlist_ranges';
 import { toastEdit } from '@/relisten/playlists/ui/playlist_toast';
@@ -90,7 +104,7 @@ function TrimEditor({
   // "In any form": as this entry, another entry of the track, or the whole show.
   const source = usePlaybackSource();
   const playing = current?.sourceTrack.uuid === row.sourceTrack!.uuid;
-  const playheadMs =
+  const queuePosition =
     playing && progress?.elapsed !== undefined
       ? Math.min(
           durationMs,
@@ -101,6 +115,8 @@ function TrimEditor({
         )
       : undefined;
 
+  const { playingSide, position, listen, stop } = useTrimPreview(row.sourceTrack!, source);
+  const playheadMs = playingSide ? position : (position ?? queuePosition);
   // The navigation bar can save while a field still has focus. Always derive
   // the preview and the saved value from the same input.
   const [input, setInput] = useState<{ end: RangeEnd; text: string } | null>(null);
@@ -110,17 +126,19 @@ function TrimEditor({
       : snapRange(startMs, ms, durationMs, 'end');
   const seconds = input ? parseTypedTime(input.text) : null;
   const preview = input && seconds != null ? adjusted(input.end, seconds * 1000) : draft;
-  const setEnd = (end: RangeEnd, ms: number) => {
-    setInput(null);
-    setDraft(adjusted(end, ms));
-  };
   const start = preview.startMs ?? 0;
-  const end = preview.endMs ?? durationMs;
+  const finish = Math.min(preview.endMs ?? durationMs, durationMs);
+  const setEnd = (end: RangeEnd, ms: number) => {
+    if (playingSide || position != null) stop();
+    setInput(null);
+    setDraft(snapRange(end === 'start' ? ms : start, end === 'end' ? ms : finish, durationMs, end));
+  };
+  const shortClip = finish - start <= PREVIEW_MS;
   const invalid =
     input &&
     (seconds == null ||
       !Number.isFinite(seconds) ||
-      Math.abs(seconds * 1000 - (input.end === 'start' ? start : end)) > 1);
+      Math.abs(seconds * 1000 - (input.end === 'start' ? start : finish)) > 1);
   const commit = (side: RangeEnd) => {
     if (input?.end !== side || invalid) return;
     setDraft(preview);
@@ -143,6 +161,7 @@ function TrimEditor({
       Alert.alert(error instanceof Error ? error.message : 'Couldn’t save that.');
       return;
     }
+    stop();
     router.back();
     toastEdit(
       realm,
@@ -159,7 +178,10 @@ function TrimEditor({
         <Stack.Toolbar.Button
           accessibilityLabel="Cancel"
           icon={nativeMenuIcons.close}
-          onPress={() => router.back()}
+          onPress={() => {
+            stop();
+            router.back();
+          }}
         />
       </Stack.Toolbar>
       <Stack.Toolbar placement="right">
@@ -180,6 +202,7 @@ function TrimEditor({
           paddingTop: topInset + 16,
           paddingBottom: 32,
         }}
+        automaticallyAdjustKeyboardInsets
         keyboardShouldPersistTaps="handled"
       >
         <RelistenText className="text-lg font-bold" numberOfLines={2}>
@@ -189,17 +212,22 @@ function TrimEditor({
           {showLine(row)}
         </RelistenText>
 
-        <RelistenText className="mt-6 text-center text-base">
-          {isTrimmed(preview)
-            ? `Plays ${trackDuration(start / 1000)} – ${trackDuration(end / 1000)} (${trackDuration(playedSeconds(preview, durationMs / 1000))})`
-            : `Plays the whole track (${trackDuration(durationMs / 1000)})`}
-        </RelistenText>
-
-        <View className="mt-3">
+        <View className="mt-5 flex-row items-center justify-between">
+          <RelistenText className="font-semibold tabular-nums">
+            {isTrimmed(preview) ? 'Clip' : 'Track'} length {trackDuration((finish - start) / 1000)}
+          </RelistenText>
+          {playheadMs != null && (
+            <RelistenText className="text-sm text-gray-400 tabular-nums">
+              {playingSide ? 'Preview' : position === finish ? 'Cut at' : 'Playhead'}{' '}
+              {trackDuration(playheadMs / 1000)}
+            </RelistenText>
+          )}
+        </View>
+        <View className="mt-2">
           <TrimRangeSlider
             durationMs={durationMs}
             startMs={start}
-            endMs={end}
+            endMs={finish}
             playheadMs={playheadMs}
             onMove={setEnd}
           />
@@ -211,32 +239,56 @@ function TrimEditor({
           </View>
         </View>
 
-        {(['start', 'end'] as const).map((side) => (
-          <EndRow
-            key={side}
-            label={side === 'start' ? 'Start' : 'End'}
-            value={
-              input?.end === side
-                ? input.text
-                : trackDuration((side === 'start' ? start : end) / 1000)
-            }
-            onChange={(text) => setInput({ end: side, text })}
-            onCommit={() => commit(side)}
-            playheadMs={playheadMs}
-            onSet={(ms) => setEnd(side, ms)}
-          />
-        ))}
+        {(['start', 'end'] as const).map((side) => {
+          const time = side === 'start' ? start : finish;
+          const active = playingSide === side;
+          const earlier = side === 'start' ? 0 : start + MIN_RANGE_MS;
+          const later = side === 'start' ? finish - MIN_RANGE_MS : durationMs;
+          return (
+            <EndRow
+              key={side}
+              side={side}
+              time={time}
+              bounds={[earlier, later]}
+              text={input?.end === side ? input.text : undefined}
+              onChange={(text) => {
+                if (playingSide || position != null) stop();
+                setInput({ end: side, text });
+              }}
+              onCommit={() => commit(side)}
+              playheadMs={playheadMs}
+              onSet={(ms) => setEnd(side, ms)}
+              preview={
+                listen && {
+                  play: () => void listen(side, start, finish),
+                  label: shortClip ? 'Play clip' : side === 'start' ? 'First 10s' : 'Last 10s',
+                  active,
+                  loading: active && position == null,
+                  disabled: !!invalid,
+                }
+              }
+            />
+          );
+        })}
         {invalid && (
           <RelistenText className="mt-3 text-amber-300">
             Use m:ss or seconds. Leave at least 5 seconds inside the track.
           </RelistenText>
         )}
 
+        {listen && !invalid && (
+          <RelistenText className="mt-4 text-center text-sm text-gray-400">
+            {shortClip
+              ? 'The preview plays your entire clip.'
+              : `The end preview stops at ${trackDuration(finish / 1000)}.`}
+          </RelistenText>
+        )}
         {isTrimmed(preview) && (
           <RelistenButton
             className="mt-6"
             intent="outline"
             onPress={() => {
+              stop();
               setInput(null);
               setDraft({ startMs: null, endMs: null });
             }}
@@ -244,50 +296,111 @@ function TrimEditor({
             Clear Trim
           </RelistenButton>
         )}
-        <RelistenText className="mt-4 text-sm text-gray-400">
-          Drag the handles or type a time in the original track. Keep at least 5 seconds.
-        </RelistenText>
       </ScrollView>
     </>
   );
 }
 
-/** One end of the range: a field for a typed time, and Set to Now while the track plays. */
 function EndRow({
-  label,
-  value,
+  side,
+  time,
+  bounds: [min, max],
+  text,
   onChange,
   onCommit,
   playheadMs,
   onSet,
+  preview,
 }: {
-  label: string;
-  value: string;
+  side: RangeEnd;
+  time: number;
+  bounds: [number, number];
+  text?: string;
   onChange: (text: string) => void;
   onCommit: () => void;
-  playheadMs: number | undefined;
+  playheadMs?: number;
   onSet: (ms: number) => void;
+  preview?: {
+    play: () => void;
+    label: string;
+    active: boolean;
+    loading: boolean;
+    disabled: boolean;
+  };
 }) {
+  const label = side === 'start' ? 'Start' : 'End';
+  const canUseNow = playheadMs != null && playheadMs >= min && playheadMs <= max;
   return (
-    <View className="mt-4 flex-row items-center">
-      <RelistenText className="w-14 text-base">{label}</RelistenText>
-      <TextInput
-        accessibilityLabel={`${label} time`}
-        className="h-10 flex-1 rounded-md bg-relisten-blue-800 px-3 text-base text-white"
-        value={value}
-        onChangeText={onChange}
-        onEndEditing={onCommit}
-        keyboardType="numbers-and-punctuation"
-        returnKeyType="done"
-        selectTextOnFocus
-        cursorColor={RelistenBlue[400]}
-        selectionColor={RelistenBlue[600]}
-      />
-      {playheadMs !== undefined && (
-        <RelistenButton className="ml-2" size="sm" onPress={() => onSet(playheadMs)}>
-          Set to Now
-        </RelistenButton>
-      )}
+    <View className="mt-4 gap-2">
+      <View className="flex-row items-center gap-3">
+        <RelistenText className="w-12 text-base font-semibold">{label}</RelistenText>
+        <TextInput
+          accessibilityLabel={`${label} time`}
+          className="h-11 flex-1 rounded-xl bg-relisten-blue-800 px-3 text-lg text-white tabular-nums"
+          value={text ?? trackDuration(time / 1000)}
+          onChangeText={onChange}
+          onEndEditing={onCommit}
+          keyboardType="numbers-and-punctuation"
+          returnKeyType="done"
+          selectTextOnFocus
+          cursorColor={RelistenBlue[400]}
+          selectionColor={RelistenBlue[600]}
+        />
+        {preview && (
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel={
+              preview.active ? 'Stop preview' : `Preview ${side}, ${preview.label}`
+            }
+            disabled={preview.disabled}
+            onPress={preview.play}
+            className="h-11 w-32 flex-row items-center justify-center gap-2 rounded-xl bg-relisten-blue-700 active:opacity-60"
+          >
+            {preview.loading ? (
+              <ActivityIndicator size="small" color="white" />
+            ) : (
+              <Ionicons name={preview.active ? 'stop' : 'play'} color="white" size={16} />
+            )}
+            <RelistenText className="font-semibold">
+              {preview.active ? 'Stop' : preview.label}
+            </RelistenText>
+          </Pressable>
+        )}
+      </View>
+      <View className="flex-row items-center gap-1.5">
+        {[-10, -1, 1, 10].map((delta) => {
+          const disabled = delta < 0 ? time <= min : time >= max;
+          return (
+            <Pressable
+              key={delta}
+              accessibilityRole="button"
+              accessibilityLabel={`Move ${side} ${Math.abs(delta)} ${Math.abs(delta) === 1 ? 'second' : 'seconds'} ${delta < 0 ? 'earlier' : 'later'}`}
+              disabled={disabled}
+              onPress={() => {
+                Keyboard.dismiss();
+                onSet(time + delta * 1000);
+              }}
+              className={`h-11 flex-1 items-center justify-center rounded-xl bg-relisten-blue-800 active:opacity-60 ${disabled ? 'opacity-40' : ''}`}
+            >
+              <RelistenText className="font-semibold tabular-nums">
+                {delta > 0 ? '+' : ''}
+                {delta}s
+              </RelistenText>
+            </Pressable>
+          );
+        })}
+        {(preview || playheadMs != null) && (
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel={`Set ${side} to now`}
+            disabled={!canUseNow}
+            onPress={() => canUseNow && onSet(playheadMs)}
+            className={`h-11 items-center justify-center rounded-xl bg-relisten-blue-800 px-3 active:opacity-60 ${canUseNow ? '' : 'opacity-40'}`}
+          >
+            <RelistenText className="font-semibold">Set to Now</RelistenText>
+          </Pressable>
+        )}
+      </View>
     </View>
   );
 }

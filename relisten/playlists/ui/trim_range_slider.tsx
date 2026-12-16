@@ -4,8 +4,6 @@ import { Gesture, GestureDetector } from 'react-native-gesture-handler';
 import { useSharedValue } from 'react-native-reanimated';
 import { RelistenBlue } from '@/relisten/relisten_blue';
 
-/** Within this share of the bar of the playhead, a dragged end lands on it. */
-const PLAYHEAD_SNAP = 0.015;
 const HANDLE_WIDTH = 14;
 const HANDLE_HEIGHT = 36;
 const BAR_HEIGHT = 6;
@@ -29,7 +27,7 @@ export function TrimRangeSlider({
   durationMs: number;
   startMs: number;
   endMs: number;
-  /** Where the track is playing, when it is: shown on the bar, and ends snap to it. */
+  /** Where the track is playing, when it is: shown on the bar. */
   playheadMs?: number;
   /** Called as an end moves; the caller snaps it and stores the range. */
   onMove: (end: RangeEnd, ms: number) => void;
@@ -37,6 +35,7 @@ export function TrimRangeSlider({
   const [width, setWidth] = useState(0);
   // Which end this drag moves, picked when the finger lands.
   const moving = useSharedValue<RangeEnd>('start');
+  const origin = useSharedValue(0);
 
   // Touches arrive relative to the outer view, whose padding holds the handles.
   const msAt = (touchX: number) => {
@@ -44,10 +43,7 @@ export function TrimRangeSlider({
       return 0;
     }
     const ratio = Math.min(1, Math.max(0, (touchX - HANDLE_WIDTH) / width));
-    const ms = ratio * durationMs;
-    return playheadMs !== undefined && Math.abs(ms - playheadMs) <= PLAYHEAD_SNAP * durationMs
-      ? playheadMs
-      : ms;
+    return ratio * durationMs;
   };
 
   const pan = Gesture.Pan()
@@ -65,9 +61,16 @@ export function TrimRangeSlider({
               ? 'start'
               : 'end';
       moving.set(end);
-      onMove(end, ms);
+      // Grabbing a handle by its center must not shift a long recording
+      // by dozens of seconds. Only taps away from the handles jump.
+      const boundary = end === 'start' ? startMs : endMs;
+      const onHandle = Math.abs(ms - boundary) * width <= HANDLE_WIDTH * durationMs;
+      origin.set(onHandle ? boundary : ms);
+      if (!onHandle) onMove(end, ms);
     })
-    .onUpdate((event) => onMove(moving.get(), msAt(event.x)));
+    .onUpdate((event) => {
+      if (width > 0) onMove(moving.get(), origin.get() + (event.translationX * durationMs) / width);
+    });
 
   const onLayout = (event: LayoutChangeEvent) => setWidth(event.nativeEvent.layout.width);
 

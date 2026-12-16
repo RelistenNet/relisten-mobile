@@ -201,6 +201,19 @@ export interface AudioOutputRoute {
 export type AudioOutputKind = 'builtIn' | 'airplay' | 'bluetooth' | 'wired' | 'car' | 'other';
 
 class RelistenGaplessPlayer {
+  /** iOS only. True at the cut, false if stopped or replaced early. */
+  previewClip(url: string, startMs: number, endMs: number): Promise<boolean> {
+    return RelistenAudioPlayerModule.previewClip(url, startMs, endMs);
+  }
+
+  clipPreviewPosition(): Promise<number | null> {
+    return RelistenAudioPlayerModule.clipPreviewPosition();
+  }
+
+  stopClipPreview(): Promise<void> {
+    return RelistenAudioPlayerModule.stopClipPreview();
+  }
+
   /** Read the route without starting playback or activating the audio session. */
   getAudioOutputRoute(): AudioOutputRoute {
     return RelistenAudioPlayerModule.getAudioOutputRoute();
