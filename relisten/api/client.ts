@@ -4,6 +4,9 @@ import type { CatalogReferenceRequest, CatalogResolveResponse } from './catalog/
 import { CatalogTransport } from './catalog/transport';
 import type {
   ArtistResource,
+  CollectionResource,
+  CollectionArtist,
+  CollectionYear,
   ArtistSongEntryResource,
   ArtistVenueEntryResource,
   ArtistVenueWithShowsResource,
@@ -154,6 +157,30 @@ export class RelistenApiClient {
       `/imported-songs/${encodeUuidCatalogId(songUuid, 'imported_song')}`,
       options
     );
+  }
+
+  collections(options?: RelistenApiRequestOptions) {
+    return this.get<CollectionResource[]>('/collections', options);
+  }
+
+  private collectionPath(uuid: string) {
+    return `/collections/${encodeUuidCatalogId(uuid, 'collection')}`;
+  }
+
+  collection(uuid: string, options?: RelistenApiRequestOptions) {
+    return this.get<CollectionResource>(this.collectionPath(uuid), options);
+  }
+
+  collectionArtists(uuid: string, options?: RelistenApiRequestOptions) {
+    return this.get<CollectionArtist[]>(`${this.collectionPath(uuid)}/artists`, options);
+  }
+
+  collectionYears(uuid: string, options?: RelistenApiRequestOptions) {
+    return this.get<CollectionYear[]>(`${this.collectionPath(uuid)}/years`, options);
+  }
+
+  collectionShows(uuid: string, year: number, options?: RelistenApiRequestOptions) {
+    return this.get<ShowSummaryResource[]>(`${this.collectionPath(uuid)}/years/${year}`, options);
   }
 
   tours(artistUuid: string, options?: RelistenApiRequestOptions) {

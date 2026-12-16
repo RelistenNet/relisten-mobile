@@ -1,4 +1,5 @@
 export type UuidCatalogPrefix =
+  | 'collection'
   | 'artist'
   | 'year'
   | 'show'
@@ -443,4 +444,25 @@ export interface SourceReviewResource {
   author: string | null;
   created_at: string;
   updated_at: string;
+}
+
+export interface CollectionResource {
+  id: UuidCatalogId<'collection'>;
+  name: string;
+  slug: string;
+  description: string;
+  artist_count: number;
+  show_count: number;
+}
+
+export interface CollectionArtist {
+  artist_id: ArtistId;
+  name: string;
+  show_count: number;
+}
+
+export interface CollectionYear {
+  year: number;
+  show_count: number;
+  artist_count: number;
 }

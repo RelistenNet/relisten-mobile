@@ -153,6 +153,7 @@ import {
   seedCatalogSearchArtist,
 } from '@/relisten/realm/catalog_apply';
 import { ShowWithFullSourcesNetworkBackedBehavior } from './models/show_repo';
+import { fetchCollectionShows } from './models/collection_repo';
 import { useSongShows, fetchSongShows } from './models/shows/song_shows_repo';
 import { useVenueShows, VenueShowsNetworkBackedBehavior } from './models/shows/venue_shows_repo';
 import { fetchSongTracks } from './models/song_tracks_repo';
@@ -633,6 +634,37 @@ describe('catalog Realm apply', () => {
       expect(artist.upstreamSources()).toEqual(upstreamSources);
     }
   );
+
+  it('retries a collection year when a missing artist lookup fails', async () => {
+    const collectionUuid = '270f8a33-9e45-4afb-b35e-99ac89852a5a';
+    const collectionId = encodeUuidCatalogId(collectionUuid, 'collection');
+    let unavailable = true;
+    const api = new RelistenApiClient({
+      transport: new CatalogTransport({
+        apiBase: 'https://catalog.test/api',
+        fetch: async (input, options) => {
+          const path = new URL(String(input)).pathname;
+          if (path === '/api/v4/catalog/resolve') {
+            return unavailable
+              ? new Response(null, { status: 503 })
+              : artistResolveResponse(options);
+          }
+          if (path !== `/api/v4/collections/${collectionId}/years/2026`) {
+            throw new Error(`Unexpected endpoint ${path}`);
+          }
+          return new Response(JSON.stringify([showSummaryResource()]));
+        },
+      }),
+    });
+    await expect(fetchCollectionShows(realm, api, collectionUuid, 2026)).rejects.toThrow();
+    expect(realm.objects(Show)).toHaveLength(0);
+
+    unavailable = false;
+    const result = await fetchCollectionShows(realm, api, collectionUuid, 2026, true);
+    expect(result.data?.map((show) => [show.uuid, show.artist.name])).toEqual([
+      [showUuid, 'Test Artist'],
+    ]);
+  });
 
   it('reads existing stored feature booleans without a migration or network request', () => {
     realm.write(() => {
