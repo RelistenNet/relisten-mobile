@@ -1,5 +1,6 @@
 import { encodeUuidCatalogId } from '@/relisten/api/catalog/identity';
-import { Stack, useRouter } from 'expo-router';
+import { Stack, useNavigation, useRouter } from 'expo-router';
+import type { BottomTabNavigationProp } from 'expo-router/js-tabs';
 import { usePlaylistsEnabled } from '@/relisten/feature_gates/playlists_gate';
 import { useEffect, useMemo, useState } from 'react';
 import { Keyboard, View } from 'react-native';
@@ -32,6 +33,7 @@ export function SearchTabScreen({
   initialArtist?: { uuid: string; name: string };
 }) {
   const router = useRouter();
+  const navigation = useNavigation();
   const tab = useGroupSegment();
   const online = useShouldMakeNetworkRequests();
   const { session, state } = useSearchSession('explore');
@@ -132,6 +134,14 @@ export function SearchTabScreen({
     },
     onSubmit: () => session.submit(),
   });
+
+  useEffect(() => {
+    if (initialArtist) return;
+    const tabs = navigation.getParent<BottomTabNavigationProp<{ '(search)': undefined }>>();
+    return tabs?.addListener('tabPress', () => {
+      if (navigation.isFocused()) searchBar.ref?.current?.focus();
+    });
+  }, [initialArtist, navigation, searchBar.ref]);
 
   return (
     <View className="flex-1 bg-relisten-blue-900">
