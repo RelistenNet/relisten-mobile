@@ -210,6 +210,10 @@ class RelistenGaplessPlayer {
     return RelistenAudioPlayerModule.clipPreviewPosition();
   }
 
+  setClipPreviewPaused(paused: boolean): Promise<void> {
+    return RelistenAudioPlayerModule.setClipPreviewPaused(paused);
+  }
+
   stopClipPreview(): Promise<void> {
     return RelistenAudioPlayerModule.stopClipPreview();
   }

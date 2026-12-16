@@ -166,6 +166,10 @@ public class RelistenAudioPlayerModule: Module {
             self.preview.position
         }.runOnQueue(.main)
 
+        AsyncFunction("setClipPreviewPaused") { (paused: Bool) in
+            self.preview.setPaused(paused)
+        }.runOnQueue(.main)
+
         AsyncFunction("stopClipPreview") {
             self.preview.stop()
         }.runOnQueue(.main)
@@ -476,8 +480,17 @@ private final class ClipPreview {
     private var cacheDirectory: URL?
 
     var position: Double? {
-        guard let active, active.isPlaying else { return nil }
+        guard let active, active.isPlaying || active.playbackPhase == .paused else { return nil }
         return (startTime + active.currentTime) * 1000
+    }
+
+    func setPaused(_ paused: Bool) {
+        guard let active else { return }
+        if paused {
+            active.pause()
+        } else if !active.play() {
+            stop(failed: true)
+        }
     }
 
     func start(url: URL, start: TimeInterval, end: TimeInterval, promise: Promise) {

@@ -105,9 +105,9 @@ function TrimEditor({
   const progress = useNativePlaybackProgress();
   // "In any form": as this entry, another entry of the track, or the whole show.
   const source = usePlaybackSource();
-  const playing = current?.sourceTrack.uuid === row.sourceTrack!.uuid;
+  const matchesQueue = current?.sourceTrack.uuid === row.sourceTrack!.uuid;
   const queuePosition =
-    playing && progress?.elapsed !== undefined
+    matchesQueue && progress?.elapsed !== undefined
       ? Math.min(
           durationMs,
           Math.round(
@@ -117,11 +117,9 @@ function TrimEditor({
         )
       : undefined;
 
-  const { playingSide, position, listen, stop, replayEnd } = useTrimPreview(
-    row.sourceTrack!,
-    source
-  );
-  const playheadMs = playingSide ? position : (position ?? queuePosition);
+  const { playingSide, playheadMs, loading, playing, toggle, seek, listen, stop, replayEnd } =
+    useTrimPreview(row.sourceTrack!, source, queuePosition);
+  const [scrubbing, setScrubbing] = useState<number>();
   // The navigation bar can save while a field still has focus. Always derive
   // the preview and the saved value from the same input.
   const [input, setInput] = useState<{ end: RangeEnd; text: string } | null>(null);
@@ -133,6 +131,7 @@ function TrimEditor({
   const preview = input && seconds != null ? adjusted(input.end, seconds * 1000) : draft;
   const start = preview.startMs ?? 0;
   const finish = Math.min(preview.endMs ?? durationMs, durationMs);
+  const cursor = scrubbing ?? playheadMs ?? (toggle ? start : undefined);
   const setEnd = (side: RangeEnd, ms: number, nudge = false) => {
     const next = snapRange(
       side === 'start' ? ms : start,
@@ -144,7 +143,7 @@ function TrimEditor({
     setDraft(next);
     if (nudge && side === 'end' && replayEnd) {
       replayEnd(next.startMs ?? 0, next.endMs ?? durationMs);
-    } else if (playingSide || position != null) {
+    } else {
       stop();
     }
   };
@@ -227,23 +226,45 @@ function TrimEditor({
           {showLine(row)}
         </RelistenText>
 
-        <View className="mt-5 flex-row items-center justify-between">
-          <RelistenText className="font-semibold tabular-nums">
+        <View className="mt-3 flex-row items-center justify-between">
+          <View className="flex-row items-center gap-2">
+            {toggle && (
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel={loading ? 'Cancel playback' : playing ? 'Pause' : 'Play'}
+                disabled={!!invalid && !playing}
+                onPress={() => toggle(start, finish)}
+                className="h-11 w-11 items-center justify-center active:opacity-60 disabled:opacity-40"
+              >
+                {loading ? (
+                  <ActivityIndicator color="white" />
+                ) : (
+                  <Ionicons
+                    name={playing ? 'pause-circle' : 'play-circle'}
+                    size={42}
+                    color="white"
+                  />
+                )}
+              </Pressable>
+            )}
+            {cursor != null && (
+              <RelistenText className="text-lg font-semibold tabular-nums">
+                {trackDuration(cursor / 1000)}
+              </RelistenText>
+            )}
+          </View>
+          <RelistenText className="text-sm text-gray-400 tabular-nums">
             {isTrimmed(preview) ? 'Clip' : 'Track'} length {trackDuration((finish - start) / 1000)}
           </RelistenText>
-          {playheadMs != null && (
-            <RelistenText className="text-sm text-gray-400 tabular-nums">
-              {playingSide ? 'Preview' : position === finish ? 'Cut at' : 'Playhead'}{' '}
-              {trackDuration(playheadMs / 1000)}
-            </RelistenText>
-          )}
         </View>
-        <View className="mt-2">
+        <View>
           <TrimRangeSlider
             durationMs={durationMs}
             startMs={start}
             endMs={finish}
-            playheadMs={playheadMs}
+            playheadMs={cursor}
+            onScrub={setScrubbing}
+            onSeek={seek && !invalid ? (ms) => seek(ms, finish) : undefined}
             onMove={setEnd}
           />
           <View className="flex-row justify-between px-1">
@@ -267,7 +288,7 @@ function TrimEditor({
               bounds={[earlier, later]}
               text={input?.end === side ? input.text : undefined}
               onChange={(text) => {
-                if (playingSide || position != null) stop();
+                stop();
                 setInput({ end: side, text });
               }}
               onCommit={() => commit(side)}
@@ -278,7 +299,7 @@ function TrimEditor({
                   play: () => listen(side, start, finish),
                   label: shortClip ? 'Play clip' : side === 'start' ? 'First 10s' : 'Last 10s',
                   active,
-                  loading: active && position == null,
+                  loading: active && loading,
                   disabled: !!invalid,
                 }
               }
@@ -348,35 +369,23 @@ function EndRow({
 }) {
   const label = side === 'start' ? 'Start' : 'End';
   const canUseNow = playheadMs != null && playheadMs >= min && playheadMs <= max;
-  const [focused, setFocused] = useState(false);
   return (
     <View style={[styles.section, side === 'end' && styles.divider]}>
       <View style={styles.row}>
         <RelistenText className="w-12 font-semibold">{label}</RelistenText>
-        <View style={[styles.field, focused && styles.focused]}>
-          <TextInput
-            accessibilityLabel={`${label} time`}
-            accessibilityHint="Enter minutes and seconds."
-            style={styles.time}
-            value={text ?? trackDuration(time / 1000)}
-            onChangeText={onChange}
-            onFocus={() => setFocused(true)}
-            onBlur={() => setFocused(false)}
-            onEndEditing={onCommit}
-            keyboardType="numbers-and-punctuation"
-            returnKeyType="done"
-            selectTextOnFocus
-            cursorColor={RelistenBlue[400]}
-            selectionColor={RelistenBlue[600]}
-          />
-          <View pointerEvents="none" style={styles.pencil}>
-            <Ionicons
-              name="pencil-outline"
-              color={focused ? RelistenBlue[300] : '#9bb1b7'}
-              size={17}
-            />
-          </View>
-        </View>
+        <TextInput
+          accessibilityLabel={`${label} time`}
+          accessibilityHint="Enter minutes and seconds."
+          className="min-w-0 flex-1 rounded-lg bg-relisten-blue-800 px-3 py-3 text-xl font-bold text-white tabular-nums"
+          value={text ?? trackDuration(time / 1000)}
+          onChangeText={onChange}
+          onEndEditing={onCommit}
+          keyboardType="numbers-and-punctuation"
+          returnKeyType="done"
+          selectTextOnFocus
+          cursorColor={RelistenBlue[400]}
+          selectionColor={RelistenBlue[600]}
+        />
         {preview && (
           <Pressable
             accessibilityRole="button"
@@ -449,26 +458,6 @@ const styles = StyleSheet.create({
   section: { gap: 12, paddingTop: 16 },
   divider: { marginTop: 16, borderTopWidth: StyleSheet.hairlineWidth, borderColor: '#365058' },
   row: { flexDirection: 'row', alignItems: 'center', gap: 14 },
-  field: {
-    flex: 1,
-    borderBottomWidth: 1,
-    borderColor: '#58767d',
-    flexDirection: 'row',
-    alignItems: 'center',
-  },
-  focused: { borderColor: RelistenBlue[300] },
-  time: {
-    flex: 1,
-    height: 44,
-    fontSize: 22,
-    fontVariant: ['tabular-nums'],
-    fontWeight: '500',
-    color: '#fff',
-    paddingLeft: 3,
-    paddingRight: 22,
-    paddingVertical: 0,
-  },
-  pencil: { position: 'absolute', right: 4 },
   action: {
     color: '#fff',
     fontSize: 16,

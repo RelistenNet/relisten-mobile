@@ -2,6 +2,7 @@ import type { PlaylistRowGroup } from './playlist_hooks';
 import { describe, expect, it } from 'vitest';
 import '@/relisten/util/dayjs_setup';
 import {
+  clipPlaybackWindow,
   hasCrossfadeTransition,
   isTrimmed,
   parseTypedTime,
@@ -54,6 +55,13 @@ describe('playlist ranges', () => {
     expect(parseTypedTime('soon')).toBeNull();
     expect(parseTypedTime('')).toBeNull();
   });
+});
+
+it('plays from a seek or queue time inside the clip and restarts at the cut', () => {
+  expect(clipPlaybackWindow(10_000, 50_000, 22_450)).toEqual({ start: 22_450, end: 50_000 });
+  for (const cursor of [undefined, 9_000, 50_000, 55_000]) {
+    expect(clipPlaybackWindow(10_000, 50_000, cursor)).toEqual({ start: 10_000, end: 50_000 });
+  }
 });
 
 it('previews only kept audio up to the draft cut, including short clips and fractional times', () => {

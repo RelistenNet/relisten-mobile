@@ -116,6 +116,11 @@ export function isContinuous(
 export const PREVIEW_MS = 10_000;
 export const REPLAY_MS = 4000;
 
+/** Play from the cursor, restarting at the in point after the cut or a trim past it. */
+export function clipPlaybackWindow(start: number, end: number, cursor?: number) {
+  return { start: cursor != null && cursor >= start && cursor < end ? cursor : start, end };
+}
+
 /** A nudge replays just the new cut. Never preview audio outside the draft. */
 export function previewWindow(side: 'start' | 'end' | 'replay', start: number, end: number) {
   if (side === 'replay') return { start: Math.max(start, end - REPLAY_MS), end };
