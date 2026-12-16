@@ -2,6 +2,8 @@ import type { PlaylistRowEntry } from '@/relisten/playlists/playlist_hooks';
 import type { SourceTrack } from '@/relisten/realm/models/source_track';
 
 import plur from 'plur';
+import { isTrimmed, playedSeconds } from '@/relisten/playlists/playlist_ranges';
+import { trackDuration } from '@/relisten/util/duration';
 import type { PlaylistFact } from '@/relisten/playlists/ui/playlist_row_layout';
 
 /** "6 tracks · 1 hr 21 min". Duration is left out until tracks have loaded. */
@@ -48,6 +50,17 @@ export function deletedAgo(deletedAt: Date, now = new Date()): string {
 
 /** A track's title inside a sentence or label; lowercase "track" before its details load. */
 export const trackTitle = (row: PlaylistRowEntry | undefined) => row?.sourceTrack?.title ?? 'track';
+
+/** How long an entry plays, as its row shows it: the range's length when trimmed. */
+export function entryDuration(row: PlaylistRowEntry): string | undefined {
+  const track = row.sourceTrack;
+  if (!track) {
+    return undefined;
+  }
+  return isTrimmed(row.entry)
+    ? trackDuration(playedSeconds(row.entry, track.duration ?? undefined))
+    : track.humanizedDuration;
+}
 
 /** "Grateful Dead · 1977-05-08 · Barton Hall". The venue is last, so it is what truncates. */
 export function showLine(row: PlaylistRowEntry): string {

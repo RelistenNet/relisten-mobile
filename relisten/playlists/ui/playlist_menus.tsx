@@ -32,6 +32,8 @@ import {
   openGuideTextEditor,
 } from '@/relisten/playlists/guide/guide_text_navigation';
 import { useShouldMakeNetworkRequests } from '@/relisten/util/netinfo';
+import { isTrimmed } from '@/relisten/playlists/playlist_ranges';
+import { openTrimEntry } from '@/relisten/playlists/ui/trim_entry_navigation';
 
 /** Where a row sits, which decides which moves make sense. */
 function position(layout: PlaylistLayout, entryId: string) {
@@ -153,6 +155,7 @@ export function TrackMenu({
     ? menuSections([
         playback,
         guideActions(row, at.group, at.inGroup),
+        trimActions(row),
         moves,
         [...links, ...goTo],
         [action('remove', 'Remove from Playlist', nativeMenuIcons.delete, true)],
@@ -206,6 +209,8 @@ export function TrackMenu({
         );
       case 'group-intro':
         return editText({ kind: 'segment', segmentId: at.group!.segment.segmentId });
+      case 'trim':
+        return openTrimEntry(router, playlistId, entryId);
       case 'remove':
         return toast(removeEntry(realm, playlistId, entryId), removedMessage(row, at.group!));
     }
@@ -252,6 +257,17 @@ function groupIntroAction(group: PlaylistRowGroup): MenuAction {
   return group.segment.description
     ? action('group-intro', 'Edit Intro…', nativeMenuIcons.edit)
     : action('group-intro', 'Add Intro to Linked Tracks…', nativeMenuIcons.add);
+}
+
+/**
+ * Trimming a track to part of its file. It needs the track's length, so it
+ * waits for the track to load.
+ */
+function trimActions(row: PlaylistRowEntry): MenuAction[] {
+  if (row.status !== 'playable' || !row.sourceTrack?.duration) {
+    return [];
+  }
+  return [action('trim', isTrimmed(row.entry) ? 'Edit Trim…' : 'Trim…', nativeMenuIcons.trim)];
 }
 
 /** The menu for a run of linked tracks, on its line in edit mode. */

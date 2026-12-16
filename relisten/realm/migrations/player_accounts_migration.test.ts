@@ -154,12 +154,14 @@ describe('player and accounts Realm upgrades', () => {
     expect(PlayerState.defaultObject(reopened)?.toJSON()).toEqual({
       id: playerStateId,
       ...savedPlayer,
-      // Older queue entries migrate with no playlist context.
+      // Older queue entries migrate with no playlist context or range.
       queueEntries: savedPlayer.queueEntries.map((entry) => ({
         ...entry,
         playlistId: null,
         entryId: null,
         segmentInstanceId: null,
+        startMs: null,
+        endMs: null,
       })),
     });
     expect(reopened.objects(UserFavorite)).toHaveLength(1);

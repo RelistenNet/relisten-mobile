@@ -5,7 +5,8 @@ import type { NewEntry, PlaylistOperation } from '@/relisten/playlists/playlist_
  * contract `2026-11-16-v4-playlist-contracts.md` in RelistenApi. JSON is
  * snake_case; absent optional fields are left out rather than sent as null.
  * Guide content (descriptions and text blocks) follows the contract's
- * 2026-11-18 amendment.
+ * 2026-11-18 amendment; entry ranges and the playlist's crossfade follow
+ * RelistenApi's `2026-12-05-playlist-ranges.md`.
  */
 
 /** A metadata edit. `description: null` clears it; an absent field is unchanged. */
@@ -13,6 +14,7 @@ export interface MetadataEdit {
   type: 'update_metadata';
   name?: string;
   description?: string | null;
+  crossfadeMs?: number;
 }
 
 /** Everything a listener's edit can send: the structural operations plus metadata. */
@@ -29,7 +31,7 @@ export interface CreatePlaylistRequest {
   contract_version: 1;
   command_id: string;
   playlist_id: string;
-  metadata: { name: string; description: string | null };
+  metadata: { name: string; description: string | null; crossfade_ms?: number };
   segments: { segment_id: string; description?: string; entries: WireEntry[] }[];
 }
 
@@ -38,6 +40,9 @@ export interface WireEntry {
   entry_id: string;
   track_id?: string;
   description?: string;
+  /** The part of the file it plays, in ms; absent for the file's start or end. */
+  start_ms?: number;
+  end_ms?: number;
 }
 
 export interface PlaylistSnapshotResponse {
@@ -45,7 +50,8 @@ export interface PlaylistSnapshotResponse {
   playlist_id: string;
   revision: number;
   archived: boolean;
-  metadata: { name: string; description: string | null };
+  /** `crossfade_ms` is absent from User Services older than ranges: then the default. */
+  metadata: { name: string; description: string | null; crossfade_ms?: number };
   segments: {
     segment_id: string;
     rank: string;
@@ -55,6 +61,8 @@ export interface PlaylistSnapshotResponse {
       track_id: string | null;
       rank: string;
       description?: string | null;
+      start_ms?: number | null;
+      end_ms?: number | null;
     }[];
   }[];
   created_at: string;
@@ -75,7 +83,8 @@ export type PlaylistPublicationState = Pick<
 >;
 
 export type PlaylistChange =
-  | { type: 'metadata_updated'; name: string; description: string | null }
+  // An absent crossfade is the default (revisions stored before ranges have none).
+  | { type: 'metadata_updated'; name: string; description: string | null; crossfade_ms?: number }
   // An upsert carries the full current state: an absent or null description means none.
   | { type: 'segment_upserted'; segment_id: string; rank: string; description?: string | null }
   | { type: 'segment_deleted'; segment_id: string }
@@ -86,6 +95,8 @@ export type PlaylistChange =
       track_id: string | null;
       rank: string;
       description?: string | null;
+      start_ms?: number | null;
+      end_ms?: number | null;
     }
   | { type: 'entry_deleted'; entry_id: string };
 
@@ -138,6 +149,15 @@ export interface PlaylistSummary {
   taken_down?: boolean;
 }
 
+/** The server's crossfade when a playlist has none set, and its limit (RelistenApi PlaylistCrossfade). */
+export const DEFAULT_CROSSFADE_MS = 4000;
+export const MAX_CROSSFADE_MS = 12_000;
+
+/** A crossfade as the rows hold it: absent when it's the server's default. */
+export function crossfadeOf(ms: number | null | undefined): number | undefined {
+  return ms == null || ms === DEFAULT_CROSSFADE_MS ? undefined : ms;
+}
+
 /** The contract's cap on operations per batch request. */
 export const MAX_BATCH_OPERATIONS = 500;
 
@@ -166,7 +186,7 @@ function wirePayload(edit: PlaylistEdit): Record<string, unknown> {
   // JSON.stringify drops undefined members, which is how optional anchors stay absent.
   switch (edit.type) {
     case 'update_metadata':
-      return { name: edit.name, description: edit.description };
+      return { name: edit.name, description: edit.description, crossfade_ms: edit.crossfadeMs };
     case 'insert_segment':
       return {
         segment_id: edit.segmentId,
@@ -211,7 +231,12 @@ function wirePayload(edit: PlaylistEdit): Record<string, unknown> {
       };
     }
     case 'update_entry':
-      return { entry_id: edit.entryId, description: edit.description };
+      return {
+        entry_id: edit.entryId,
+        description: edit.description,
+        start_ms: edit.startMs,
+        end_ms: edit.endMs,
+      };
     case 'delete_entry':
       return { entry_id: edit.entryId };
   }
@@ -222,6 +247,8 @@ export function wireEntries(entries: NewEntry[]): WireEntry[] {
     entry_id: entry.entryId,
     track_id: entry.trackId,
     description: entry.description,
+    start_ms: entry.startMs,
+    end_ms: entry.endMs,
   }));
 }
 

@@ -21,6 +21,33 @@ const logger = log.extend('cast-driver');
 
 const DEFAULT_CONTENT_TYPE = 'audio/mpeg';
 
+/** A trimmed entry's range, in ms into the file, as sent in an item's customData. */
+export interface CastClip {
+  startMs?: number;
+  endMs?: number;
+}
+
+/** The clip a receiver item plays; a receiver reports and seeks in the file's time. */
+export function castClipOf(customData: unknown): CastClip {
+  const data = (customData ?? {}) as CastClip;
+  return {
+    startMs: typeof data.startMs === 'number' ? data.startMs : undefined,
+    endMs: typeof data.endMs === 'number' ? data.endMs : undefined,
+  };
+}
+
+/** Seconds into the file where the clip starts. */
+export function castClipStart(clip: CastClip): number {
+  return (clip.startMs ?? 0) / 1000;
+}
+
+/** How long the clip plays, given the receiver's stream duration for the whole file. */
+export function castClipDuration(clip: CastClip, streamDuration: number): number {
+  const end =
+    clip.endMs !== undefined ? Math.min(clip.endMs / 1000, streamDuration) : streamDuration;
+  return Math.max(0, end - castClipStart(clip));
+}
+
 export function mapRepeatState(repeatState: PlayerRepeatState) {
   switch (repeatState) {
     case PlayerRepeatState.REPEAT_TRACK:
@@ -54,10 +81,15 @@ function buildStreamable(track: PlayerQueueTrack) {
 function buildQueueItems(tracks: PlayerQueueTrack[]): MediaQueueItem[] {
   return tracks.map((track) => {
     const streamable = buildStreamable(track);
+    const clip = { startMs: streamable.startMs, endMs: streamable.endMs };
 
     return {
       autoplay: true,
       preloadTime: 20,
+      // A trimmed entry: the receiver starts at the clip and moves on at its end.
+      startTime: clip.startMs !== undefined ? clip.startMs / 1000 : undefined,
+      playbackDuration:
+        clip.endMs !== undefined ? (clip.endMs - (clip.startMs ?? 0)) / 1000 : undefined,
       mediaInfo: {
         contentUrl: streamable.url,
         contentType: DEFAULT_CONTENT_TYPE,
@@ -71,10 +103,17 @@ function buildQueueItems(tracks: PlayerQueueTrack[]): MediaQueueItem[] {
         customData: {
           identifier: streamable.identifier,
           sourceTrackUuid: track.sourceTrack.uuid,
+          ...clip,
         },
       },
     };
   });
+}
+
+/** Where a lone item starts, in the file: the clip's start plus the player's offset into it. */
+function singleItemStartTime(streamable: RelistenStreamable, startTimeMs?: number) {
+  const ms = (streamable.startMs ?? 0) + (startTimeMs ?? 0);
+  return ms > 0 ? ms / 1000.0 : undefined;
 }
 
 export function buildQueueData(queueContext: PlaybackQueueContext): MediaQueueData {
@@ -83,7 +122,11 @@ export function buildQueueData(queueContext: PlaybackQueueContext): MediaQueueDa
     type: MediaQueueType.PLAYLIST,
     repeatMode: mapRepeatState(queueContext.repeatState),
     startIndex: queueContext.startIndex,
-    startTime: queueContext.startTimeMs ? queueContext.startTimeMs / 1000.0 : undefined,
+    // The queue's start time is in the file; the player's is from the clip's start.
+    startTime: queueContext.startTimeMs
+      ? (queueContext.orderedTracks[queueContext.startIndex ?? 0]?.clipStartSeconds ?? 0) +
+        queueContext.startTimeMs / 1000.0
+      : undefined,
   };
 }
 
@@ -149,7 +192,7 @@ export class CastPlaybackDriver implements PlaybackDriver {
 
       await this.client.loadMedia({
         autoplay: queueContext?.autoplay ?? true,
-        startTime: queueContext?.startTimeMs ? queueContext.startTimeMs / 1000.0 : undefined,
+        startTime: singleItemStartTime(streamable, queueContext?.startTimeMs),
         mediaInfo: {
           contentUrl: streamable.url,
           contentType: DEFAULT_CONTENT_TYPE,
@@ -162,6 +205,8 @@ export class CastPlaybackDriver implements PlaybackDriver {
           },
           customData: {
             identifier: streamable.identifier,
+            startMs: streamable.startMs,
+            endMs: streamable.endMs,
           },
         },
       });
@@ -203,7 +248,10 @@ export class CastPlaybackDriver implements PlaybackDriver {
         return;
       }
 
-      await this.client.seek({ position: duration * pct });
+      const clip = castClipOf(status?.mediaInfo?.customData);
+      await this.client.seek({
+        position: castClipStart(clip) + castClipDuration(clip, duration) * pct,
+      });
     } catch (error) {
       await this.handleCastError('seek', error);
     }
@@ -211,7 +259,9 @@ export class CastPlaybackDriver implements PlaybackDriver {
 
   async seekToTime(timeMs: number): Promise<void> {
     try {
-      await this.client.seek({ position: timeMs / 1000.0 });
+      const status = await this.client.getMediaStatus();
+      const clip = castClipOf(status?.mediaInfo?.customData);
+      await this.client.seek({ position: castClipStart(clip) + timeMs / 1000.0 });
     } catch (error) {
       await this.handleCastError('seek', error);
     }

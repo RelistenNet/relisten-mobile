@@ -169,6 +169,12 @@ export function groupCopies(groups: GroupToCopy[]): PlaylistOperation[] {
         if (entry.description) {
           copy.description = relink(entry.description);
         }
+        if (entry.startMs !== undefined) {
+          copy.startMs = entry.startMs;
+        }
+        if (entry.endMs !== undefined) {
+          copy.endMs = entry.endMs;
+        }
         return copy;
       }),
     }));
@@ -252,6 +258,23 @@ export function entryDescriptionEdit(
   description: string | null
 ): PlaylistOperation {
   return { type: 'update_entry', entryId, description: guideText(description) ?? null };
+}
+
+/**
+ * Sets the part of its file a track entry plays, in ms. `null` clears an end
+ * (back to the file's start or end); an absent one is left as it is.
+ */
+export function entryRangeEdit(
+  entryId: string,
+  range: { startMs?: number | null; endMs?: number | null }
+): PlaylistOperation {
+  const whole = (ms: number | null | undefined) => (ms == null ? ms : Math.round(ms));
+  return {
+    type: 'update_entry',
+    entryId,
+    ...(range.startMs !== undefined && { startMs: whole(range.startMs) }),
+    ...(range.endMs !== undefined && { endMs: whole(range.endMs) }),
+  };
 }
 
 /** Inserts a text block into a group, after or before an entry. */

@@ -10,6 +10,7 @@ import {
   appendSegment,
   applyOperations,
   entryDescriptionEdit,
+  entryRangeEdit,
   groupCopies,
   insertProseSegment,
   insertTextBlock,
@@ -174,6 +175,19 @@ export function setEntryDescription(
   description: string | null
 ): boolean {
   return edit(realm, playlistId, [entryDescriptionEdit(entryId, description)]);
+}
+
+/**
+ * Sets the part of its file a track entry plays, in ms: `null` clears an end,
+ * an absent one is unchanged. One edit, one undo step.
+ */
+export function setEntryRange(
+  realm: Realm,
+  playlistId: string,
+  entryId: string,
+  range: { startMs?: number | null; endMs?: number | null }
+): boolean {
+  return edit(realm, playlistId, [entryRangeEdit(entryId, range)]);
 }
 
 /** Adds a text block inside a group, right after `afterEntryId` (or first). */

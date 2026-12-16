@@ -11,6 +11,10 @@ import { generateNKeysBetween } from 'fractional-indexing';
  * and an entry with no `trackId` is a text block. Descriptions arrive here
  * already normalized (`normalizeGuideText`), the way the server stores them,
  * so a replayed edit produces exactly what the server will confirm.
+ *
+ * Ranges: a track entry may play part of its file, `startMs` to `endMs` (absent:
+ * the file's start or end). The server checks them as PlaylistValidation.CheckRange
+ * does, refusing the whole batch, and so does `checkRange` here.
  */
 
 export interface SegmentState {
@@ -26,6 +30,8 @@ export interface EntryState {
   trackId?: string;
   rank: string;
   description?: string;
+  startMs?: number;
+  endMs?: number;
 }
 
 export interface PlaylistSnapshot {
@@ -38,7 +44,12 @@ export interface NewEntry {
   entryId: string;
   trackId?: string;
   description?: string;
+  startMs?: number;
+  endMs?: number;
 }
+
+/** The shortest range an entry may play (RelistenApi PlaylistValidation.MinimumRangeMs). */
+export const MIN_RANGE_MS = 5000;
 
 export type EntryDestination =
   | { segmentId: string; afterEntryId?: string; beforeEntryId?: string }
@@ -65,8 +76,18 @@ export type PlaylistOperation =
       beforeEntryId?: string;
       entries: NewEntry[];
     }
-  /** `description: null` clears a track's note. A text block can't be cleared, only deleted. */
-  | { type: 'update_entry'; entryId: string; description: string | null }
+  /**
+   * Each present field patches the entry; an absent one keeps its value. `null`
+   * clears it: a track's note, or a range end (back to the file's start or end).
+   * A text block's description can't be cleared, only deleted.
+   */
+  | {
+      type: 'update_entry';
+      entryId: string;
+      description?: string | null;
+      startMs?: number | null;
+      endMs?: number | null;
+    }
   | { type: 'move_entry'; entryId: string; destination: EntryDestination }
   | { type: 'delete_entry'; entryId: string };
 
@@ -169,7 +190,7 @@ export function applyPlaylistOperation(
     case 'insert_entries':
       return insertEntries(snapshot, operation);
     case 'update_entry':
-      return updateEntry(snapshot, operation.entryId, operation.description ?? undefined);
+      return updateEntry(snapshot, operation);
     case 'move_entry':
       return moveEntry(snapshot, operation.entryId, operation.destination);
     case 'delete_entry':
@@ -231,23 +252,30 @@ function updateSegment(
 
 function updateEntry(
   snapshot: PlaylistSnapshot,
-  entryId: string,
-  description: string | undefined
+  op: Extract<PlaylistOperation, { type: 'update_entry' }>
 ): OperationResult {
-  const entry = snapshot.entries.get(entryId);
+  const entry = snapshot.entries.get(op.entryId);
   if (!entry) {
     return result('target_missing');
   }
+  const patched = (value: number | null | undefined, current: number | undefined) =>
+    value === undefined ? current : (value ?? undefined);
+  const description =
+    op.description !== undefined ? (op.description ?? undefined) : entry.description;
+  const startMs = patched(op.startMs, entry.startMs);
+  const endMs = patched(op.endMs, entry.endMs);
   if (!entry.trackId && !description) {
     // The server refuses this whole batch; the editor deletes the block instead.
     throw new Error('A text block needs a description. Delete it instead.');
   }
-  if (entry.description === description) {
+  // Checked as the entry will be: setting one end is measured against the other.
+  checkRange(entry, startMs, endMs);
+  if (entry.description === description && entry.startMs === startMs && entry.endMs === endMs) {
     return result('no_op');
   }
 
   const changes = emptyChanges();
-  changes.upsertEntries.push(withDescription(entry, description));
+  changes.upsertEntries.push(withRange(withDescription(entry, description), startMs, endMs));
   return result('applied', changes);
 }
 
@@ -395,6 +423,7 @@ function addEntries(
     if (!entry.trackId && !entry.description) {
       throw new Error('A text block needs a description.');
     }
+    checkRange(entry, entry.startMs, entry.endMs);
     changes.upsertEntries.push({ ...entry, segmentId, rank: ranks[index] });
   });
 }
@@ -404,6 +433,42 @@ function withDescription<T extends { description?: string }>(row: T, description
   const next = { ...row };
   delete next.description;
   return description ? { ...next, description } : next;
+}
+
+/** Sets or clears a range's ends, leaving no explicit `undefined` keys behind. */
+function withRange<T extends { startMs?: number; endMs?: number }>(
+  row: T,
+  startMs?: number,
+  endMs?: number
+): T {
+  const next = { ...row };
+  delete next.startMs;
+  delete next.endMs;
+  return {
+    ...next,
+    ...(startMs !== undefined && { startMs }),
+    ...(endMs !== undefined && { endMs }),
+  };
+}
+
+/** The server's rule for a range (PlaylistValidation.CheckRange); it refuses the whole batch. */
+function checkRange(
+  entry: { trackId?: string },
+  startMs: number | undefined,
+  endMs: number | undefined
+) {
+  if (!entry.trackId) {
+    if (startMs !== undefined || endMs !== undefined) {
+      throw new Error('A text block cannot have a range.');
+    }
+    return;
+  }
+  if (startMs !== undefined && startMs < 0) {
+    throw new Error('A range cannot start before the file does.');
+  }
+  if (endMs !== undefined && endMs - (startMs ?? 0) < MIN_RANGE_MS) {
+    throw new Error('A range must be at least 5 seconds long.');
+  }
 }
 
 /**

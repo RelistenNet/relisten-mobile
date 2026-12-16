@@ -79,6 +79,7 @@ export default function TabLayout() {
       />
       <Stack.Screen name="add-to-playlist" options={sheetOptions([0.6, 0.92])} />
       <Stack.Screen name="guide-text" options={sheetOptions([0.92])} />
+      <Stack.Screen name="trim-entry" options={sheetOptions([0.6, 0.92])} />
       <Stack.Screen
         name="sign-in"
         // The sheet has no header; Not Now (and on iOS, a swipe down) closes it.

@@ -11,6 +11,8 @@ import androidx.media3.common.C
 import androidx.media3.common.Player
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.exoplayer.ExoPlayer
+import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
+import androidx.media3.extractor.DefaultExtractorsFactory
 import androidx.media3.exoplayer.util.EventLogger
 import androidx.media3.session.MediaLibraryService
 import androidx.media3.session.MediaLibraryService.MediaLibrarySession
@@ -39,6 +41,14 @@ class RelistenPlaybackService : MediaLibraryService() {
         playbackTask = RelistenPlaybackTask(checkNotNull((application as ReactApplication).reactHost))
         val activityManager = getSystemService(ActivityManager::class.java)
         val player = ExoPlayer.Builder(this)
+            // A trimmed entry starts by seeking; an MP3 without a seek table can
+            // still seek by assuming a constant bitrate.
+            .setMediaSourceFactory(
+                DefaultMediaSourceFactory(
+                    this,
+                    DefaultExtractorsFactory().setConstantBitrateSeekingEnabled(true)
+                )
+            )
             .setLoadControl(
                 RelistenLoadControl(
                     maxHeapBytes = Runtime.getRuntime().maxMemory(),

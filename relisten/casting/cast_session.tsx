@@ -15,6 +15,9 @@ import { log } from '@/relisten/util/logging';
 import {
   CastPlaybackDriver,
   buildQueueData,
+  castClipDuration,
+  castClipOf,
+  castClipStart,
   mapMediaPlayerState,
 } from '@/relisten/casting/cast_driver';
 import { RelistenPlaybackState } from '@/modules/relisten-audio-player';
@@ -38,7 +41,11 @@ export function useRelistenCastSession(player: RelistenPlayer) {
   const castState = useCastState();
   const client = useRemoteMediaClient();
   const mediaStatus = useMediaStatus();
-  const streamPosition = useStreamPosition(1);
+  const filePosition = useStreamPosition(1);
+  // The receiver counts in the file; the player counts from a trimmed entry's start.
+  const currentClip = castClipOf(mediaStatus?.mediaInfo?.customData);
+  const streamPosition =
+    filePosition == null ? filePosition : Math.max(0, filePosition - castClipStart(currentClip));
 
   const isCasting = isConnected(castState) && !!client;
   const castDriver = useMemo(() => (client ? new CastPlaybackDriver(client) : undefined), [client]);
@@ -401,8 +408,12 @@ export function useRelistenCastSession(player: RelistenPlayer) {
     const currentItem =
       queueItems.find((item) => item.itemId === mediaStatus?.currentItemId) ??
       queueItems.find((item) => item.mediaInfo?.customData);
-    const duration =
+    const fileDuration =
       currentItem?.mediaInfo?.streamDuration ?? mediaStatus?.mediaInfo?.streamDuration ?? 0;
+    const duration = castClipDuration(
+      castClipOf(currentItem?.mediaInfo?.customData ?? mediaStatus?.mediaInfo?.customData),
+      fileDuration
+    );
 
     const elapsed = streamPosition ?? 0;
     if (duration > 0) {

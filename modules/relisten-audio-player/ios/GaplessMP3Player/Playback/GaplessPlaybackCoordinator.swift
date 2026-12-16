@@ -588,7 +588,13 @@ actor GaplessPlaybackCoordinator {
         }
     }
 
-    private func trimmedDuration(for metadata: MP3TrackMetadata) -> TimeInterval {
+    /// The track's playable length: its clip when the source has one, else the whole file
+    /// without encoder delay and padding.
+    private func trimmedDuration(for track: PreparedTrack) -> TimeInterval {
+        track.source.clipDuration(fileDuration: fileTrimmedDuration(for: track.metadata))
+    }
+
+    private func fileTrimmedDuration(for metadata: MP3TrackMetadata) -> TimeInterval {
         guard let durationUs = metadata.durationUs else { return 0 }
         let totalFrames = max(Int64(durationUs) * Int64(metadata.sampleRate) / 1_000_000, 0)
         let trimmedFrames = max(
@@ -650,13 +656,13 @@ actor GaplessPlaybackCoordinator {
             current: .init(
                 source: current.source,
                 metadata: current.metadata,
-                trimmedDuration: trimmedDuration(for: current.metadata)
+                trimmedDuration: trimmedDuration(for: current)
             ),
             next: next.map {
                 .init(
                     source: $0.source,
                     metadata: $0.metadata,
-                    trimmedDuration: trimmedDuration(for: $0.metadata)
+                    trimmedDuration: trimmedDuration(for: $0)
                 )
             },
             sampleRate: outputFormat.sampleRate,
@@ -696,6 +702,8 @@ private final class TrackPCMProducer: @unchecked Sendable {
 
     private var prefetchedChunks: [ScheduledProducerChunk] = []
     private var lookaheadChunk: PCMChunk?
+    /// Source-rate frames left before the clip's end; nil plays to the end of the file.
+    private var remainingClipFrames: Int64?
     private var hasFedData = false
     private var reachedEndOfStream = false
     private var hasFinalized = false
@@ -711,7 +719,9 @@ private final class TrackPCMProducer: @unchecked Sendable {
         finalizationModeProvider: @escaping @Sendable () async -> FinalizationMode
     ) async throws {
         self.track = track
-        let seekPlan = TrackSeekPlanner.plan(metadata: track.metadata, startTime: startTime)
+        // `startTime` is relative to the clip, so a clipped source starts further in.
+        let fileStartTime = track.source.clipStartTime + max(startTime, 0)
+        let seekPlan = TrackSeekPlanner.plan(metadata: track.metadata, startTime: fileStartTime)
         // Seeking uses metadata-derived byte offsets when possible, but the decoder still
         // starts from whole MP3 frames. Any residual sample inaccuracy is corrected by
         // `GaplessTrimEngine`.
@@ -720,7 +730,7 @@ private final class TrackPCMProducer: @unchecked Sendable {
             startingOffset: seekPlan.byteOffset,
             contentLength: track.metadata.fingerprint.contentLength,
             allowsParallelRangeRequests: allowsParallelRangeRequests,
-            readIntent: startTime > 0 ? .seekStart : .normalStart,
+            readIntent: fileStartTime > 0 ? .seekStart : .normalStart,
             rangeRequestSizeBytes: rangeRequestSizeBytes,
             rangePrefetchLowWatermarkBytes: rangePrefetchLowWatermarkBytes
         )
@@ -737,6 +747,10 @@ private final class TrackPCMProducer: @unchecked Sendable {
             outputFormat: outputFormat
         )
         self.finalizationModeProvider = finalizationModeProvider
+        if let clipEnd = track.source.clipEnd {
+            let remaining = max(clipEnd - fileStartTime, 0)
+            self.remainingClipFrames = Int64(remaining * Double(track.metadata.sampleRate))
+        }
     }
 
     /// Pulls decoded PCM until either a trimmed chunk is ready or the track is finalized.
@@ -772,12 +786,24 @@ private final class TrackPCMProducer: @unchecked Sendable {
         }
 
         while true {
+            if remainingClipFrames == 0 {
+                // The clip ended; the rest of the file is not part of the track, so stop
+                // without decoding or downloading it.
+                hasFinalized = true
+                return try await finalize()
+            }
             switch try decoder.readChunk() {
             case .chunk(let chunk):
-                if let output = trimEngine.process(chunk),
-                   let normalized = try normalizer.normalize(output),
-                   !normalized.isEmpty {
-                    return normalized
+                if var output = trimEngine.process(chunk) {
+                    if let remaining = remainingClipFrames {
+                        if Int64(output.frameCount) > remaining {
+                            output = output.prefix(Int(remaining))
+                        }
+                        remainingClipFrames = remaining - Int64(output.frameCount)
+                    }
+                    if let normalized = try normalizer.normalize(output), !normalized.isEmpty {
+                        return normalized
+                    }
                 }
             case .needMoreData:
                 if reachedEndOfStream {

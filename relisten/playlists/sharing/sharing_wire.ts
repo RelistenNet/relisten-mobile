@@ -92,6 +92,7 @@ export function parsePublicSnapshot(value: unknown, publicCode: string): PublicP
     typeof snapshot.owner.username === 'string' &&
     typeof snapshot.metadata?.name === 'string' &&
     isOptionalText(snapshot.metadata.description) &&
+    isOptionalMs(snapshot.metadata.crossfade_ms) &&
     typeof snapshot.history_generation === 'string' &&
     Number.isSafeInteger(snapshot.revision) &&
     Array.isArray(snapshot.segments) &&
@@ -106,6 +107,8 @@ export function parsePublicSnapshot(value: unknown, publicCode: string): PublicP
             isUuidV7TypedId(entry.entry_id, 'playlist_entry') &&
             typeof entry.rank === 'string' &&
             isOptionalText(entry.description) &&
+            isOptionalMs(entry.start_ms) &&
+            isOptionalMs(entry.end_ms) &&
             (entry.track_id === null || typeof entry.track_id === 'string')
         )
     );
@@ -118,6 +121,11 @@ export function parsePublicSnapshot(value: unknown, publicCode: string): PublicP
 /** Guide text is stored and rendered as a string; the server omits or nulls an empty one. */
 function isOptionalText(value: unknown) {
   return value == null || typeof value === 'string';
+}
+
+/** A range end or crossfade: whole milliseconds, absent or null when unset. */
+function isOptionalMs(value: unknown) {
+  return value == null || (Number.isSafeInteger(value) && (value as number) >= 0);
 }
 
 export function isFollowedPlaylistHead(value: unknown): value is FollowedPlaylistHead {

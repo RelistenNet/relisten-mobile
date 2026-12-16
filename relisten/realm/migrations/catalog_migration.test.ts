@@ -292,7 +292,13 @@ function seedSchema16(realm: Realm) {
   });
 }
 
-const NO_PLAYLIST_CONTEXT = { playlistId: null, entryId: null, segmentInstanceId: null };
+const NO_PLAYLIST_CONTEXT = {
+  playlistId: null,
+  entryId: null,
+  segmentInstanceId: null,
+  startMs: null,
+  endMs: null,
+};
 
 describe('direct schema-16 offline upgrade', () => {
   let directory: string;

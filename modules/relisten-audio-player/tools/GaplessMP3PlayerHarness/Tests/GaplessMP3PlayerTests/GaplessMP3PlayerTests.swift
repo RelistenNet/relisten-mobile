@@ -1483,6 +1483,91 @@ final class GaplessMP3PlayerTests: XCTestCase {
         XCTAssertEqual(outputGraph.totalScheduledDuration(), expectedDuration, accuracy: 0.1)
     }
 
+    func testClippedSourceReportsAndSchedulesOnlyItsClip() async throws {
+        let outputGraph = TestOutputGraph(advanceTimeOnSchedule: true)
+        let player = makePlayer(outputGraph: outputGraph)
+        var current = fixtureSource(id: "current", fixtureName: "gd77-s2t07-first-5s.mp3")
+        current.clipStart = 1.0
+        current.clipEnd = 3.0
+
+        try await player.prepare(current: current, next: nil)
+        let report = try XCTUnwrap(player.latestPreparationReport)
+        XCTAssertEqual(report.current.trimmedDuration, 2.0, accuracy: 0.001)
+        XCTAssertTrue(player.play())
+
+        try await waitForScheduledDuration(outputGraph, atLeast: 1.9)
+        // Give the producer a chance to schedule past the clip's end, if it would.
+        try await Task.sleep(nanoseconds: 200_000_000)
+        XCTAssertEqual(outputGraph.totalScheduledDuration(), 2.0, accuracy: 0.05)
+    }
+
+    func testClipWithOnlyAStartPlaysToTheFileEnd() async throws {
+        let outputGraph = TestOutputGraph(currentTime: 0, isPlaying: false)
+        let player = makePlayer(outputGraph: outputGraph)
+        let whole = fixtureSource(id: "whole", fixtureName: "gd77-s2t07-first-5s.mp3")
+        try await player.prepare(current: whole, next: nil)
+        let fileDuration = try XCTUnwrap(player.latestPreparationReport?.current.trimmedDuration)
+
+        var clipped = fixtureSource(id: "clipped", fixtureName: "gd77-s2t07-first-5s.mp3")
+        clipped.clipStart = 1.5
+        // An end past the file (the server doesn't know durations) stops at the file's end.
+        clipped.clipEnd = fileDuration + 60
+        try await player.prepare(current: clipped, next: nil)
+        let report = try XCTUnwrap(player.latestPreparationReport)
+        XCTAssertEqual(report.current.trimmedDuration, fileDuration - 1.5, accuracy: 0.001)
+    }
+
+    func testSeekInsideClipIsRelativeToClipStart() async throws {
+        let outputGraph = TestOutputGraph(currentTime: 0, isPlaying: false)
+        let player = makePlayer(outputGraph: outputGraph)
+        var current = fixtureSource(id: "current", fixtureName: "gd77-s2t07-first-5s.mp3")
+        current.clipStart = 1.0
+        current.clipEnd = 3.0
+
+        try await player.prepare(current: current, next: nil)
+        try await player.seek(to: 1.0)
+        let status = await player.status()
+        XCTAssertEqual(status.currentTime, 1.0, accuracy: 0.05)
+        XCTAssertEqual(try XCTUnwrap(status.duration), 2.0, accuracy: 0.001)
+
+        // Near the clip's end, well before the file's.
+        try await player.seek(to: 1.95)
+        let nearEnd = await player.status()
+        XCTAssertEqual(nearEnd.currentTime, 1.95, accuracy: 0.05)
+    }
+
+    func testClipHandsOffGaplesslyToANextClip() async throws {
+        let outputGraph = TestOutputGraph(advanceTimeOnSchedule: true)
+        let player = makePlayer(outputGraph: outputGraph)
+        var current = fixtureSource(id: "current", fixtureName: "gd77-s2t07-first-5s.mp3")
+        current.clipStart = 1.0
+        current.clipEnd = 3.0
+        var next = fixtureSource(id: "next", fixtureName: "gd77-s2t07-first-5s.mp3")
+        next.clipStart = 0.5
+        next.clipEnd = 2.0
+
+        try await player.prepare(current: current, next: next)
+        let report = try XCTUnwrap(player.latestPreparationReport)
+        XCTAssertEqual(report.next?.trimmedDuration ?? 0, 1.5, accuracy: 0.001)
+        XCTAssertTrue(player.play())
+
+        try await waitForScheduledDuration(outputGraph, atLeast: 3.4)
+        try await Task.sleep(nanoseconds: 200_000_000)
+        XCTAssertEqual(outputGraph.totalScheduledDuration(), 3.5, accuracy: 0.05)
+    }
+
+    private func waitForScheduledDuration(
+        _ outputGraph: TestOutputGraph,
+        atLeast duration: TimeInterval
+    ) async throws {
+        for _ in 0..<300 {
+            if outputGraph.totalScheduledDuration() >= duration {
+                return
+            }
+            try await Task.sleep(nanoseconds: 10_000_000)
+        }
+    }
+
     private func makePlayer(outputGraph: TestOutputGraph) -> GaplessMP3Player {
         let cacheDirectory = FileManager.default.temporaryDirectory
             .appendingPathComponent("GaplessMP3PlayerTests-\(UUID().uuidString)", isDirectory: true)

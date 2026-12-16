@@ -110,7 +110,9 @@ extension GaplessMP3PlayerBackend {
             url: streamable.url,
             cacheKey: streamable.cacheKey,
             headers: [:],
-            expectedContentLength: nil
+            expectedContentLength: nil,
+            clipStart: streamable.startMs.map { $0 / 1000 },
+            clipEnd: streamable.endMs.map { $0 / 1000 }
         )
     }
 

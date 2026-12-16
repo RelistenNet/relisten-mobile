@@ -1,0 +1,238 @@
+/// <reference types="node" />
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import Realm from 'realm';
+import { mkdtempSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { FAVORITE_REALM_MODELS } from '@/relisten/realm/models/library';
+import {
+  Playlist,
+  PlaylistCommand,
+  PlaylistEntry,
+  PlaylistOperation,
+  PLAYLIST_REALM_MODELS,
+} from '@/relisten/realm/models/playlists/playlist';
+import { setEntryRange } from '@/relisten/playlists/playlist_actions';
+import { parseUuidTypedId } from '@/relisten/util/typed_uuid_id';
+import {
+  appendOperation,
+  applyChangesPage,
+  applySnapshot,
+  claimDevicePlaylists,
+  issueCreateCommand,
+  rebuildDisplayed,
+} from './playlist_sync_state';
+import {
+  type CreatePlaylistRequest,
+  type PlaylistSnapshotResponse,
+  toWireOperation,
+} from './playlist_wire';
+
+vi.mock('expo-crypto', () => ({
+  getRandomValues: (bytes: Uint8Array<ArrayBuffer>) => globalThis.crypto.getRandomValues(bytes),
+}));
+
+const owner = 'user_01890a5dac96774bbcceb302099a8051';
+const playlistId = 'playlist_01890a5dac96774bbcceb302099a8052';
+const segmentId = 'playlist_segment_01890a5dac96774bbcceb302099a8053';
+const clipId = 'playlist_entry_01890a5dac96774bbcceb302099a8054';
+const wholeId = 'playlist_entry_01890a5dac96774bbcceb302099a8055';
+const trackId = 'track_01k8000000e008000000000006';
+
+/** The one catalog field guide rows read, standing in for the full catalog models. */
+const SourceTrackDuration: Realm.ObjectSchema = {
+  name: 'SourceTrack',
+  primaryKey: 'uuid',
+  properties: { uuid: 'string', duration: 'double?' },
+};
+
+const snapshot: PlaylistSnapshotResponse = {
+  contract_version: 1,
+  playlist_id: playlistId,
+  revision: 3,
+  archived: false,
+  metadata: { name: 'Jams', description: null, crossfade_ms: 8000 },
+  segments: [
+    {
+      segment_id: segmentId,
+      rank: 'a0',
+      entries: [
+        { entry_id: clipId, track_id: trackId, rank: 'a0', start_ms: 60_000, end_ms: 180_000 },
+        { entry_id: wholeId, track_id: trackId, rank: 'a1', start_ms: null, end_ms: null },
+      ],
+    },
+  ],
+  created_at: '2026-12-05T00:00:00Z',
+  updated_at: '2026-12-05T00:00:00Z',
+  history_generation: 'generation-a',
+};
+
+describe('playlist range sync', () => {
+  let directory: string;
+  let realm: Realm;
+
+  const entry = (id: string) => realm.objectForPrimaryKey(PlaylistEntry, id)!;
+  const playlist = () => realm.objectForPrimaryKey(Playlist, playlistId)!;
+  const unsent = () =>
+    realm
+      .objects(PlaylistOperation)
+      .filtered('playlistId == $0', playlistId)
+      .sorted('localSequence')
+      .map((op) => JSON.parse(op.operationJson));
+
+  beforeEach(async () => {
+    directory = mkdtempSync(join(tmpdir(), 'relisten-range-sync-'));
+    realm = await Realm.open({
+      path: join(directory, 'playlists.realm'),
+      schemaVersion: 1,
+      schema: [...PLAYLIST_REALM_MODELS, ...FAVORITE_REALM_MODELS, SourceTrackDuration],
+    });
+    realm.write(() => {
+      const now = new Date();
+      const row = realm.create(Playlist, {
+        playlistId,
+        name: 'Jams',
+        createdAt: now,
+        updatedAt: now,
+        ownerUserId: owner,
+        libraryUserId: owner,
+        serverState: 'synced',
+      });
+      applySnapshot(realm, row, snapshot);
+      claimDevicePlaylists(realm, owner);
+    });
+  });
+
+  afterEach(() => {
+    realm.close();
+    rmSync(directory, { recursive: true, force: true });
+  });
+
+  it('stores a snapshot’s ranges and crossfade as confirmed and displayed', () => {
+    expect(entry(clipId).canonicalStartMs).toBe(60_000);
+    expect(entry(clipId).startMs).toBe(60_000);
+    expect(entry(clipId).endMs).toBe(180_000);
+    expect(entry(wholeId).startMs).toBeNull();
+    expect(entry(wholeId).endMs).toBeNull();
+    expect(playlist().crossfadeMs).toBe(8000);
+  });
+
+  it('holds the default crossfade as absent', () => {
+    realm.write(() =>
+      applySnapshot(realm, playlist(), {
+        ...snapshot,
+        revision: 4,
+        metadata: { ...snapshot.metadata, crossfade_ms: 4000 },
+      })
+    );
+    expect(playlist().crossfadeMs).toBeNull();
+  });
+
+  it('trims on the device as one unsent edit, replayed over the confirmed range', () => {
+    expect(setEntryRange(realm, playlistId, clipId, { endMs: 120_000.4 })).toBe(true);
+
+    expect(entry(clipId).endMs).toBe(120_000);
+    expect(entry(clipId).canonicalEndMs).toBe(180_000);
+    expect(unsent()).toEqual([{ type: 'update_entry', entryId: clipId, endMs: 120_000 }]);
+    expect(JSON.parse(JSON.stringify(toWireOperation('op', 3, unsent()[0]))).payload).toEqual({
+      entry_id: clipId,
+      end_ms: 120_000,
+    });
+
+    // A pull that changed nothing else keeps the pending trim on top.
+    realm.write(() => applySnapshot(realm, playlist(), { ...snapshot, revision: 3 }));
+    expect(entry(clipId).endMs).toBe(120_000);
+    expect(entry(clipId).startMs).toBe(60_000);
+  });
+
+  it('clears an end with null, back to the file’s end', () => {
+    setEntryRange(realm, playlistId, clipId, { endMs: null });
+
+    expect(entry(clipId).endMs).toBeNull();
+    expect(entry(clipId).startMs).toBe(60_000);
+    expect(JSON.parse(JSON.stringify(toWireOperation('op', 3, unsent()[0]))).payload).toEqual({
+      entry_id: clipId,
+      end_ms: null,
+    });
+  });
+
+  it('refuses a range under 5 seconds and writes nothing', () => {
+    expect(() => setEntryRange(realm, playlistId, clipId, { endMs: 64_000 })).toThrow(
+      'at least 5 seconds'
+    );
+    expect(entry(clipId).endMs).toBe(180_000);
+    expect(unsent()).toEqual([]);
+  });
+
+  it('applies ranges from the changes feed', () => {
+    realm.write(() =>
+      applyChangesPage(realm, playlist(), {
+        contract_version: 1,
+        playlist_id: playlistId,
+        head_revision: 4,
+        revisions: [
+          {
+            revision: 4,
+            kind: 'content',
+            changes: [
+              {
+                type: 'entry_upserted',
+                entry_id: wholeId,
+                segment_id: segmentId,
+                track_id: trackId,
+                rank: 'a1',
+                start_ms: 200_000,
+              },
+              { type: 'metadata_updated', name: 'Jams', description: null },
+            ],
+          },
+        ],
+        next_after_revision: 4,
+        has_more: false,
+        history_generation: 'generation-a',
+      })
+    );
+
+    expect(entry(wholeId).startMs).toBe(200_000);
+    expect(entry(wholeId).endMs).toBeNull();
+    // A metadata change without a crossfade is the default.
+    expect(playlist().crossfadeMs).toBeNull();
+  });
+
+  it('links only the timestamps inside a trimmed entry’s range', () => {
+    realm.write(() => {
+      realm.create('SourceTrack', { uuid: parseUuidTypedId(trackId, 'track'), duration: 600 });
+    });
+    realm.write(() => {
+      const playlistRow = playlist();
+      appendOperation(realm, playlistRow, {
+        type: 'update_entry',
+        entryId: clipId,
+        description: 'Tease at 0:30, peak at 2:30 [here](#t=2:40), out at 3:30 [there](#t=4:00).',
+      });
+      rebuildDisplayed(realm, playlistId);
+    });
+
+    expect(entry(clipId).descriptionMarkdown).toBe(
+      'Tease at 0:30, peak at [2:30](#t=2:30) [here](#t=2:40), out at 3:30 there.'
+    );
+
+    // Clearing the range links the rest.
+    setEntryRange(realm, playlistId, clipId, { startMs: null, endMs: null });
+    expect(entry(clipId).descriptionMarkdown).toBe(
+      'Tease at [0:30](#t=0:30), peak at [2:30](#t=2:30) [here](#t=2:40), out at [3:30](#t=3:30) [there](#t=4:00).'
+    );
+  });
+
+  it('includes ranges and the crossfade when creating the playlist on an account', () => {
+    realm.write(() => issueCreateCommand(realm, playlist()));
+
+    const command = realm.objects(PlaylistCommand).filtered('playlistId == $0', playlistId)[0];
+    const request = JSON.parse(command.requestJson) as CreatePlaylistRequest;
+    expect(request.metadata).toEqual({ name: 'Jams', description: null, crossfade_ms: 8000 });
+    expect(request.segments[0].entries).toEqual([
+      { entry_id: clipId, track_id: trackId, start_ms: 60_000, end_ms: 180_000 },
+      { entry_id: wholeId, track_id: trackId },
+    ]);
+  });
+});

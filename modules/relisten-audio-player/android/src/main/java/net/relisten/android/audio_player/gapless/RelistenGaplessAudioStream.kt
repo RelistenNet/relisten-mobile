@@ -12,7 +12,10 @@ data class RelistenGaplessStreamable(
         val artist: String,
         val albumTitle: String,
         val albumArt: String,
-        val downloadDestination: URL?
+        val downloadDestination: URL?,
+        /** The clip to play, in ms into the file. Positions and duration are then the clip's. */
+        val startMs: Long? = null,
+        val endMs: Long? = null,
 ) {
     fun isFileUrl(): Boolean {
         return url.protocol == "file"

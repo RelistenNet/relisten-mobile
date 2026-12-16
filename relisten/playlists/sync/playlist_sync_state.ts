@@ -35,9 +35,10 @@ import {
   trackCount,
   writeDescription,
   writeEntryRow,
+  writeRange,
   writeSegmentRow,
 } from '@/relisten/playlists/guide/guide_rows';
-import { wireEntries } from '@/relisten/playlists/sync/playlist_wire';
+import { crossfadeOf, wireEntries } from '@/relisten/playlists/sync/playlist_wire';
 
 /**
  * Durable sync state for account playlists. Every function here runs inside a
@@ -229,6 +230,7 @@ export function issueCreateCommand(realm: Realm, playlist: Playlist) {
   markNeedsSnapshot(playlist);
   playlist.canonicalName = playlist.name;
   playlist.canonicalDescription = playlist.description;
+  playlist.canonicalCrossfadeMs = playlist.crossfadeMs;
   for (const segment of segments) {
     segment.canonicalRank = segment.rank;
     segment.canonicalLive = true;
@@ -239,6 +241,8 @@ export function issueCreateCommand(realm: Realm, playlist: Playlist) {
     entry.canonicalRank = entry.rank;
     entry.canonicalLive = true;
     entry.canonicalDescription = entry.description;
+    entry.canonicalStartMs = entry.startMs;
+    entry.canonicalEndMs = entry.endMs;
   }
 
   const groups = orderedGroups({
@@ -250,7 +254,11 @@ export function issueCreateCommand(realm: Realm, playlist: Playlist) {
     contract_version: 1,
     command_id: commandId,
     playlist_id: playlist.playlistId,
-    metadata: { name: playlist.name, description: playlist.description ?? null },
+    metadata: {
+      name: playlist.name,
+      description: playlist.description ?? null,
+      crossfade_ms: playlist.crossfadeMs ?? undefined,
+    },
     segments: groups.map((group) => ({
       segment_id: group.segment.segmentId,
       description: group.segment.description,
@@ -538,6 +546,7 @@ export function rebuildDisplayed(realm: Realm, playlistId: string) {
       if (row.segmentId !== entry.segmentId) {
         row.segmentId = entry.segmentId;
       }
+      writeRange(row, entry.startMs, entry.endMs);
       writeDescription(realm, row, entry.description);
     },
     (entry) => writeEntryRow(realm, playlistId, entry)
@@ -548,6 +557,9 @@ export function rebuildDisplayed(realm: Realm, playlistId: string) {
   }
   if ((playlist.description ?? undefined) !== (state.description ?? undefined)) {
     playlist.description = state.description;
+  }
+  if ((playlist.crossfadeMs ?? undefined) !== state.crossfadeMs) {
+    playlist.crossfadeMs = state.crossfadeMs;
   }
   const tracks = trackCount(state);
   if (playlist.entryCount !== tracks) {
@@ -560,6 +572,8 @@ interface WorkingState {
   entries: Map<string, EntryState>;
   name: string;
   description?: string;
+  /** Absent: the server's default. */
+  crossfadeMs?: number;
 }
 
 function readCanonical(
@@ -591,6 +605,12 @@ function readCanonical(
       if (row.canonicalDescription) {
         entry.description = row.canonicalDescription;
       }
+      if (row.canonicalStartMs != null) {
+        entry.startMs = row.canonicalStartMs;
+      }
+      if (row.canonicalEndMs != null) {
+        entry.endMs = row.canonicalEndMs;
+      }
       entries.set(row.entryId, entry);
     }
   }
@@ -599,6 +619,7 @@ function readCanonical(
     entries,
     name: playlist.canonicalName ?? playlist.name,
     description: playlist.canonicalDescription,
+    crossfadeMs: playlist.canonicalCrossfadeMs ?? undefined,
   };
 }
 
@@ -659,13 +680,15 @@ function overlayEdits(realm: Realm, playlistId: string): PlaylistEdit[] {
 }
 
 function applyMetadata(
-  current: { name: string; description?: string },
+  current: { name: string; description?: string; crossfadeMs?: number },
   edit: MetadataEdit
-): { name: string; description?: string } {
+): { name: string; description?: string; crossfadeMs?: number } {
   return {
     name: edit.name ?? current.name,
     description:
       edit.description === undefined ? current.description : (edit.description ?? undefined),
+    crossfadeMs:
+      edit.crossfadeMs === undefined ? current.crossfadeMs : crossfadeOf(edit.crossfadeMs),
   };
 }
 
@@ -750,6 +773,8 @@ export function applySnapshot(
         trackId: entry.track_id ?? undefined,
         rank: entry.rank,
         description: entry.description ?? undefined,
+        startMs: entry.start_ms ?? undefined,
+        endMs: entry.end_ms ?? undefined,
       });
     }
   }
@@ -770,6 +795,7 @@ export function applySnapshot(
 
   setIfChanged(playlist, 'canonicalName', snapshot.metadata.name);
   setIfChanged(playlist, 'canonicalDescription', snapshot.metadata.description ?? undefined);
+  setIfChanged(playlist, 'canonicalCrossfadeMs', crossfadeOf(snapshot.metadata.crossfade_ms));
   setArchived(realm, playlist, snapshot.archived);
   recordPublication(playlist, snapshot);
   playlist.serverState = 'synced';
@@ -811,6 +837,7 @@ export function applyChangesPage(realm: Realm, playlist: Playlist, page: Playlis
         case 'metadata_updated':
           setIfChanged(playlist, 'canonicalName', change.name);
           setIfChanged(playlist, 'canonicalDescription', change.description ?? undefined);
+          setIfChanged(playlist, 'canonicalCrossfadeMs', crossfadeOf(change.crossfade_ms));
           break;
         case 'segment_upserted':
           upsertCanonicalSegment(realm, playlistId, {
@@ -842,6 +869,8 @@ export function applyChangesPage(realm: Realm, playlist: Playlist, page: Playlis
             trackId: change.track_id ?? undefined,
             rank: change.rank,
             description: change.description ?? undefined,
+            startMs: change.start_ms ?? undefined,
+            endMs: change.end_ms ?? undefined,
           });
           break;
         case 'entry_deleted': {
@@ -912,6 +941,8 @@ function upsertCanonicalEntry(realm: Realm, playlistId: string, entry: EntryStat
   setIfChanged(row, 'canonicalRank', entry.rank);
   setIfChanged(row, 'canonicalLive', true);
   setIfChanged(row, 'canonicalDescription', entry.description);
+  setIfChanged(row, 'canonicalStartMs', entry.startMs);
+  setIfChanged(row, 'canonicalEndMs', entry.endMs);
 }
 
 /**

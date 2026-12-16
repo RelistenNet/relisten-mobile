@@ -47,6 +47,12 @@ export interface PlaylistQueueContext {
   entryId: string;
   /** Shared by the occurrences of one playlist segment in one enqueue; shuffle keeps them together. */
   segmentInstanceId: string;
+  /**
+   * The part of the file the entry plays, in ms into the file, when it was
+   * trimmed. Native plays only this part and reports positions from its start.
+   */
+  startMs?: number;
+  endMs?: number;
 }
 
 export class PlayerQueueTrack {
@@ -55,6 +61,33 @@ export class PlayerQueueTrack {
 
   renewIdentifier() {
     this.identifier = nextQueueTrackId();
+  }
+
+  /** Where playback starts in the file, in seconds: 0 unless the entry was trimmed. */
+  get clipStartSeconds(): number {
+    return (this.playlistContext?.startMs ?? 0) / 1000;
+  }
+
+  /**
+   * How long this occurrence plays, in seconds: the trimmed part, or the whole
+   * file. Undefined while the catalog has no duration and the end is open.
+   */
+  get playbackDuration(): number | undefined {
+    const duration = this.sourceTrack.duration ?? undefined;
+    const context = this.playlistContext;
+    if (context?.startMs === undefined && context?.endMs === undefined) {
+      return duration;
+    }
+    const end =
+      context.endMs !== undefined ? Math.min(context.endMs / 1000, duration ?? Infinity) : duration;
+    return end === undefined ? undefined : Math.max(0, end - this.clipStartSeconds);
+  }
+
+  /** A time in the file (a setlist or guide timestamp) as a position in this occurrence. */
+  clipTime(fileSeconds: number): number {
+    const position = Math.max(0, fileSeconds - this.clipStartSeconds);
+    const duration = this.playbackDuration;
+    return duration === undefined ? position : Math.min(position, duration);
   }
 
   constructor(
@@ -149,6 +182,8 @@ export class PlayerQueueTrack {
       albumTitle: this.albumTitle,
       albumArt: this.albumArt,
       downloadDestination,
+      startMs: this.playlistContext?.startMs,
+      endMs: this.playlistContext?.endMs,
     };
   }
 
@@ -894,7 +929,7 @@ ${indentString(tracks)}
     }
     const track = this.currentTrack;
     const progress = track ? this.player.checkpointProgress(track.identifier) : undefined;
-    const duration = progress?.duration ?? track?.sourceTrack.duration;
+    const duration = progress?.duration ?? track?.playbackDuration;
     const state: Omit<PlayerStateProps, 'lastUpdatedAt'> = {
       queueEntries: this.originalTracks.map((track) => ({
         id: track.identifier,
@@ -902,6 +937,8 @@ ${indentString(tracks)}
         playlistId: track.playlistContext?.playlistId ?? null,
         entryId: track.playlistContext?.entryId ?? null,
         segmentInstanceId: track.playlistContext?.segmentInstanceId ?? null,
+        startMs: track.playlistContext?.startMs ?? null,
+        endMs: track.playlistContext?.endMs ?? null,
       })),
       shuffleOrder:
         this.shuffleState === PlayerShuffleState.SHUFFLE_ON
@@ -975,6 +1012,8 @@ ${indentString(tracks)}
             playlistId: entry.playlistId,
             entryId: entry.entryId,
             segmentInstanceId: entry.segmentInstanceId,
+            startMs: entry.startMs ?? undefined,
+            endMs: entry.endMs ?? undefined,
           };
         }
         tracksByEntryId.set(entry.id, track);
@@ -1041,7 +1080,7 @@ ${indentString(tracks)}
       elapsed = Math.max(0, checkpoint.elapsedSeconds);
       savedDuration = checkpoint.durationSeconds;
     }
-    const duration = [savedDuration, track.sourceTrack.duration].find(
+    const duration = [savedDuration, track.playbackDuration].find(
       (candidate) => candidate != null && Number.isFinite(candidate) && candidate > 0
     );
     let percent = 0;

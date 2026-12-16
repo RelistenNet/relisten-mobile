@@ -57,7 +57,7 @@ if (isVerboseProfileLoggingEnabled()) {
   Realm.setLogLevel('debug', 'Realm.Storage.Notification');
 }
 
-export const REALM_SCHEMA_VERSION = 31;
+export const REALM_SCHEMA_VERSION = 32;
 
 export const REALM_SCHEMA = [
   Artist,

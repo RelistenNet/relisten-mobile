@@ -12,6 +12,9 @@ export interface PlayerQueueEntryProps {
   entryId?: string | null;
   /** Shared by the occurrences of one segment in one enqueue; group shuffle keeps them together. */
   segmentInstanceId?: string | null;
+  /** The trimmed part of the file the occurrence plays, in ms into the file. */
+  startMs?: number | null;
+  endMs?: number | null;
 }
 
 export interface PlayerShuffleOrderProps {
@@ -49,6 +52,8 @@ export class PlayerQueueEntry
       playlistId: 'string?',
       entryId: 'string?',
       segmentInstanceId: 'string?',
+      startMs: 'int?',
+      endMs: 'int?',
     },
   };
 
@@ -57,6 +62,8 @@ export class PlayerQueueEntry
   playlistId?: string | null;
   entryId?: string | null;
   segmentInstanceId?: string | null;
+  startMs?: number | null;
+  endMs?: number | null;
 }
 
 export class PlayerShuffleOrder extends Realm.Object<PlayerShuffleOrder> {
@@ -149,7 +156,9 @@ export class PlayerState extends Realm.Object<PlayerState> {
             (entry.playlistId ?? null) !== (props.queueEntries[index].playlistId ?? null) ||
             (entry.entryId ?? null) !== (props.queueEntries[index].entryId ?? null) ||
             (entry.segmentInstanceId ?? null) !==
-              (props.queueEntries[index].segmentInstanceId ?? null)
+              (props.queueEntries[index].segmentInstanceId ?? null) ||
+            (entry.startMs ?? null) !== (props.queueEntries[index].startMs ?? null) ||
+            (entry.endMs ?? null) !== (props.queueEntries[index].endMs ?? null)
         );
       if (queueChanged) {
         updates.queueEntries = props.queueEntries;
