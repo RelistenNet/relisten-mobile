@@ -21,6 +21,12 @@ export type FilterableListProps<T extends RelistenObject> = {
   data: RelistenSectionData<T>;
   isLoading?: boolean;
   hideFilterBar?: boolean;
+  /** A menu selection participates in the same hidden counts and reset as the filter buttons. */
+  extraFilter?: {
+    control: React.ReactElement;
+    matches: (item: T) => boolean;
+    clear: () => void;
+  };
   filtering?: boolean;
   nonIdealState?: {
     filtered?: {
@@ -46,15 +52,23 @@ type SectionHeaderProps<T extends RelistenObject> = Parameters<
 export const FilterableList = <K extends string, T extends RelistenObject>(
   filterableListProps: FilterableListProps<T>
 ) => {
-  const { data, isLoading, hideFilterBar, filtering, nonIdealState, ...props } =
+  const { data, isLoading, hideFilterBar, extraFilter, filtering, nonIdealState, ...props } =
     filterableListProps;
   const { filters, filter, clearFilters, searchText } = useFilters<K, T>();
   const filteringEnabled = filtering !== undefined ? filtering : true;
   const shouldHideFilterBar = !filteringEnabled || hideFilterBar;
 
+  const resetFilters = () => {
+    extraFilter?.clear();
+    clearFilters();
+  };
+
   const sectionedData = useMemo(() => {
     const filteredData = data.map((section) => {
-      const filteredData = filteringEnabled ? filter(section.data, searchText) : section.data;
+      if (!filteringEnabled) return { ...section, itemsHidden: 0 };
+
+      const matches = filter(section.data, searchText);
+      const filteredData = extraFilter ? matches.filter(extraFilter.matches) : matches;
       const itemsHidden = section.data.length - filteredData.length;
 
       return { ...section, data: filteredData, itemsHidden };
@@ -73,7 +87,7 @@ export const FilterableList = <K extends string, T extends RelistenObject>(
         ? { sectionTitle: FILTER_WARNING_SECTION_SENTINEL, data: [], metadata: itemsHidden }
         : { sectionTitle: HIDDEN_SECTION_SENTINEL, data: [] },
     ].filter((x) => x);
-  }, [data, filter, filters, isLoading, searchText, filteringEnabled]);
+  }, [data, filter, filters, isLoading, searchText, filteringEnabled, extraFilter]);
 
   const filterConfig = filters
     .map(
@@ -106,7 +120,7 @@ export const FilterableList = <K extends string, T extends RelistenObject>(
 
           return (
             <SectionHeader className="p-0">
-              <FilterBar />
+              <FilterBar>{extraFilter?.control}</FilterBar>
             </SectionHeader>
           );
         }
@@ -125,7 +139,7 @@ export const FilterableList = <K extends string, T extends RelistenObject>(
                   )
                 }
                 actionText="Remove Filters"
-                onAction={clearFilters}
+                onAction={resetFilters}
               />
             );
           } else {
@@ -150,7 +164,7 @@ export const FilterableList = <K extends string, T extends RelistenObject>(
 
               <View className="mx-auto min-w-[33%]">
                 <RelistenButton
-                  onPress={clearFilters}
+                  onPress={resetFilters}
                   textClassName="text-sm"
                   intent="outline"
                   size="thin"
