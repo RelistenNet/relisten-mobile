@@ -6,7 +6,7 @@ import {
   resolveCatalogBatch,
 } from '@/relisten/realm/catalog_resolution';
 import { storedSourceTrack, trackIdForSourceTrack } from '@/relisten/realm/source_track_lookup';
-import type { SonosQueueEntry } from './sonos_playback';
+import { restoreSonosContext, type SonosQueueEntry } from './sonos_playback';
 
 /**
  * The phone's queue for a room's order:
@@ -55,25 +55,14 @@ export async function queueTracksForRoom(
 
   const tracks: PlayerQueueTrack[] = [];
   for (const entry of entries) {
-    const existing = phoneTrackFor(entry);
-    const sourceTrack = existing ? undefined : storedSourceTrack(realm, entry.trackId);
-    if (existing) {
-      tracks.push(existing);
-    } else if (sourceTrack) {
-      const track = PlayerQueueTrack.fromSourceTrack(sourceTrack, entry.occurrenceId);
-      if (entry.playlistId && entry.playlistEntryId) {
-        track.playlistContext = {
-          playlistId: entry.playlistId,
-          entryId: entry.playlistEntryId,
-          // The room carries attribution. The original phone's shuffle groups are local.
-          segmentInstanceId: entry.occurrenceId,
-        };
-      }
-      tracks.push(track);
-    } else {
-      // The catalog answered but the recording still isn't stored completely.
-      return { kind: 'unreachable' };
+    let track = phoneTrackFor(entry);
+    if (!track) {
+      const sourceTrack = storedSourceTrack(realm, entry.trackId);
+      if (!sourceTrack) return { kind: 'unreachable' };
+      track = PlayerQueueTrack.fromSourceTrack(sourceTrack, entry.occurrenceId);
     }
+    restoreSonosContext(track, entry);
+    tracks.push(track);
   }
   return { kind: 'built', tracks };
 }

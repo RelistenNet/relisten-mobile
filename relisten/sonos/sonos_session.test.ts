@@ -30,6 +30,7 @@ vi.mock('@/modules/relisten-audio-player', () => ({
   },
 }));
 vi.mock('@/relisten/player/native_playback_state_hooks', () => ({ addPlayerListeners: vi.fn() }));
+vi.mock('@/relisten/realm/catalog_resolution', () => ({ MAX_REFERENCES_PER_REQUEST: 500 }));
 vi.mock('@/relisten/realm/schema', () => ({ realm: {} }));
 vi.mock('@/relisten/realm/models/player_state', () => ({
   PlayerState: { upsert: vi.fn(), defaultObject: vi.fn(), clear: vi.fn() },
@@ -68,7 +69,7 @@ import { formatUuidTypedId } from '@/relisten/util/typed_uuid_id';
 import type { SonosHandoffRequest } from './sonos_api';
 import type { SonosHandoffOutcome } from './sonos_handoff';
 import type { SonosPlayback, SonosQueueEntry, SonosTransport } from './sonos_playback';
-import type { RoomQueueTracks } from './sonos_queue_tracks';
+import { queueTracksForRoom, type RoomQueueTracks } from './sonos_queue_tracks';
 import type { RoomLeftBehind, SonosRoomChoice, SonosRoomState } from './sonos_room_store';
 import { SonosRemoteOutput } from './sonos_remote_output';
 import { NETWORK_LOSS_GRACE_MS, SonosSession } from './sonos_session';
@@ -261,6 +262,7 @@ class FakeRoom {
   }
 
   private playback(): SonosPlayback {
+    const clip = this.queue.entries.find((entry) => entry.occurrenceId === this.occurrenceId);
     return {
       handle: this.handle,
       groupId: 'g1',
@@ -276,7 +278,9 @@ class FakeRoom {
       occurrence: {
         itemId: `item-${this.occurrenceId}`,
         occurrenceId: this.occurrenceId,
-        durationMillis: 400000,
+        startMs: clip?.startMs,
+        endMs: clip?.endMs,
+        durationMillis: (clip?.endMs ?? 400000) - (clip?.startMs ?? 0),
       },
     };
   }
@@ -1353,31 +1357,68 @@ describe('SonosSession', () => {
   });
 
   describe('moving playback back to the phone', () => {
-    it('seeks to the guide time on Sonos and resumes at the same moment inside the clip', async () => {
-      const track = tracks[1];
-      const range = { startMs: 60_000, endMs: 180_000 };
-      track.playlistContext = { playlistId: 'p', entryId: 'e', segmentInstanceId: 's', ...range };
-      const groups = [
-        {
-          segment: { segmentId: 's', rank: 'a0' },
-          entries: [
-            {
-              entry: { entryId: 'e', segmentId: 's', trackId: 't', rank: 'a0', ...range },
-              status: 'playable' as const,
-              sourceTrack: track.sourceTrack,
-            },
-          ],
-        },
-      ];
-      room.plays(track.identifier);
+    it.each([180_000, undefined])(
+      'seeks from a guide and transfers at the same clip position (end %s)',
+      async (endMs) => {
+        const track = tracks[1];
+        const range = { startMs: 60_000, endMs };
+        track.playlistContext = { playlistId: 'p', entryId: 'e', segmentInstanceId: 's', ...range };
+        const groups = [
+          {
+            segment: { segmentId: 's', rank: 'a0' },
+            entries: [
+              {
+                entry: { entryId: 'e', segmentId: 's', trackId: 't', rank: 'a0', ...range },
+                status: 'playable' as const,
+                sourceTrack: track.sourceTrack,
+              },
+            ],
+          },
+        ];
+        Object.assign(room.queue.entries[1], range, { endMs: endMs ?? 400_000 });
+        room.plays(track.identifier);
+        await settle();
+        expect(playEntryAt(player, 'p', groups, true, 'e', (endMs ?? 400_000) / 1000)).toBe(false);
+        expect(playEntryAt(player, 'p', groups, true, 'e', 90)).toBe(true);
+        await settle();
+        expect(room.command).toHaveBeenCalledWith({ action: 'seek', positionMillis: 30_000 });
+        await session.transferToPhone();
+        await settle();
+        expect(mocks.native.play.mock.calls[0][1]).toBe(30_000);
+      }
+    );
+
+    it('restores two cuts of one recording on reconnect, including one added elsewhere', async () => {
+      const local = tracks[0];
+      const recording = local.sourceTrack;
+      const first = { ...entry(local), startMs: 0, endMs: 50_000 };
+      const second = {
+        ...entry(local),
+        occurrenceId: 'other',
+        startMs: 60_000,
+        endMs: 180_000,
+        playlistId: 'p',
+        playlistEntryId: 'e',
+      };
+      const realm = { objectForPrimaryKey: () => recording };
+      buildRoomQueue.mockImplementationOnce((entries) =>
+        queueTracksForRoom(realm as never, {} as never, entries, tracks)
+      );
+      room.queue = { version: 2, entries: [first, second] };
+      room.plays('other', { positionMillis: 30_000 });
       await settle();
-      expect(playEntryAt(player, 'p', groups, true, 'e', 180)).toBe(false);
-      expect(playEntryAt(player, 'p', groups, true, 'e', 90)).toBe(true);
-      await settle();
-      expect(room.command).toHaveBeenCalledWith({ action: 'seek', positionMillis: 90_000 });
+
+      expect(player.queue.orderedTracks.map((t) => t.playbackDuration)).toEqual([50, 120]);
+      expect(player.queue.currentTrack?.playlistContext).toMatchObject({
+        playlistId: 'p',
+        entryId: 'e',
+      });
+      expect(player.progress).toMatchObject({ elapsed: 30, duration: 120 });
       await session.transferToPhone();
       await settle();
-      expect(mocks.native.play.mock.calls[0][1]).toBe(30_000);
+      const [stream, position] = mocks.native.play.mock.calls[0];
+      expect(stream).toMatchObject({ identifier: 'other', startMs: 60_000, endMs: 180_000 });
+      expect(position).toBe(30_000);
     });
 
     it('keeps the phone checkpoint inside the clip if the room ends the session', async () => {
@@ -1388,7 +1429,8 @@ describe('SonosSession', () => {
         startMs: 60_000,
         endMs: 180_000,
       };
-      room.plays(tracks[1].identifier, { positionMillis: 90_000 });
+      Object.assign(room.queue.entries[1], { startMs: 60_000, endMs: 180_000 });
+      room.plays(tracks[1].identifier, { positionMillis: 30_000 });
       await settle();
       room.end('stopped');
       await settle();
@@ -1396,6 +1438,17 @@ describe('SonosSession', () => {
       player.resume();
       await settle();
       expect(mocks.native.play.mock.calls[0][1]).toBe(30_000);
+    });
+
+    it('leaves a room that dropped a cut instead of adopting the full recording', async () => {
+      tracks[1].playlistContext = { segmentInstanceId: 's', startMs: 60_000, endMs: 180_000 };
+      room.plays(tracks[0].identifier);
+      await settle();
+
+      expect(playbackSource.lastState()).toBe(PlaybackSource.Native);
+      expect(room.pauseRoomLeftBehind).toHaveBeenCalledWith('h1', 'g1');
+      expect(player.queue.orderedTracks[1].playbackDuration).toBe(120);
+      expect(room.handOff).not.toHaveBeenCalled();
     });
 
     it('plays on the phone at the room’s track and position', async () => {

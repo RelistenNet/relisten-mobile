@@ -6,6 +6,7 @@ import type { AuthorizedAccountsApiClient } from '@/relisten/accounts/api/accoun
 import { sonosRequest } from './sonos_api';
 import {
   parsePlayback,
+  sonosBounds,
   type SonosPlayback,
   type SonosQueue,
   type SonosQueueEntry,
@@ -65,6 +66,7 @@ export async function fetchSonosQueue(
     typeof row?.occurrence_id === 'string' && typeof row.track_id === 'string'
       ? [
           {
+            ...sonosBounds(row),
             occurrenceId: row.occurrence_id,
             trackId: row.track_id,
             ...(typeof row.playlist_id === 'string' ? { playlistId: row.playlist_id } : {}),

@@ -1,3 +1,4 @@
+import type { PlaylistQueueContext } from '@/relisten/player/relisten_player_queue';
 import type { RelistenApiClient } from '@/relisten/api/client';
 import Realm from 'realm';
 import type { AuthorizedAccountsApiClient } from '@/relisten/accounts/api/accounts_api_client';
@@ -34,7 +35,7 @@ export interface PlaybackHistoryReportable {
   playbackStartedAt: Date;
   sourceTrack: SourceTrack;
   /** Set when the track was queued from a playlist. */
-  playlistContext?: { playlistId: string; entryId: string };
+  playlistContext?: Pick<PlaylistQueueContext, 'playlistId' | 'entryId'>;
   /** Where it was heard when it qualified. */
   route?: PlaybackRoute;
 }

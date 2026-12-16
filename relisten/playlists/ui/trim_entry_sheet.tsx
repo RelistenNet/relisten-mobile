@@ -106,7 +106,7 @@ function TrimEditor({
   const matchesQueue = current?.sourceTrack.uuid === row.sourceTrack!.uuid;
   const queuePosition =
     matchesQueue && progress?.elapsed !== undefined
-      ? Math.min(durationMs, Math.round(current.fileTime(progress.elapsed, source) * 1000))
+      ? Math.min(durationMs, Math.round(current.fileTime(progress.elapsed) * 1000))
       : undefined;
 
   const preview = useTrimPreview(row.sourceTrack!, source, queuePosition);

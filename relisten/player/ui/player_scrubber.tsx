@@ -4,11 +4,9 @@ import {
   useNativeActiveTrackDownloadProgress,
   useNativePlaybackProgress,
   useIsRemotePlayback,
-  usePlaybackSource,
 } from '@/relisten/player/native_playback_state_hooks';
 import { useRelistenPlayer } from '@/relisten/player/relisten_player_hooks';
 import { useRelistenPlayerCurrentTrack } from '@/relisten/player/relisten_player_queue_hooks';
-import { PlaybackSource } from '@/relisten/player/shared_state';
 import { RelistenBlue } from '@/relisten/relisten_blue';
 import { trackDuration } from '@/relisten/util/duration';
 import * as Haptics from 'expo-haptics';
@@ -44,17 +42,12 @@ export function ScrubberRow({
   );
   const elapsed = progressObj?.elapsed ?? 0;
   const duration = progressObj?.duration ?? 0;
-  // Progress counts from a trimmed entry's start; times are shown in the
-  // file's time, like setlists. Sonos plays whole files.
   const currentTrack = useRelistenPlayerCurrentTrack();
-  const source = usePlaybackSource();
-  const offset = currentTrack?.fileTime(0, source) ?? 0;
-  const range =
-    source !== PlaybackSource.Sonos && currentTrack?.playlistContext
-      ? rangeLabel(currentTrack.playlistContext, currentTrack.sourceTrack.duration ?? undefined)
-      : null;
+  const range = currentTrack?.playlistContext
+    ? rangeLabel(currentTrack.playlistContext, currentTrack.sourceTrack.duration ?? undefined)
+    : null;
   const displayedTime = trackDuration(
-    timeDisplay === 'remaining' ? Math.max(0, duration - elapsed) : offset + duration
+    timeDisplay === 'remaining' ? Math.max(0, duration - elapsed) : duration
   );
 
   useEffect(() => {
@@ -128,7 +121,7 @@ export function ScrubberRow({
           min: 0,
           max: duration,
           now: elapsed,
-          text: `${trackDuration(offset + elapsed)} of ${trackDuration(offset + duration)}`,
+          text: `${trackDuration(elapsed)} of ${trackDuration(duration)}`,
         }}
         accessibilityState={{ disabled: duration <= 0 }}
         accessibilityHint="Swipe up or down to seek by 15 seconds."
@@ -160,7 +153,7 @@ export function ScrubberRow({
               cacheTrackTintColor: subduedCache ? 'rgba(255, 255, 255, 0.52)' : RelistenBlue['600'],
               bubbleBackgroundColor: RelistenBlue['900'],
             }}
-            bubble={(value) => trackDuration(offset + value)}
+            bubble={(value) => trackDuration(value)}
             bubbleTextStyle={{
               fontVariant: ['tabular-nums'],
               textAlign: 'center',
@@ -175,7 +168,7 @@ export function ScrubberRow({
             maxFontSizeMultiplier={1.8}
             selectable={false}
           >
-            {trackDuration(offset + elapsed)}
+            {trackDuration(elapsed)}
           </Text>
           {range && (
             <Text numberOfLines={1} className="mx-2 shrink text-sm text-gray-400 tabular-nums">
@@ -185,9 +178,7 @@ export function ScrubberRow({
           <Pressable
             onPress={playbackTimePreference.toggle}
             accessibilityRole="button"
-            accessibilityLabel={
-              timeDisplay === 'remaining' ? 'Remaining time' : range ? 'Clip end' : 'Total duration'
-            }
+            accessibilityLabel={timeDisplay === 'remaining' ? 'Remaining time' : 'Total duration'}
             accessibilityValue={{ text: displayedTime }}
             accessibilityHint={`Switch to ${timeDisplay === 'remaining' ? 'total duration' : 'remaining time'}.`}
             style={{

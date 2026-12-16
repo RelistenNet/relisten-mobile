@@ -1,5 +1,6 @@
 import { randomUUID } from 'expo-crypto';
 import { AppState } from 'react-native';
+import { isTrimmed, rangeSeconds } from '@/relisten/playlists/playlist_ranges';
 import { showToast } from '@/relisten/components/toast';
 import { RelistenPlaybackState } from '@/modules/relisten-audio-player';
 import type { RelistenStreamable } from '@/modules/relisten-audio-player';
@@ -25,6 +26,8 @@ import {
   type SonosQueue,
   type SonosQueueEntry,
   sonosQueueEntry,
+  restoreSonosContext,
+  type SonosOccurrence,
   type SonosTransport,
 } from './sonos_playback';
 import type { RoomQueueTracks } from './sonos_queue_tracks';
@@ -362,14 +365,7 @@ export class SonosSession {
           // The player's request is still open, so the phone's own driver fulfils it.
           await this.moveToPhone({
             reason: 'playHere',
-            play: () =>
-              this.player.getNativePlaybackDriver().play(streamable, {
-                ...context,
-                startTimeMs:
-                  context.startTimeMs == null
-                    ? undefined
-                    : target.playbackTime(context.startTimeMs / 1000) * 1000,
-              }),
+            play: () => this.player.getNativePlaybackDriver().play(streamable, context),
           });
           return;
         }
@@ -573,6 +569,14 @@ export class SonosSession {
       return;
     }
 
+    const current = room.playback.occurrence;
+    if (current) {
+      const track = this.player.queue.orderedTracks.find(
+        (t) => t.identifier === current.occurrenceId
+      );
+      if (track && this.leaveIfClipMismatch(track, current)) return;
+    }
+
     if (
       this.readings.note(room.playback) &&
       this.remoteOutput.active &&
@@ -625,6 +629,28 @@ export class SonosSession {
     // Before the phone plays, so its stream takes the lock screen back from the room.
     this.remoteOutput.end();
     this.player.releaseRemote(this.driver);
+  }
+
+  /** A room that lost a requested cut may be playing the whole recording. Never adopt that queue. */
+  private leaveIfClipMismatch(track: PlayerQueueTrack, actual: SonosOccurrence | SonosQueueEntry) {
+    const cut = track.playlistContext;
+    if (!cut || !isTrimmed(cut)) return false;
+    const expected = rangeSeconds(cut, track.sourceTrack.duration ?? undefined);
+    if (
+      actual.startMs != null &&
+      actual.endMs != null &&
+      actual.startMs / 1000 === expected.start &&
+      (expected.end == null || actual.endMs / 1000 === expected.end)
+    ) {
+      return false;
+    }
+
+    this.leaveRoom({ pauseInBackground: true });
+    void this.player.stop();
+    showToast('Sonos didn’t confirm the clip. Your queue is back on this phone.', {
+      tone: 'warning',
+    });
+    return true;
   }
 
   /** The room stopped playing this queue underneath the phone, or the account signed out. */
@@ -728,7 +754,7 @@ export class SonosSession {
     const elapsed = estimatedPositionMillis(playback, Date.now()) / 1000;
     const duration =
       (playback.occurrence?.durationMillis ?? 0) / 1000 ||
-      this.player.queue.currentTrack?.sourceTrack.duration ||
+      this.player.queue.currentTrack?.playbackDuration ||
       0;
     const shown = progress.lastState();
     if (shown?.elapsed === elapsed && shown.duration === duration) {
@@ -813,8 +839,15 @@ export class SonosSession {
    */
   private async readRoomQueue(): Promise<RoomQueueRead> {
     const read = await this.store.readQueue();
-    if (!read || !this.active) {
+    if (!read || !this.stillFollowing(read.handle)) {
       return 'notTaken';
+    }
+    const local = new Map(
+      this.player.queue.orderedTracks.map((track) => [track.identifier, track])
+    );
+    for (const entry of read.queue.entries) {
+      const track = local.get(entry.occurrenceId);
+      if (track && this.leaveIfClipMismatch(track, entry)) return 'notTaken';
     }
     const roomIds = read.queue.entries.map((entry) => entry.occurrenceId);
     const confirmed: AgreedQueue = {
@@ -833,6 +866,8 @@ export class SonosSession {
     const editedFrom = this.phoneEditedFrom(read.handle);
 
     if (sameOrder(this.phoneOccurrenceIds(), roomIds)) {
+      const tracks = this.player.queue.orderedTracks;
+      read.queue.entries.forEach((entry, index) => restoreSonosContext(tracks[index], entry));
       this.baseline = confirmed;
       return 'matches';
     }
@@ -842,9 +877,6 @@ export class SonosSession {
       return 'phoneAhead';
     }
 
-    if (!this.stillFollowing(read.handle)) {
-      return 'notTaken';
-    }
     const built = await this.buildRoomQueue?.(read.queue.entries, this.player.queue.orderedTracks);
     if (!built || !this.stillFollowing(read.handle)) {
       return 'notTaken';
@@ -1338,9 +1370,8 @@ export class SonosSession {
     if ((await this.followRoom()) === 'notTaken') {
       return undefined;
     }
-    const track = this.player.queue.orderedTracks.find((t) => t.identifier === identifier);
-    return track
-      ? { identifier, seconds: track.playbackTime(latest.positionMillis / 1000) }
+    return this.phoneHas(identifier)
+      ? { identifier, seconds: latest.positionMillis / 1000 }
       : undefined;
   }
 

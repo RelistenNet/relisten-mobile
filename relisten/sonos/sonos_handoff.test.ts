@@ -10,6 +10,7 @@ vi.mock('expo-crypto', () => ({
 
 import { formatUuidTypedId } from '@/relisten/util/typed_uuid_id';
 import { AccountsApiError } from '@/relisten/accounts/api/accounts_api_client';
+import { fetchSonosPlayback, fetchSonosQueue, saveSonosQueue } from './sonos_playback_api';
 import { handoffRequest, phoneMayResumeAfter, runSonosHandoff } from './sonos_handoff';
 
 const UUID_A = '7f1d1d55-0000-4000-8000-000000000001';
@@ -54,9 +55,17 @@ const uncertain = { kind: 'uncertain', reconnect: false };
 describe('handoffRequest', () => {
   it('starts at the playing occurrence when a recording is queued twice', () => {
     const tracks = [
-      { identifier: 'q1', sourceTrack: { uuid: UUID_A } },
+      {
+        identifier: 'q1',
+        sourceTrack: { uuid: UUID_A },
+        playlistContext: { segmentInstanceId: 's', endMs: 30_000 },
+      },
       { identifier: 'q2', sourceTrack: { uuid: UUID_B } },
-      { identifier: 'q3', sourceTrack: { uuid: UUID_A } },
+      {
+        identifier: 'q3',
+        sourceTrack: { uuid: UUID_A },
+        playlistContext: { segmentInstanceId: 's', startMs: 60_000, endMs: 180_000 },
+      },
     ];
 
     const result = handoffRequest({
@@ -64,14 +73,16 @@ describe('handoffRequest', () => {
       groupId: 'group-1',
       tracks,
       currentIdentifier: 'q3',
-      positionSeconds: 12.4,
+      positionSeconds: 30,
     });
 
     expect(result?.start_index).toBe(2);
     // Each occurrence keeps its own identifier, even when the recording repeats.
     expect(result?.occurrences.map((entry) => entry.occurrence_id)).toEqual(['q1', 'q2', 'q3']);
     expect(result?.occurrences[0].track_id).toBe(result?.occurrences[2].track_id);
-    expect(result?.position_millis).toBe(12400);
+    expect(result?.occurrences[0]).toMatchObject({ end_ms: 30_000 });
+    expect(result?.occurrences[2]).toMatchObject({ start_ms: 60_000, end_ms: 180_000 });
+    expect(result?.position_millis).toBe(30_000);
   });
 
   it('sends a playlist occurrence and leaves an ordinary occurrence unattributed', () => {
@@ -96,6 +107,40 @@ describe('handoffRequest', () => {
       playlist_entry_id: entryId,
     });
     expect(result?.occurrences[1]).not.toHaveProperty('playlist_id');
+  });
+
+  it('keeps a room’s effective bounds when another phone reads and reorders its queue', async () => {
+    const clip = {
+      occurrence_id: 'solo',
+      item_id: 'item',
+      track_id: 'track_a',
+      start_ms: 60_000,
+      end_ms: 180_000,
+      duration_millis: 120_000,
+    };
+    const full = { occurrence_id: 'full', track_id: 'track_a' };
+    const client = api(
+      { playback_handle: 'h', group_id: 'g', status: 'active', current_occurrence: clip },
+      { queue_version: 1, occurrences: [full, clip] },
+      { queue_version: 2 }
+    );
+    const playback = await fetchSonosPlayback(client as never, 'h');
+    expect(playback.occurrence).toMatchObject({
+      startMs: 60_000,
+      endMs: 180_000,
+      durationMillis: 120_000,
+    });
+    const queue = await fetchSonosQueue(client as never, 'h');
+    await saveSonosQueue(client as never, 'h', {
+      commandId: 'cmd',
+      expectedItemId: 'item',
+      expectedVersion: queue.version,
+      entries: queue.entries.reverse(),
+    });
+    expect(JSON.parse(client.request.mock.lastCall![1].body).occurrences).toEqual([
+      { occurrence_id: 'solo', track_id: 'track_a', start_ms: 60_000, end_ms: 180_000 },
+      full,
+    ]);
   });
 
   it('has nothing to send when no occurrence is playing', () => {

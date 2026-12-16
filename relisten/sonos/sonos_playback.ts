@@ -6,12 +6,19 @@
 // A "room" in this app is a Sonos group: one speaker or several playing
 // together. Fields keep Sonos's names (`groupId`, `groupName`).
 
+import { MIN_RANGE_MS } from '@/relisten/playlists/playlist_operations';
 import { trackIdForSourceTrack } from '@/relisten/realm/catalog_track_id';
 import { isUuidV7TypedId } from '@/relisten/util/typed_uuid_id';
 import type { PlaylistQueueContext } from '@/relisten/player/relisten_player_queue';
 
+/** File-relative bounds. Sonos reports transport positions from the start of the cut. */
+interface SonosRange {
+  startMs?: number;
+  endMs?: number;
+}
+
 /** The queue occurrence the room is playing. */
-export interface SonosOccurrence {
+export interface SonosOccurrence extends SonosRange {
   /** Sonos's item for this occurrence; commands name it to say which track they were meant for. */
   itemId: string;
   /** The phone queue's identifier for this occurrence, sent with the handoff or queue edit. */
@@ -60,7 +67,7 @@ export interface SonosVolume {
 }
 
 /** One occurrence of the room's queue: the phone's identifier and the recording. */
-export interface SonosQueueEntry {
+export interface SonosQueueEntry extends SonosRange {
   occurrenceId: string;
   trackId: string;
   playlistId?: string;
@@ -82,16 +89,18 @@ export interface QueueOccurrence {
 
 /** The room's entry for a phone queue occurrence. The phone's identifier is the occurrence ID. */
 export function sonosQueueEntry(track: QueueOccurrence): SonosQueueEntry {
-  const playlist = track.playlistContext;
-  return {
+  const context = track.playlistContext;
+  const entry: SonosQueueEntry = {
     occurrenceId: track.identifier,
     trackId: trackIdForSourceTrack(track.sourceTrack),
-    ...(playlist &&
-    isUuidV7TypedId(playlist.playlistId, 'playlist') &&
-    isUuidV7TypedId(playlist.entryId, 'playlist_entry')
-      ? { playlistId: playlist.playlistId, playlistEntryId: playlist.entryId }
-      : {}),
   };
+  if (isUuidV7TypedId(context?.playlistId, 'playlist')) {
+    entry.playlistId = context.playlistId;
+    if (isUuidV7TypedId(context.entryId, 'playlist_entry')) entry.playlistEntryId = context.entryId;
+  }
+  if (context?.startMs != null) entry.startMs = context.startMs;
+  if (context?.endMs != null) entry.endMs = context.endMs;
+  return entry;
 }
 
 /** Queue entries as the User Service's handoff and queue routes take them. */
@@ -99,6 +108,8 @@ export function wireOccurrences(entries: readonly SonosQueueEntry[]) {
   return entries.map((entry) => ({
     occurrence_id: entry.occurrenceId,
     track_id: entry.trackId,
+    ...(entry.startMs != null ? { start_ms: entry.startMs } : {}),
+    ...(entry.endMs != null ? { end_ms: entry.endMs } : {}),
     ...(entry.playlistId ? { playlist_id: entry.playlistId } : {}),
     ...(entry.playlistEntryId ? { playlist_entry_id: entry.playlistEntryId } : {}),
   }));
@@ -266,12 +277,45 @@ export function nextSonosRepeatMode(repeat: SonosRepeat): SonosRepeatMode | unde
   return undefined;
 }
 
+/** Reads must specify both effective bounds or neither, even for an open-ended request. */
+export function sonosBounds(row: Record<string, unknown>): SonosRange {
+  const { start_ms: startMs, end_ms: endMs } = row;
+  if (startMs == null && endMs == null) return {};
+  if (
+    typeof startMs !== 'number' ||
+    !Number.isInteger(startMs) ||
+    startMs < 0 ||
+    typeof endMs !== 'number' ||
+    !Number.isInteger(endMs) ||
+    endMs - startMs < MIN_RANGE_MS ||
+    row.duration_millis !== endMs - startMs
+  ) {
+    throw new Error('The Sonos clip bounds are invalid.');
+  }
+  return { startMs, endMs };
+}
+
+/** Keep local shuffle groups and fades when the room confirms a phone occurrence. */
+export function restoreSonosContext(track: QueueOccurrence, entry: SonosQueueEntry) {
+  const context = track.playlistContext;
+  if (!entry.playlistId && entry.startMs == null) return;
+  track.playlistContext = {
+    ...context,
+    segmentInstanceId: context?.segmentInstanceId ?? entry.occurrenceId,
+    playlistId: entry.playlistId ?? context?.playlistId,
+    entryId: entry.playlistEntryId ?? context?.entryId,
+    startMs: entry.startMs,
+    endMs: entry.endMs,
+  };
+}
+
 function parseOccurrence(value: unknown): SonosOccurrence | null {
   const item = value as Record<string, unknown> | null;
   if (typeof item?.item_id !== 'string' || typeof item.occurrence_id !== 'string') {
     return null;
   }
   return {
+    ...sonosBounds(item),
     itemId: item.item_id,
     occurrenceId: item.occurrence_id,
     durationMillis: typeof item.duration_millis === 'number' ? item.duration_millis : null,

@@ -1,5 +1,4 @@
 import { MIN_RANGE_MS } from '@/relisten/playlists/playlist_operations';
-import { playbackSource } from '@/relisten/player/shared_state';
 import { showToast } from '@/relisten/components/toast';
 import { nativeMenuIcons } from '@/relisten/components/menus/native_menu_icons';
 import {
@@ -107,9 +106,7 @@ function usePlayerActions() {
         if (current) {
           const startMs =
             actionId === PLAYLIST_ACTION_IDS.addClip
-              ? Math.round(
-                  current.fileTime(player.progress?.elapsed ?? 0, playbackSource.lastState()) * 1000
-                )
+              ? Math.round(current.fileTime(player.progress?.elapsed ?? 0) * 1000)
               : undefined;
           if (
             startMs != null &&

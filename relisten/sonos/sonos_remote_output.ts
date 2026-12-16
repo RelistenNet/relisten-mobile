@@ -104,7 +104,7 @@ export class SonosRemoteOutput {
 
     this.positionAtReading = (playback.positionMillis ?? 0) / 1000;
     const durationMillis =
-      playback.occurrence?.durationMillis ?? (track.sourceTrack.duration ?? 0) * 1000;
+      playback.occurrence?.durationMillis ?? (track.playbackDuration ?? 0) * 1000;
     this.send({
       generation: this.generation,
       playing: isSonosPlaying(playback) && !stale,

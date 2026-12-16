@@ -146,8 +146,7 @@ export function useSonosOutput() {
         groupId: group.id,
         tracks: player.queue.orderedTracks,
         currentIdentifier: player.queue.currentTrack?.identifier,
-        // Sonos plays whole files, so a trimmed entry's position is given in the file.
-        positionSeconds: player.queue.currentTrack?.fileTime(player.progress?.elapsed ?? 0) ?? 0,
+        positionSeconds: player.progress?.elapsed ?? 0,
       });
       if (!request) {
         return;

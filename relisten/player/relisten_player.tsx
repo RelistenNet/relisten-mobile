@@ -1,4 +1,3 @@
-import { isTrimmed } from '@/relisten/playlists/playlist_ranges';
 import {
   nativePlayer,
   RelistenErrorEvent,
@@ -12,7 +11,6 @@ import {
   currentTrackIdentifier,
   latestError,
   PlaybackContextProgress,
-  PlaybackSource,
   isRemotePlayback,
   playbackSource,
   progress as sharedStateProgress,
@@ -194,16 +192,8 @@ export class RelistenPlayer {
   private switchDriver(driver: PlaybackDriver) {
     logger.debug(`Switching playback driver to ${driver.name}`);
     this.cancelPendingPlayRequests('outputChanged');
-    // Until the new output reports, its controls and the saved queue still
-    // need the last confirmed position, expressed in the new output's time.
-    const track = this.queue.currentTrack;
-    const position = track && this.progressForOutput(track.identifier, driver.source);
     this.playbackDriver = driver;
     playbackSource.setState(driver.source);
-    if (position && position !== this.progress) {
-      this.progress = position;
-      sharedStateProgress.setState(position);
-    }
     this.progressIsPlaceholder = true;
     this.pausedCrossingPending = false;
     this.queue.flushPlayerState();
@@ -916,24 +906,7 @@ ${indentString(this.queue.debugState(true))}
 
   /** A saved queue always resumes on the phone, even if a room was playing it. */
   checkpointProgress(identifier: string) {
-    return this.progressForOutput(identifier, PlaybackSource.Native);
-  }
-
-  private progressForOutput(identifier: string, destination: PlaybackSource) {
-    if (identifier !== this.confirmedTrackIdentifier || !this.progress) return undefined;
-    const track = this.queue.currentTrack;
-    if (track?.identifier !== identifier) return undefined;
-    const fromRoom = this.playbackDriver.source === PlaybackSource.Sonos;
-    const toRoom = destination === PlaybackSource.Sonos;
-    if (fromRoom === toRoom || !track.playlistContext || !isTrimmed(track.playlistContext)) {
-      return this.progress;
-    }
-
-    const elapsed = toRoom
-      ? track.fileTime(this.progress.elapsed)
-      : track.playbackTime(this.progress.elapsed);
-    const duration = (toRoom ? track.sourceTrack.duration : track.playbackDuration) ?? 0;
-    return { elapsed, duration, percent: duration > 0 ? elapsed / duration : 0 };
+    return identifier === this.confirmedTrackIdentifier ? this.progress : undefined;
   }
 
   private onNativeSnapshot = (snapshot: RelistenPlaybackSnapshot) => {

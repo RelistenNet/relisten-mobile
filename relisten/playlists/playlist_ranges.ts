@@ -133,8 +133,8 @@ export function isContinuous(
 ) {
   if (from.uuid === to.uuid) return endMs != null && endMs === startMs;
   return (
-    endMs == null &&
-    startMs == null &&
+    (endMs == null || (from.duration != null && endMs >= from.duration * 1000)) &&
+    (startMs ?? 0) === 0 &&
     from.sourceUuid === to.sourceUuid &&
     from.trackPosition + 1 === to.trackPosition
   );

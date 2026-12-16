@@ -13,7 +13,6 @@ import { RelistenPlayer } from '@/relisten/player/relisten_player';
 import {
   currentTrackIdentifier,
   progress as sharedStateProgress,
-  PlaybackSource,
 } from '@/relisten/player/shared_state';
 import { SourceTrack } from '@/relisten/realm/models/source_track';
 import { EventSource } from '@/relisten/util/event_source';
@@ -52,8 +51,9 @@ function nextQueueTrackId() {
 
 /** Where a queue occurrence came from when it was enqueued from a playlist. */
 export interface PlaylistQueueContext {
-  playlistId: string;
-  entryId: string;
+  /** A Sonos queue may include a clip without playlist attribution. */
+  playlistId?: string;
+  entryId?: string;
   /** Shared by the occurrences of one playlist segment in one enqueue; shuffle keeps them together. */
   segmentInstanceId: string;
   /**
@@ -92,17 +92,17 @@ export class PlayerQueueTrack {
     return length != null ? trackDuration(length) : this.sourceTrack.humanizedDuration;
   }
 
-  /** Sonos plays the whole file. Native and Cast progress starts at the clip. */
-  fileTime(elapsed: number, source?: PlaybackSource): number {
-    return source === PlaybackSource.Sonos
-      ? elapsed
-      : toFileTime(this.playlistContext ?? {}, elapsed);
+  /** Players count from the clip start. Guides and the trim editor use file time. */
+  fileTime(elapsed: number): number {
+    return toFileTime(this.playlistContext ?? {}, elapsed);
   }
 
-  playbackTime(fileSeconds: number, source?: PlaybackSource): number {
-    return source === PlaybackSource.Sonos
-      ? fileSeconds
-      : toClipTime(this.playlistContext ?? {}, fileSeconds, this.sourceTrack.duration ?? undefined);
+  playbackTime(fileSeconds: number): number {
+    return toClipTime(
+      this.playlistContext ?? {},
+      fileSeconds,
+      this.sourceTrack.duration ?? undefined
+    );
   }
 
   get playbackDuration(): number | undefined {
@@ -1032,10 +1032,10 @@ ${indentString(tracks)}
       try {
         const track = PlayerQueueTrack.fromSourceTrack(sourceTrack);
         track.identifier = entry.id;
-        if (entry.playlistId && entry.entryId && entry.segmentInstanceId) {
+        if (entry.segmentInstanceId) {
           track.playlistContext = {
-            playlistId: entry.playlistId,
-            entryId: entry.entryId,
+            playlistId: entry.playlistId ?? undefined,
+            entryId: entry.entryId ?? undefined,
             segmentInstanceId: entry.segmentInstanceId,
             startMs: entry.startMs ?? undefined,
             endMs: entry.endMs ?? undefined,

@@ -1,4 +1,3 @@
-import { PlaybackSource } from './shared_state';
 import { describe, expect, it, vi } from 'vitest';
 import type { PlayerStateProps } from '@/relisten/realm/models/player_state';
 
@@ -47,8 +46,6 @@ describe('trimmed playlist occurrences', () => {
     // A guide timestamp in the file's time lands inside the clip, clamped to it.
     expect(clip.playbackTime(90)).toBe(30);
     expect(clip.fileTime(30)).toBe(90);
-    expect(clip.playbackTime(90, PlaybackSource.Sonos)).toBe(90);
-    expect(clip.fileTime(90, PlaybackSource.Sonos)).toBe(90);
     expect(clip.playbackTime(10)).toBe(0);
     expect(clip.playbackTime(500)).toBe(120);
 
@@ -87,6 +84,10 @@ describe('trimmed playlist occurrences', () => {
     segue.playlistContext!.crossfadeMs = 4000;
     first.playlistContext!.endMs = undefined;
 
+    expect(transitionMs(first, segue)).toBe(0);
+    // A room snapshot spells out both natural file boundaries.
+    first.playlistContext!.endMs = 600_000;
+    segue.playlistContext!.startMs = 0;
     expect(transitionMs(first, segue)).toBe(0);
     segue.sourceTrack.sourceUuid = 'another tape';
     expect(transitionMs(first, segue)).toBe(4000);
