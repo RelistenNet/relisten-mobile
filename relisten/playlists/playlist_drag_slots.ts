@@ -1,3 +1,4 @@
+import { isTrimmed } from './playlist_ranges';
 import type { TrackDrop } from '@/relisten/playlists/playlist_actions';
 import { entryTitle } from '@/relisten/playlists/playlist_format';
 import type { PlaylistRowEntry, PlaylistRowGroup } from '@/relisten/playlists/playlist_hooks';
@@ -8,7 +9,7 @@ import type { PlaylistRowEntry, PlaylistRowGroup } from '@/relisten/playlists/pl
  * Edit mode is one list. A group that is more than one plain track is drawn
  * as a frame: its rows share one card, under a slim "Linked · N tracks"
  * line when it has several entries and a description row when it has one.
- * Entries are tracks or text blocks; both are rows of the same height and drag
+ * Clips have one extra line for the range. Tracks and text blocks drag
  * the same way. A group with only a description (prose-only) is one row.
  *
  * While an entry is dragged, the list offers drop slots, and a placeholder
@@ -54,6 +55,7 @@ export type EditItem =
 
 export interface EditMetrics {
   trackHeight: number;
+  clipHeight: number;
   linkHeight: number;
   descriptionHeight: number;
 }
@@ -62,9 +64,15 @@ export interface EditMetrics {
 export function editMetrics(fontScale: number): EditMetrics {
   return {
     trackHeight: Math.max(56, Math.round(12 + 46 * fontScale)),
+    clipHeight: Math.max(66, Math.round(12 + 58 * fontScale)),
     linkHeight: Math.max(36, Math.round(16 + 20 * fontScale)),
     descriptionHeight: Math.max(40, Math.round(18 + 22 * fontScale)),
   };
+}
+
+function entryHeight(row: PlaylistRowEntry, metrics: EditMetrics) {
+  // Keep the extra line while catalog details are loading so drag positions stay stable.
+  return isTrimmed(row.entry) ? metrics.clipHeight : metrics.trackHeight;
 }
 
 export function itemHeight(item: EditItem, metrics: EditMetrics): number {
@@ -73,8 +81,9 @@ export function itemHeight(item: EditItem, metrics: EditMetrics): number {
       return metrics.linkHeight;
     case 'description':
       return metrics.descriptionHeight;
-    case 'prose':
     case 'track':
+      return entryHeight(item.row, metrics);
+    case 'prose':
     case 'collapsed':
       return metrics.trackHeight;
   }
@@ -242,6 +251,9 @@ export function planTrackDrag(
   entryId: string,
   metrics: EditMetrics
 ): DragPlan {
+  const dragged = groups
+    .flatMap((group) => group.entries)
+    .find((row) => row.entry.entryId === entryId);
   const remaining = remainingGroups(groups, entryId);
   const plan = new PlanBuilder(metrics);
   const edgeOffset = metrics.trackHeight * EDGE_OFFSET_ROWS;
@@ -257,7 +269,7 @@ export function planTrackDrag(
     slots: plan.slots,
     hoverTargets: plan.hoverTargets,
     initialSlot: originSlot(plan.slots, groups, entryId),
-    gapHeight: metrics.trackHeight,
+    gapHeight: dragged ? entryHeight(dragged, metrics) : metrics.trackHeight,
   };
 }
 
@@ -561,7 +573,7 @@ export function nearestSlot(
 /** A row the edit list shows: an item, or one of the drag's stand-ins. */
 export type DisplayItem =
   | EditItem
-  | { kind: 'gap'; key: 'gap'; slot: DropSlot }
+  | { kind: 'gap'; key: 'gap'; slot: DropSlot; height: number }
   /** Blank space above a drag plan's rows, standing in for the resting rows it drops. */
   | { kind: 'lead'; key: 'lead'; height: number };
 

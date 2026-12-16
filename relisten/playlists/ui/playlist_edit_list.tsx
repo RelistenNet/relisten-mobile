@@ -201,7 +201,7 @@ export function PlaylistEditList({
     const top = headerLayoutHeight.current + itemTops(items, metrics)[index];
     const visibleTop = scrollY.value + topInset;
     const visibleBottom = scrollY.value + viewportHeight.current - obstruction;
-    if (top < visibleTop || top + metrics.trackHeight > visibleBottom) {
+    if (top < visibleTop || top + itemHeight(items[index], metrics) > visibleBottom) {
       // A third of the way down leaves the rows above it in view for context.
       const offset = top - topInset - (viewportHeight.current - topInset) / 3;
       listRef.current?.scrollToOffset({ offset: Math.max(-topInset, offset), animated: true });
@@ -753,7 +753,7 @@ function listData(items: EditItem[], drag: DragState | null): DisplayItem[] {
   const slot = drag.plan.slots[drag.slot];
   const rows: DisplayItem[] = [...drag.plan.items];
   if (slot) {
-    rows.splice(slot.gapIndex, 0, { kind: 'gap', key: 'gap', slot });
+    rows.splice(slot.gapIndex, 0, { kind: 'gap', key: 'gap', slot, height: drag.plan.gapHeight });
   }
   if (drag.lead > 0) {
     rows.unshift({ kind: 'lead', key: 'lead', height: drag.lead });

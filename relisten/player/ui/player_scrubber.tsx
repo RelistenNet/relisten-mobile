@@ -178,10 +178,7 @@ export function ScrubberRow({
             {trackDuration(offset + elapsed)}
           </Text>
           {range && (
-            <Text
-              numberOfLines={1}
-              className="mx-2 shrink text-sm text-relisten-blue-200 tabular-nums"
-            >
+            <Text numberOfLines={1} className="mx-2 shrink text-sm text-gray-400 tabular-nums">
               Clip {range}
             </Text>
           )}

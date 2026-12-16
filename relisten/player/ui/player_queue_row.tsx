@@ -80,14 +80,6 @@ function QueueTrackRow({
           >
             {sourceTrack.title}
           </RelistenText>
-          {range && (
-            <RelistenText
-              numberOfLines={1}
-              className="mt-0.5 text-sm text-relisten-blue-200 tabular-nums"
-            >
-              {range}
-            </RelistenText>
-          )}
           {/* Reserve the date at normal sizes; stack it when both labels need room to wrap. */}
           <View className={`mt-[3px] min-w-0 ${stackMetadata ? '' : 'flex-row items-baseline'}`}>
             <RelistenText
@@ -101,6 +93,14 @@ function QueueTrackRow({
               {playerQueueDate(sourceTrack.show.displayDate)}
             </RelistenText>
           </View>
+          {range && (
+            <RelistenText
+              numberOfLines={1}
+              className="mt-0.5 text-sm text-gray-300/70 tabular-nums"
+            >
+              Clip {range}
+            </RelistenText>
+          )}
         </TouchableOpacity>
         <SourceTrackOfflineIndicator state={offlineIndicatorState(sourceTrack.offlineInfo)} />
         <View className="ml-2.5">

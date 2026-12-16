@@ -39,7 +39,7 @@ function described(segmentId: string, ...entryIds: string[]): PlaylistRowGroup {
   return { ...base, segment: { ...base.segment, description: `About ${segmentId}` } };
 }
 
-const metrics = { trackHeight: 56, linkHeight: 36, descriptionHeight: 40 };
+const metrics = { trackHeight: 56, clipHeight: 70, linkHeight: 36, descriptionHeight: 40 };
 
 // [scarlet fire] dew tweezer
 const playlist = [group('g', 'scarlet', 'fire'), group('d', 'dew'), group('t', 'tweezer')];
@@ -281,4 +281,15 @@ describe('gaplessY', () => {
     expect(gaplessY(120, 100, 56)).toBe(100);
     expect(gaplessY(200, 100, 56)).toBe(144);
   });
+});
+
+it('leaves room for the clip range when lifting a row and dropping it between full tracks', () => {
+  const clip = group('g', 'cut');
+  clip.entries[0].entry.startMs = 12000;
+  const rows = [group('a', 'before'), clip, group('b', 'after')];
+  const tops = itemTops(editItems(rows), metrics);
+  const plan = planTrackDrag(rows, 'cut', metrics);
+  expect(plan.gapHeight).toBeGreaterThan(metrics.trackHeight);
+  expect(tops[2] - tops[1]).toBe(plan.gapHeight);
+  expect(plan.slots[plan.initialSlot].y).toBe(tops[1]);
 });

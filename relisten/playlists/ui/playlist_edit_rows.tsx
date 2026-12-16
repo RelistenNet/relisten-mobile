@@ -13,6 +13,7 @@ import {
   type EditMetrics,
   type LinkPosition,
   linkPositionFor,
+  itemHeight,
 } from '@/relisten/playlists/playlist_drag_slots';
 import type {
   PlaylistLayout,
@@ -25,7 +26,7 @@ import {
   markdownPreview,
   showLine,
 } from '@/relisten/playlists/playlist_format';
-import { rangeLabel } from '@/relisten/playlists/playlist_ranges';
+import { PlaylistTrackDetails } from './playlist_rows';
 import {
   type GuideTextPlace,
   type GuideTextTarget,
@@ -68,7 +69,13 @@ export function EditListRow({
       return <View style={{ height: item.height }} />;
     case 'gap':
       return (
-        <PlaceholderRow slot={item.slot} link={link} metrics={metrics} settlingRow={settlingRow} />
+        <PlaceholderRow
+          height={item.height}
+          slot={item.slot}
+          link={link}
+          metrics={metrics}
+          settlingRow={settlingRow}
+        />
       );
     case 'link':
       return (
@@ -142,18 +149,20 @@ function useEditGuideText(playlistId: string) {
 }
 
 function PlaceholderRow({
+  height,
   slot,
   link,
   metrics,
   settlingRow,
 }: {
+  height: number;
   slot: DropSlot;
   link: LinkPosition | undefined;
   metrics: EditMetrics;
   settlingRow: EditItem | undefined;
 }) {
   return (
-    <EditCardRow link={link} height={metrics.trackHeight}>
+    <EditCardRow link={link} height={height}>
       {settlingRow ? (
         <RowContent item={settlingRow} metrics={metrics} />
       ) : (
@@ -303,7 +312,7 @@ function EntryRow({
   const body = { flex: 1, minWidth: 0, alignSelf: 'stretch' } as const;
 
   return (
-    <EditCardRow link={link} height={metrics.trackHeight} row>
+    <EditCardRow link={link} height={itemHeight(item, metrics)} row>
       <RemoveButton label={`Remove ${title}`} onRemove={remove} />
       {isText ? (
         <TouchableOpacity
@@ -337,7 +346,7 @@ export function RowContent({
 }) {
   if (item.kind === 'track') {
     return (
-      <View style={{ height: metrics.trackHeight }} className="flex-row items-center">
+      <View style={{ height: itemHeight(item, metrics) }} className="flex-row items-center">
         <View className="w-12" />
         <EntryText item={item} />
         <View className="w-3" />
@@ -396,24 +405,7 @@ function EntryText({ item }: { item: EntryItem }) {
     );
   }
 
-  // Rows keep a fixed height while dragging, so a trimmed entry's range leads
-  // its one subtitle line, where truncation can't hide it.
-  const range = row.sourceTrack
-    ? rangeLabel(row.entry, row.sourceTrack.duration ?? undefined)
-    : null;
-  const subtitle = [range, showLine(row)].filter(Boolean).join(' · ');
-  return (
-    <View className="min-w-0 flex-1 justify-center">
-      <RelistenText className="text-lg" numberOfLines={1}>
-        {row.sourceTrack ? entryTitle(row) : 'Track'}
-      </RelistenText>
-      {subtitle !== '' && (
-        <RelistenText className="text-sm text-gray-400" numberOfLines={1}>
-          {subtitle}
-        </RelistenText>
-      )}
-    </View>
-  );
+  return <PlaylistTrackDetails row={row} editing />;
 }
 
 function PreviewLines({ title, subtitle }: { title: string; subtitle: string }) {

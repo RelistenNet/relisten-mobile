@@ -96,14 +96,6 @@ export function PlayerQueueTrayRow({
         >
           {source.title}
         </RelistenText>
-        {range && (
-          <RelistenText
-            numberOfLines={1}
-            className="mt-0.5 text-sm text-relisten-blue-200 tabular-nums"
-          >
-            {range}
-          </RelistenText>
-        )}
         <RelistenText
           className="mt-[3px] text-sm text-gray-300/70"
           numberOfLines={stackControls ? undefined : 1}
@@ -118,6 +110,11 @@ export function PlayerQueueTrayRow({
             numberOfLines={stackControls ? undefined : 1}
           >
             {source.artist.name}
+          </RelistenText>
+        )}
+        {range && (
+          <RelistenText numberOfLines={1} className="mt-0.5 text-sm text-gray-300/70 tabular-nums">
+            Clip {range}
           </RelistenText>
         )}
       </TouchableOpacity>

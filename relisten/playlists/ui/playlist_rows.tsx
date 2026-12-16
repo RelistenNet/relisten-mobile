@@ -302,10 +302,7 @@ export const PlaylistTrackRow = memo(function PlaylistTrackRow({
   // tapped. It keeps its details, as on a show page; a row still loading or
   // gone has none to show.
   const canPlay = isQueueable(row, canStream);
-  const hasDetails = row.status === 'playable';
-  const title = row.sourceTrack ? row.sourceTrack.title : 'Track';
-  const subtitle = showLine(row);
-  const range = hasDetails ? rangeLabel(row.entry, row.sourceTrack!.duration ?? undefined) : null;
+  const { title, subtitle, range } = trackLabels(row);
   // A track and its note read as one unit, so the hairline goes below the note.
   const hairlineBelow = !closesCard(link) && !viewRow.beforeCard;
 
@@ -337,46 +334,7 @@ export const PlaylistTrackRow = memo(function PlaylistTrackRow({
               <NowPlayingIndicator />
             </View>
           )}
-          <View className="min-w-0 flex-1">
-            <RelistenText
-              className={tw('text-lg', {
-                'text-gray-300': !canPlay,
-              })}
-              numberOfLines={2}
-            >
-              {title}
-            </RelistenText>
-            {subtitle !== '' && hasDetails && (
-              <RelistenText
-                className={tw('text-sm text-gray-400', { 'opacity-60': !canPlay })}
-                numberOfLines={1}
-              >
-                {subtitle}
-              </RelistenText>
-            )}
-            {range && (
-              <RelistenText
-                className={tw('mt-0.5 text-sm text-relisten-blue-200 tabular-nums', {
-                  'opacity-60': !canPlay,
-                })}
-                numberOfLines={1}
-              >
-                Clip {range}
-              </RelistenText>
-            )}
-            <StatusLine row={row} online={online} />
-          </View>
-          {hasDetails && (
-            <View className={tw('ml-2 flex-row items-center', { 'opacity-60': !canPlay })}>
-              <SourceTrackOfflineIndicator
-                state={offlineIndicatorState(row.sourceTrack!.offlineInfo)}
-                observeProgress
-              />
-              <View className="ml-2">
-                <TrackDuration duration={entryDuration(row)} />
-              </View>
-            </View>
-          )}
+          <PlaylistTrackDetails row={row} online={online} canPlay={canPlay} />
         </TouchableOpacity>
         <TrackMenu playlistId={playlistId} layout={layout} row={row} editable={editable}>
           <OverflowMenuTrigger
@@ -407,3 +365,71 @@ export const PlaylistTrackRow = memo(function PlaylistTrackRow({
     </PlaylistRowFrame>
   );
 });
+
+function trackLabels(row: PlaylistRowEntry) {
+  const hasDetails = row.status === 'playable';
+  const title = row.sourceTrack ? row.sourceTrack.title : 'Track';
+  const subtitle = showLine(row);
+  const range = hasDetails ? rangeLabel(row.entry, row.sourceTrack!.duration ?? undefined) : null;
+  return { title, subtitle, range, hasDetails };
+}
+
+export function PlaylistTrackDetails({
+  row,
+  editing = false,
+  online = true,
+  canPlay = true,
+}: {
+  row: PlaylistRowEntry;
+  editing?: boolean;
+  online?: boolean;
+  canPlay?: boolean;
+}) {
+  const { title, subtitle, range, hasDetails } = trackLabels(row);
+  return (
+    <View className="min-w-0 flex-1 flex-row items-center">
+      <View className="min-w-0 flex-1">
+        <RelistenText
+          className={tw('text-lg', {
+            'text-gray-300': !canPlay,
+          })}
+          numberOfLines={editing ? 1 : 2}
+        >
+          {title}
+        </RelistenText>
+        {subtitle !== '' && hasDetails && (
+          <RelistenText
+            className={tw('text-sm text-gray-400', { 'opacity-60': !canPlay })}
+            numberOfLines={1}
+          >
+            {subtitle}
+          </RelistenText>
+        )}
+        {range && (
+          <RelistenText
+            className={tw('mt-0.5 text-sm text-gray-400 tabular-nums', {
+              'opacity-60': !canPlay,
+            })}
+            numberOfLines={1}
+          >
+            Clip {range}
+          </RelistenText>
+        )}
+        {!editing && <StatusLine row={row} online={online} />}
+      </View>
+      {hasDetails && (
+        <View className={tw('ml-2 flex-row items-center', { 'opacity-60': !canPlay })}>
+          {!editing && (
+            <SourceTrackOfflineIndicator
+              state={offlineIndicatorState(row.sourceTrack!.offlineInfo)}
+              observeProgress
+            />
+          )}
+          <View className="ml-2">
+            <TrackDuration duration={entryDuration(row)} />
+          </View>
+        </View>
+      )}
+    </View>
+  );
+}
