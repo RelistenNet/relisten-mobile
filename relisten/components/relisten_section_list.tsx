@@ -11,6 +11,14 @@ import { SectionHeader } from './section_header';
 import { RelistenErrors } from '@/relisten/components/relisten_errors';
 import { usePlayerBottomScrollViewProps } from '@/relisten/player/ui/player_bar_layout';
 
+export function ListLoadingIndicator() {
+  return (
+    <View className="w-full p-4">
+      <ListContentLoader backgroundColor={RelistenBlue[800]} foregroundColor={RelistenBlue[700]} />
+    </View>
+  );
+}
+
 export interface RelistenSection<T> {
   data: ReadonlyArray<T>;
   headerComponent?: ReactElement;
@@ -164,14 +172,7 @@ export const RelistenSectionList = <T extends RelistenObject>({
             return null;
           }
           if (props.item.sectionTitle === LOADING_SENTINEL) {
-            return (
-              <View className="w-full p-4">
-                <ListContentLoader
-                  backgroundColor={RelistenBlue[800]}
-                  foregroundColor={RelistenBlue[700]}
-                />
-              </View>
-            );
+            return <ListLoadingIndicator />;
           }
           if (props.item.sectionTitle === ERROR_SENTINEL) {
             return (

@@ -55,16 +55,20 @@ export function useCollections() {
   );
 }
 
-export function useCollection(uuid: string) {
-  const summary = useOnlineList(
-    useCallback((api: RelistenApiClient, force: boolean) => api.collection(uuid, { force }), [uuid])
-  );
-  const artists = useOnlineList(
+export function useCollectionArtists(uuid: string) {
+  return useOnlineList(
     useCallback(
       (api: RelistenApiClient, force: boolean) => api.collectionArtists(uuid, { force }),
       [uuid]
     )
   );
+}
+
+export function useCollection(uuid: string) {
+  const summary = useOnlineList(
+    useCallback((api: RelistenApiClient, force: boolean) => api.collection(uuid, { force }), [uuid])
+  );
+  const artists = useCollectionArtists(uuid);
   const years = useOnlineList(
     useCallback(
       (api: RelistenApiClient, force: boolean) => api.collectionYears(uuid, { force }),

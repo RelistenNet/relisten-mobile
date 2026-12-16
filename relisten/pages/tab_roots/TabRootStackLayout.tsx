@@ -73,6 +73,14 @@ export default function TabRootStackLayout() {
           }}
         />
         <Stack.Screen name="all" options={{ title: 'All Artists' }} />
+        <Stack.Screen name="collection/[collectionUuid]/index" options={{ title: '' }} />
+        <Stack.Screen name="collection/[collectionUuid]/artists" options={{ title: 'Artists' }} />
+        <Stack.Screen
+          name="collection/[collectionUuid]/[year]"
+          options={({ route }) => ({
+            title: (route.params as { year: string }).year,
+          })}
+        />
         <Stack.Screen
           name="[artistUuid]/index"
           options={{

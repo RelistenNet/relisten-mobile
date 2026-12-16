@@ -1,117 +1,162 @@
 import { Link, Stack, useLocalSearchParams } from 'expo-router';
-import { useState } from 'react';
-import { View } from 'react-native';
-import type { CollectionArtist } from '@/relisten/api/catalog/resources';
-import { decodeUuidCatalogId } from '@/relisten/api/catalog/identity';
+import { openBrowserAsync } from 'expo-web-browser';
+import { Fragment } from 'react';
+import { TouchableOpacity, View } from 'react-native';
+import type {
+  CollectionArtist,
+  CollectionResource,
+  CollectionYear,
+} from '@/relisten/api/catalog/resources';
+import { CatalogRowDetails } from '@/relisten/components/catalog_row_details';
+import { FilterableList } from '@/relisten/components/filtering/filterable_list';
+import { Filter, FilteringProvider, SortDirection } from '@/relisten/components/filtering/filters';
+import { ItemSeparator } from '@/relisten/components/item_separator';
+import Plur from '@/relisten/components/plur';
 import { RefreshContextProvider } from '@/relisten/components/refresh_context';
-import { RelistenButton } from '@/relisten/components/relisten_button';
-import { RelistenFlatList } from '@/relisten/components/relisten_flat_list';
+import { RelistenLink } from '@/relisten/components/relisten_link';
 import { RelistenText } from '@/relisten/components/relisten_text';
 import { SectionHeader } from '@/relisten/components/section_header';
 import { SectionedListItem } from '@/relisten/components/sectioned_list_item';
+import {
+  CollectionArtistLink,
+  collectionTitle,
+} from '@/relisten/pages/collections/collection_links';
 import { CollectionStatus } from '@/relisten/pages/collections/collection_status';
 import { useCollection } from '@/relisten/realm/models/collection_repo';
 import { useGroupSegment } from '@/relisten/util/routes';
+
+const TOP_ARTISTS = 5;
+
+type YearRow = CollectionYear & { uuid: string };
+
+const filters: Filter<'year' | 'shows' | 'artists' | 'search', YearRow>[] = [
+  {
+    persistenceKey: 'year',
+    title: 'Date',
+    active: true,
+    isNumeric: true,
+    sortDirection: SortDirection.Ascending,
+    sort: (rows) => rows.sort((a, b) => a.year - b.year),
+  },
+  {
+    persistenceKey: 'shows',
+    title: 'Shows',
+    active: false,
+    isNumeric: true,
+    sortDirection: SortDirection.Descending,
+    sort: (rows) => rows.sort((a, b) => a.show_count - b.show_count),
+  },
+  {
+    persistenceKey: 'artists',
+    title: 'Artists',
+    active: false,
+    isNumeric: true,
+    sortDirection: SortDirection.Descending,
+    sort: (rows) => rows.sort((a, b) => a.artist_count - b.artist_count),
+  },
+  {
+    persistenceKey: 'search',
+    title: 'Search',
+    active: false,
+    searchFilter: (row, text) => String(row.year).includes(text.trim()),
+  },
+];
 
 export default function CollectionPage() {
   const { collectionUuid } = useLocalSearchParams<{ collectionUuid: string }>();
   const group = useGroupSegment();
   const results = useCollection(collectionUuid);
   const { summary, artists, years } = results.data;
-  const [expanded, setExpanded] = useState(false);
   if (!summary || !artists || !years) return <CollectionStatus results={results} />;
 
-  if (expanded) {
-    return (
-      <RefreshContextProvider networkBackedResults={results}>
-        <Stack.Screen options={{ title: summary.name }} />
-        <RelistenFlatList
-          data={artists.map((artist) => ({ ...artist, id: artist.artist_id }))}
-          pullToRefresh
-          ListHeaderComponent={
-            <RelistenButton
-              className="mx-4 my-2"
-              intent="outline"
-              onPress={() => setExpanded(false)}
-            >
-              Back to years
-            </RelistenButton>
-          }
-          renderItem={({ item }) => <ArtistLink artist={item} />}
-        />
-      </RefreshContextProvider>
-    );
-  }
-
+  const rows = years.map((row) => ({ ...row, uuid: String(row.year) }));
   return (
     <RefreshContextProvider networkBackedResults={results}>
-      <Stack.Screen options={{ title: summary.name }} />
-      <RelistenFlatList
-        data={years.map((row) => ({ ...row, id: String(row.year) }))}
-        pullToRefresh
-        ListHeaderComponent={
-          <View>
-            <View className="gap-2 px-4 py-4">
-              <RelistenText>{summary.description}</RelistenText>
-              <RelistenText className="text-gray-400">
-                {summary.show_count.toLocaleString()} shows ·{' '}
-                {summary.artist_count.toLocaleString()} artists
-              </RelistenText>
-            </View>
-            <SectionHeader title={artists.length <= 10 ? 'Artists' : 'Top Artists'} />
-            {artists.slice(0, 10).map((artist) => (
-              <ArtistLink artist={artist} key={artist.artist_id} />
-            ))}
-            {artists.length > 10 && (
-              <RelistenButton
-                className="mx-4 my-2"
-                intent="outline"
-                onPress={() => setExpanded(true)}
-              >
-                {`View all ${artists.length} artists`}
-              </RelistenButton>
-            )}
-            <SectionHeader title="Years" />
-          </View>
-        }
-        renderItem={({ item }) => (
-          <Link
-            asChild
-            href={{
-              pathname: `/relisten/tabs/${group}/collection/[collectionUuid]/[year]`,
-              params: { collectionUuid, year: item.id },
-            }}
-          >
-            <SectionedListItem cn="flex-row items-center justify-between py-3">
-              <RelistenText className="text-lg font-semibold">{item.year}</RelistenText>
-              <RelistenText className="text-gray-400">
-                {item.show_count} {item.show_count === 1 ? 'show' : 'shows'} &middot;{' '}
-                {item.artist_count} {item.artist_count === 1 ? 'artist' : 'artists'} &rsaquo;
-              </RelistenText>
-            </SectionedListItem>
-          </Link>
-        )}
-      />
+      <Stack.Screen options={{ title: collectionTitle(summary) }} />
+      <FilteringProvider
+        filters={filters}
+        options={{ persistence: { key: `collections/${collectionUuid}/years` } }}
+      >
+        <FilterableList
+          data={[{ data: rows }]}
+          ListHeaderComponent={
+            <CollectionHeader collectionUuid={collectionUuid} summary={summary} artists={artists} />
+          }
+          renderItem={({ item }) => (
+            <Link
+              asChild
+              href={{
+                pathname: `/relisten/tabs/${group}/collection/[collectionUuid]/[year]`,
+                params: { collectionUuid, year: String(item.year) },
+              }}
+            >
+              <SectionedListItem>
+                <CatalogRowDetails
+                  title={item.year}
+                  shows={item.show_count}
+                  secondaryCount={<Plur word="artist" count={item.artist_count} />}
+                />
+              </SectionedListItem>
+            </Link>
+          )}
+        />
+      </FilteringProvider>
     </RefreshContextProvider>
   );
 }
 
-function ArtistLink({ artist }: { artist: CollectionArtist }) {
+function CollectionHeader({
+  collectionUuid,
+  summary,
+  artists,
+}: {
+  collectionUuid: string;
+  summary: CollectionResource;
+  artists: CollectionArtist[];
+}) {
   const group = useGroupSegment();
+  const hasMoreArtists = artists.length > TOP_ARTISTS;
+
   return (
-    <Link
-      asChild
-      href={{
-        pathname: `/relisten/tabs/${group}/[artistUuid]/`,
-        params: {
-          artistUuid: decodeUuidCatalogId(artist.artist_id, 'artist'),
-        },
-      }}
-    >
-      <SectionedListItem cn="flex-row items-center justify-between">
-        <RelistenText className="flex-1 font-semibold">{artist.name}</RelistenText>
-        <RelistenText className="text-gray-400">{artist.show_count} &rsaquo;</RelistenText>
-      </SectionedListItem>
-    </Link>
+    <View>
+      <View className="px-4 py-3">
+        <RelistenText>{summary.description}</RelistenText>
+        {summary.links?.map((link) => (
+          <TouchableOpacity
+            key={link.url}
+            accessibilityRole="link"
+            className="pt-2"
+            onPress={() => openBrowserAsync(link.url)}
+          >
+            <RelistenLink className="font-semibold text-relisten-blue-400">
+              {link.label}
+            </RelistenLink>
+          </TouchableOpacity>
+        ))}
+        <RelistenText className="pt-2 text-gray-400">
+          <Plur word="show" count={summary.show_count} /> ·{' '}
+          <Plur word="artist" count={summary.artist_count} />
+        </RelistenText>
+      </View>
+      <SectionHeader
+        title={hasMoreArtists ? 'Top Artists' : 'Artists'}
+        seeAll={
+          hasMoreArtists
+            ? {
+                pathname: `/relisten/tabs/${group}/collection/[collectionUuid]/artists`,
+                params: { collectionUuid },
+              }
+            : undefined
+        }
+        seeAllLabel="See all artists"
+      />
+      {artists.slice(0, TOP_ARTISTS).map((artist, index) => (
+        <Fragment key={artist.artist_id}>
+          {index > 0 && <ItemSeparator />}
+          <CollectionArtistLink artist={artist} />
+        </Fragment>
+      ))}
+      <SectionHeader title="Years" />
+    </View>
   );
 }

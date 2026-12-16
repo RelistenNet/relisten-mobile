@@ -1,6 +1,6 @@
 import { Link } from 'expo-router';
 import { decodeUuidCatalogId } from '@/relisten/api/catalog/identity';
-import type { CollectionSummary } from '@/relisten/api/catalog/resources';
+import type { CollectionArtist, CollectionSummary } from '@/relisten/api/catalog/resources';
 import { CatalogRowDetails } from '@/relisten/components/catalog_row_details';
 import Plur from '@/relisten/components/plur';
 import { SectionedListItem } from '@/relisten/components/sectioned_list_item';
@@ -30,6 +30,23 @@ export function CollectionLink({
           shows={collection.show_count}
           secondaryCount={<Plur word="artist" count={collection.artist_count} />}
         />
+      </SectionedListItem>
+    </Link>
+  );
+}
+
+export function CollectionArtistLink({ artist }: { artist: CollectionArtist }) {
+  const group = useGroupSegment();
+  return (
+    <Link
+      asChild
+      href={{
+        pathname: `/relisten/tabs/${group}/[artistUuid]/`,
+        params: { artistUuid: decodeUuidCatalogId(artist.artist_id, 'artist') },
+      }}
+    >
+      <SectionedListItem>
+        <CatalogRowDetails title={artist.name} shows={artist.show_count} />
       </SectionedListItem>
     </Link>
   );
