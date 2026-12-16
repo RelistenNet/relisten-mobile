@@ -75,20 +75,20 @@ export function SearchTabScreen({
     includePlaylists: playlistsEnabled,
   });
 
-  const items = useMemo(
-    () =>
-      buildSearchListItems({
-        presentation,
-        scope,
-        query,
-        recentEntries: artistFilter ? [] : recentEntries,
-        recentEmptyHint: artistFilter
-          ? `Search within ${artistFilter.label}.`
-          : 'Search for artists, songs, venues and shows.',
-        local,
-      }),
-    [artistFilter, local, presentation, query, recentEntries, scope]
-  );
+  const items = useMemo(() => {
+    if (artistFilter && presentation.catalog.kind === 'recent') {
+      return [];
+    }
+
+    return buildSearchListItems({
+      presentation,
+      scope,
+      query,
+      recentEntries,
+      recentEmptyHint: 'Search for artists, songs, venues and shows.',
+      local,
+    });
+  }, [artistFilter, local, presentation, query, recentEntries, scope]);
 
   // Every way out of the list dismisses the keyboard, so Back returns to the
   // results rather than to a keyboard covering them.
