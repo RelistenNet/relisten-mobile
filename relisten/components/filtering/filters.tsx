@@ -1,10 +1,8 @@
-import { RouteFilterConfig } from '@/relisten/realm/models/route_filter_config';
+import { GLOBAL_FILTER_KEY, RouteFilterConfig } from '@/relisten/realm/models/route_filter_config';
 import { useObject, useRealm } from '@/relisten/realm/schema';
 import React, { PropsWithChildren, useCallback, useContext, useMemo, useState } from 'react';
 import Realm from 'realm';
 import type { RelistenObject } from '../../realm/relisten_object';
-
-const GLOBAL_FILTER_KEY = '__global__';
 
 export enum SortDirection {
   UNKNOWN = 0,
@@ -190,34 +188,21 @@ export const FilteringProvider = <K extends string, T extends RelistenObject>({
         }
       }
 
-      realm.write(() => {
-        if (filterPersistenceKey) {
-          const globalFilters = intermediateFilters.filter((f) => f.isGlobal);
-          const localFilters = intermediateFilters.filter((f) => !f.isGlobal);
-
-          RouteFilterConfig.save(realm, filterPersistenceKey, localFilters);
-          RouteFilterConfig.save(realm, GLOBAL_FILTER_KEY, globalFilters);
-        }
-      });
+      if (filterPersistenceKey) {
+        realm.write(() => RouteFilterConfig.save(realm, filterPersistenceKey, intermediateFilters));
+      }
     },
     [filterPersistenceKey, preparedFilters, realm]
   );
 
   const clearFilters = useCallback(() => {
     setTextFilter('');
-    realm.write(() => {
-      if (filterPersistenceKey) {
-        const globalFilters = preparedFilters.filter((f) => f.isGlobal);
-        const localFilters = preparedFilters.filter((f) => !f.isGlobal);
+    if (!filterPersistenceKey) return;
 
-        // clear filters that are not "sorts"
-        globalFilters.forEach((f) => f.sortDirection === undefined && (f.active = false));
-        localFilters.forEach((f) => f.sortDirection === undefined && (f.active = false));
-
-        RouteFilterConfig.save(realm, filterPersistenceKey, localFilters);
-        RouteFilterConfig.save(realm, GLOBAL_FILTER_KEY, globalFilters);
-      }
-    });
+    const cleared = preparedFilters.map((f) =>
+      f.sortDirection === undefined ? { ...f, active: false } : f
+    );
+    realm.write(() => RouteFilterConfig.save(realm, filterPersistenceKey, cleared));
   }, [filterPersistenceKey, preparedFilters, realm]);
 
   const filterControls = useMemo<ReadonlyArray<FilterControl<K>>>(() => {

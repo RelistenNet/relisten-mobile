@@ -1,6 +1,8 @@
 import Realm from 'realm';
 import type { PersistedFilter } from '@/relisten/components/filtering/filters';
 
+export const GLOBAL_FILTER_KEY = '__global__';
+
 export type PersistedFilters<K extends string> = { [persistenceKey in K]?: PersistedFilter<K> };
 
 export function serializeFilters<K extends string>(filters: ReadonlyArray<PersistedFilter<K>>) {
@@ -37,6 +39,20 @@ export class RouteFilterConfig extends Realm.Object<RouteFilterConfig> {
    * the first created.
    */
   static save<K extends string>(
+    realm: Realm,
+    key: string,
+    filters: ReadonlyArray<PersistedFilter<K>>
+  ) {
+    const local = filters.filter((f) => !f.isGlobal);
+    const global = filters.filter((f) => f.isGlobal);
+    RouteFilterConfig.upsert(realm, key, local);
+    // A screen without global controls cannot clear another screen's My Library selection.
+    if (global.length > 0) {
+      RouteFilterConfig.upsert(realm, GLOBAL_FILTER_KEY, global);
+    }
+  }
+
+  private static upsert<K extends string>(
     realm: Realm,
     key: string,
     filters: ReadonlyArray<PersistedFilter<K>>
