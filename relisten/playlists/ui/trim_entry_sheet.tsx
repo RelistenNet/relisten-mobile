@@ -1,3 +1,5 @@
+import { PlaybackSource } from '@/relisten/player/shared_state';
+import { usePlaybackSource } from '@/relisten/player/native_playback_state_hooks';
 import { Stack, useLocalSearchParams, useRouter } from 'expo-router';
 import { useHeaderHeight } from 'expo-router/react-navigation';
 import { useState } from 'react';
@@ -29,7 +31,10 @@ import { trackDuration } from '@/relisten/util/duration';
  * Save, which is one edit and one undo step.
  */
 export default function TrimEntrySheet() {
-  const { playlistId, entryId } = useLocalSearchParams<{ playlistId: string; entryId: string }>();
+  const { playlistId, entryId } = useLocalSearchParams<{
+    playlistId: string;
+    entryId: string;
+  }>();
   const groups = usePlaylistGroups(playlistId ?? '');
   const row = groups
     .flatMap((group) => group.entries)
@@ -70,7 +75,10 @@ function TrimEditor({
   const topInset = Platform.OS === 'ios' ? sheetHeaderHeight : 0;
   const entryId = row.entry.entryId;
   // The range as it would be stored: null ends are the file's own.
-  const [draft, setDraft] = useState<{ startMs: number | null; endMs: number | null }>({
+  const [draft, setDraft] = useState<{
+    startMs: number | null;
+    endMs: number | null;
+  }>({
     startMs: row.entry.startMs ?? null,
     endMs: row.entry.endMs ?? null,
   });
@@ -80,23 +88,56 @@ function TrimEditor({
   const current = useRelistenPlayerCurrentTrack();
   const progress = useNativePlaybackProgress();
   // "In any form": as this entry, another entry of the track, or the whole show.
+  const source = usePlaybackSource();
   const playing = current?.sourceTrack.uuid === row.sourceTrack!.uuid;
   const playheadMs =
     playing && progress?.elapsed !== undefined
-      ? Math.min(durationMs, Math.round(progress.elapsed * 1000))
+      ? Math.min(
+          durationMs,
+          Math.round(
+            (progress.elapsed + (source === PlaybackSource.Sonos ? 0 : current.clipStartSeconds)) *
+              1000
+          )
+        )
       : undefined;
 
-  const setEnd = (end: RangeEnd, ms: number) =>
-    setDraft(
-      end === 'start'
-        ? snapRange(ms, endMs, durationMs, 'start')
-        : snapRange(startMs, ms, durationMs, 'end')
-    );
+  // The navigation bar can save while a field still has focus. Always derive
+  // the preview and the saved value from the same input.
+  const [input, setInput] = useState<{ end: RangeEnd; text: string } | null>(null);
+  const adjusted = (end: RangeEnd, ms: number) =>
+    end === 'start'
+      ? snapRange(ms, endMs, durationMs, 'start')
+      : snapRange(startMs, ms, durationMs, 'end');
+  const seconds = input ? parseTypedTime(input.text) : null;
+  const preview = input && seconds != null ? adjusted(input.end, seconds * 1000) : draft;
+  const setEnd = (end: RangeEnd, ms: number) => {
+    setInput(null);
+    setDraft(adjusted(end, ms));
+  };
+  const start = preview.startMs ?? 0;
+  const end = preview.endMs ?? durationMs;
+  const invalid =
+    input &&
+    (seconds == null ||
+      !Number.isFinite(seconds) ||
+      Math.abs(seconds * 1000 - (input.end === 'start' ? start : end)) > 1);
+  const commit = (side: RangeEnd) => {
+    if (input?.end !== side || invalid) return;
+    setDraft(preview);
+    setInput(null);
+  };
 
   const save = () => {
+    if (invalid) {
+      Alert.alert(
+        'Check the trim times',
+        'Use m:ss or seconds and leave at least 5 seconds inside the track.'
+      );
+      return;
+    }
     let changed: boolean;
     try {
-      changed = setEntryRange(realm, playlistId, entryId, draft);
+      changed = setEntryRange(realm, playlistId, entryId, preview);
     } catch (error) {
       // An alert, since the sheet covers the toast. The trim stays open.
       Alert.alert(error instanceof Error ? error.message : 'Couldn’t save that.');
@@ -107,7 +148,7 @@ function TrimEditor({
       realm,
       playlistId,
       changed,
-      isTrimmed(draft) ? `Trimmed ${trackTitle(row)}` : `Cleared trim on ${trackTitle(row)}`
+      isTrimmed(preview) ? `Trimmed ${trackTitle(row)}` : `Cleared trim on ${trackTitle(row)}`
     );
   };
 
@@ -149,16 +190,16 @@ function TrimEditor({
         </RelistenText>
 
         <RelistenText className="mt-6 text-center text-base">
-          {isTrimmed(draft)
-            ? `Plays ${trackDuration(startMs / 1000)} – ${trackDuration(endMs / 1000)} (${trackDuration(playedSeconds(draft, durationMs / 1000))})`
+          {isTrimmed(preview)
+            ? `Plays ${trackDuration(start / 1000)} – ${trackDuration(end / 1000)} (${trackDuration(playedSeconds(preview, durationMs / 1000))})`
             : `Plays the whole track (${trackDuration(durationMs / 1000)})`}
         </RelistenText>
 
         <View className="mt-3">
           <TrimRangeSlider
             durationMs={durationMs}
-            startMs={startMs}
-            endMs={endMs}
+            startMs={start}
+            endMs={end}
             playheadMs={playheadMs}
             onMove={setEnd}
           />
@@ -170,26 +211,41 @@ function TrimEditor({
           </View>
         </View>
 
-        <EndRow
-          label="Start"
-          ms={startMs}
-          playheadMs={playheadMs}
-          onSet={(ms) => setEnd('start', ms)}
-        />
-        <EndRow label="End" ms={endMs} playheadMs={playheadMs} onSet={(ms) => setEnd('end', ms)} />
+        {(['start', 'end'] as const).map((side) => (
+          <EndRow
+            key={side}
+            label={side === 'start' ? 'Start' : 'End'}
+            value={
+              input?.end === side
+                ? input.text
+                : trackDuration((side === 'start' ? start : end) / 1000)
+            }
+            onChange={(text) => setInput({ end: side, text })}
+            onCommit={() => commit(side)}
+            playheadMs={playheadMs}
+            onSet={(ms) => setEnd(side, ms)}
+          />
+        ))}
+        {invalid && (
+          <RelistenText className="mt-3 text-amber-300">
+            Use m:ss or seconds. Leave at least 5 seconds inside the track.
+          </RelistenText>
+        )}
 
-        {isTrimmed(draft) && (
+        {isTrimmed(preview) && (
           <RelistenButton
             className="mt-6"
             intent="outline"
-            onPress={() => setDraft({ startMs: null, endMs: null })}
+            onPress={() => {
+              setInput(null);
+              setDraft({ startMs: null, endMs: null });
+            }}
           >
             Clear Trim
           </RelistenButton>
         )}
         <RelistenText className="mt-4 text-sm text-gray-400">
-          Times are in the track’s own time, like setlists and timestamps. A trim is at least 5
-          seconds long.
+          Drag the handles or type a time in the original track. Keep at least 5 seconds.
         </RelistenText>
       </ScrollView>
     </>
@@ -199,36 +255,28 @@ function TrimEditor({
 /** One end of the range: a field for a typed time, and Set to Now while the track plays. */
 function EndRow({
   label,
-  ms,
+  value,
+  onChange,
+  onCommit,
   playheadMs,
   onSet,
 }: {
   label: string;
-  ms: number;
+  value: string;
+  onChange: (text: string) => void;
+  onCommit: () => void;
   playheadMs: number | undefined;
   onSet: (ms: number) => void;
 }) {
-  // Null while not being typed in, so the field follows the bar.
-  const [typed, setTyped] = useState<string | null>(null);
-  const commit = () => {
-    const seconds = typed === null ? null : parseTypedTime(typed);
-    if (seconds !== null) {
-      onSet(seconds * 1000);
-    }
-    setTyped(null);
-  };
-
   return (
     <View className="mt-4 flex-row items-center">
       <RelistenText className="w-14 text-base">{label}</RelistenText>
       <TextInput
         accessibilityLabel={`${label} time`}
         className="h-10 flex-1 rounded-md bg-relisten-blue-800 px-3 text-base text-white"
-        value={typed ?? trackDuration(ms / 1000)}
-        onFocus={() => setTyped(trackDuration(ms / 1000))}
-        onChangeText={setTyped}
-        onSubmitEditing={commit}
-        onEndEditing={commit}
+        value={value}
+        onChangeText={onChange}
+        onEndEditing={onCommit}
         keyboardType="numbers-and-punctuation"
         returnKeyType="done"
         selectTextOnFocus

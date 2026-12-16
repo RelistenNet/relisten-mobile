@@ -2,6 +2,12 @@
 import { PlaylistSyncService } from './playlist_sync_service';
 import { storeConfirmedFollow } from '../sharing/followed_playlists';
 import type { AuthorizedAccountsApiClient } from '@/relisten/accounts/api/accounts_api_client';
+import {
+  duplicatePlaylist,
+  readPlaylistSnapshot,
+  updatePlaylistDetails,
+} from '../playlist_repository';
+import { orderedGroups } from '../playlist_operations';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import Realm from 'realm';
 import { mkdtempSync, rmSync } from 'node:fs';
@@ -15,7 +21,13 @@ import {
   PlaylistOperation,
   PLAYLIST_REALM_MODELS,
 } from '@/relisten/realm/models/playlists/playlist';
-import { setEntryRange } from '@/relisten/playlists/playlist_actions';
+import {
+  setEntryRange,
+  splitEntry,
+  joinEntries,
+  undoForLatestEdit,
+  setEntryDescription,
+} from '@/relisten/playlists/playlist_actions';
 import { createUuidV7TypedId, parseUuidTypedId } from '@/relisten/util/typed_uuid_id';
 import {
   appendOperation,
@@ -172,6 +184,38 @@ describe('playlist range sync', () => {
     expect(entry(wholeId).startMs).toBeNull();
     expect(entry(wholeId).endMs).toBeNull();
     expect(playlist().crossfadeMs).toBe(8000);
+  });
+
+  it('splits the selected occurrence, preserves the range and both notes on join, and undoes the join', () => {
+    const entries = () => orderedGroups(readPlaylistSnapshot(realm, playlistId))[0].entries;
+    expect(splitEntry(realm, playlistId, clipId, 62_000, 300_000)).toBe(false);
+    expect(unsent()).toEqual([]);
+    expect(splitEntry(realm, playlistId, clipId, 90_000, 300_000)).toBe(true);
+    const second = entries()[1].entryId;
+    expect(entries()).toMatchObject([
+      { entryId: clipId, startMs: 60_000, endMs: 90_000 },
+      { entryId: second, trackId, startMs: 90_000, endMs: 180_000 },
+      { entryId: wholeId },
+    ]);
+    setEntryDescription(realm, playlistId, clipId, 'Intro');
+    setEntryDescription(realm, playlistId, second, 'Peak');
+    expect(joinEntries(realm, playlistId, clipId, second)).toBe(true);
+    expect(entries()).toMatchObject([
+      { entryId: clipId, startMs: 60_000, endMs: 180_000, description: 'Intro\n\nPeak' },
+      { entryId: wholeId },
+    ]);
+    expect(undoForLatestEdit(playlistId)(realm)).toBe('undone');
+    expect(entries()[1]).toMatchObject({ entryId: second, description: 'Peak' });
+  });
+
+  it('retains an explicit off setting and clip boundaries when duplicating a playlist', () => {
+    updatePlaylistDetails(realm, playlistId, { crossfadeMs: 0 });
+    const copy = duplicatePlaylist(realm, playlistId);
+    expect(copy.crossfadeMs).toBe(0);
+    expect(orderedGroups(readPlaylistSnapshot(realm, copy.playlistId))[0].entries[0]).toMatchObject(
+      { trackId, startMs: 60_000, endMs: 180_000 }
+    );
+    expect(unsent()).toContainEqual({ type: 'update_metadata', crossfadeMs: 0 });
   });
 
   it('holds the default crossfade as absent', () => {

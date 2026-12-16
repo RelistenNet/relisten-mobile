@@ -1,3 +1,4 @@
+import { encodePlaylistTracks, type TrackToAdd } from '../track_groups';
 import type { useRouter } from 'expo-router';
 import type { RelistenTabGroupSegment } from '@/relisten/util/routes';
 
@@ -9,12 +10,15 @@ type Router = ReturnType<typeof useRouter>;
  */
 export function openAddToPlaylist(
   router: Router,
-  trackIds: string[],
+  tracks: TrackToAdd[],
   options: { linkable: boolean }
 ) {
   router.push({
     pathname: '/relisten/add-to-playlist',
-    params: { tracks: trackIds.join(','), linkable: options.linkable ? '1' : '0' },
+    params: {
+      tracks: encodePlaylistTracks(tracks),
+      linkable: options.linkable ? '1' : '0',
+    },
   });
 }
 

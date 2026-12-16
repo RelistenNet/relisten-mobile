@@ -1,3 +1,4 @@
+import { trackDuration } from '@/relisten/util/duration';
 import { nativeMenuIcons } from '@/relisten/components/menus/native_menu_icons';
 import { useHeaderHeight } from 'expo-router/react-navigation';
 import { Stack, useLocalSearchParams, useRouter } from 'expo-router';
@@ -13,7 +14,12 @@ import { useRealm } from '@/relisten/realm/schema';
 import { RelistenBlue } from '@/relisten/relisten_blue';
 import { addTracks, keepWithAbove } from '@/relisten/playlists/playlist_actions';
 import { orderedGroups } from '@/relisten/playlists/playlist_operations';
-import { withoutTracks } from '@/relisten/playlists/track_groups';
+import {
+  withoutTracks,
+  decodePlaylistTracks,
+  trackIdOf,
+  type TrackToAdd,
+} from '@/relisten/playlists/track_groups';
 import {
   artistLine,
   duplicateTracksMessage,
@@ -41,19 +47,21 @@ import { playlistActionEvent, sharedStatsigClient } from '@/relisten/events';
 export default function AddToPlaylistSheet() {
   const realm = useRealm();
   const router = useRouter();
-  const params = useLocalSearchParams<{ tracks?: string; linkable?: string }>();
-  const trackIds = useMemo(
-    () => (params.tracks ? params.tracks.split(',').filter(Boolean) : []),
-    [params.tracks]
-  );
-  const linkable = params.linkable === '1' && trackIds.length > 1;
+  const params = useLocalSearchParams<{
+    tracks?: string;
+    linkable?: string;
+  }>();
+  const tracks = useMemo(() => decodePlaylistTracks(params.tracks ?? ''), [params.tracks]);
+  const trackIds = useMemo(() => tracks.map(trackIdOf), [tracks]);
+  const startMs =
+    tracks.length === 1 && typeof tracks[0] !== 'string' ? tracks[0].startMs : undefined;
+  const linkable =
+    params.linkable === '1' && tracks.length > 1 && tracks.every((t) => typeof t === 'string');
   const [linkBackToBack, setLinkBackToBack] = useState(true);
   const groups = useMemo(
     () =>
-      linkable && linkBackToBack
-        ? backToBackRuns(realm, trackIds)
-        : trackIds.map((trackId) => [trackId]),
-    [linkBackToBack, linkable, realm, trackIds]
+      linkable && linkBackToBack ? backToBackRuns(realm, trackIds) : tracks.map((track) => [track]),
+    [linkBackToBack, linkable, realm, trackIds, tracks]
   );
   const playlists = useEditablePlaylists();
   const presentation = usePlayerPresentation();
@@ -97,7 +105,7 @@ export default function AddToPlaylistSheet() {
     );
   };
 
-  const addGroups = (playlist: Playlist, groupsToAdd: string[][]) => {
+  const addGroups = (playlist: Playlist, groupsToAdd: TrackToAdd[][]) => {
     const { playlistId, name } = playlist;
     const addedCount = groupsToAdd.flat().length;
     try {
@@ -176,7 +184,13 @@ export default function AddToPlaylistSheet() {
 
   return (
     <>
-      <Stack.Screen options={{ title: `Add ${countLabel(trackIds.length)} to…` }} />
+      <Stack.Screen
+        options={{
+          title: startMs
+            ? `Add clip from ${trackDuration(startMs / 1000)} to…`
+            : `Add ${countLabel(trackIds.length)} to…`,
+        }}
+      />
       <SheetToolbar onCancel={() => router.back()} />
       <FlatList
         style={{ flex: 1, backgroundColor: RelistenBlue[900] }}
@@ -366,8 +380,8 @@ function playsRightAfter(previous: SourceTrack, next: SourceTrack): boolean {
 }
 
 /** Names what was added: a title, a linked pair, or a count with its show. */
-function addedLabel(realm: Realm, groups: string[][]): string {
-  const trackIds = groups.flat();
+function addedLabel(realm: Realm, groups: TrackToAdd[][]): string {
+  const trackIds = groups.flat().map(trackIdOf);
   const tracks = trackIds.map((trackId) => sourceTrackFor(realm, trackId));
   const titles = tracks.map((track) => track?.title);
 

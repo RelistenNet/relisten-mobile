@@ -1,3 +1,6 @@
+import { MIN_RANGE_MS } from '@/relisten/playlists/playlist_operations';
+import { playbackSource, PlaybackSource } from '@/relisten/player/shared_state';
+import { showToast } from '@/relisten/components/toast';
 import { nativeMenuIcons } from '@/relisten/components/menus/native_menu_icons';
 import {
   usePlaylistsEnabled,
@@ -19,6 +22,7 @@ import { useCallback, useMemo, type ReactNode } from 'react';
 const AUDIO_ADJUSTMENTS_ACTION_ID = 'audio-adjustments';
 const PLAYLIST_ACTION_IDS = {
   addTrack: 'add-track-to-playlist',
+  addClip: 'add-clip-to-playlist',
   addQueue: 'add-queue-to-playlist',
 } as const;
 const SUPPORTS_AUDIO_ADJUSTMENTS = audioAdjustmentNative.capabilities().supported;
@@ -46,6 +50,11 @@ function usePlayerActions() {
                   id: PLAYLIST_ACTION_IDS.addTrack,
                   image: nativeMenuIcons.addToPlaylist,
                   title: 'Add Track to Playlist…',
+                },
+                {
+                  id: PLAYLIST_ACTION_IDS.addClip,
+                  image: nativeMenuIcons.trim,
+                  title: 'Add Clip from Here…',
                 },
                 {
                   id: PLAYLIST_ACTION_IDS.addQueue,
@@ -93,20 +102,39 @@ function usePlayerActions() {
         return;
       }
       // Both open the sheet over the player, like the equalizer.
-      if (actionId === PLAYLIST_ACTION_IDS.addTrack) {
+      if (actionId === PLAYLIST_ACTION_IDS.addTrack || actionId === PLAYLIST_ACTION_IDS.addClip) {
         const current = player.queue.currentTrack;
         if (current) {
-          openAddToPlaylist(router, [trackIdForSourceTrack(current.sourceTrack)], {
-            linkable: false,
-          });
+          const offset =
+            playbackSource.lastState() === PlaybackSource.Sonos ? 0 : current.clipStartSeconds;
+          const startMs =
+            actionId === PLAYLIST_ACTION_IDS.addClip
+              ? Math.round(((player.progress?.elapsed ?? 0) + offset) * 1000)
+              : undefined;
+          if (
+            startMs != null &&
+            (startMs <= 0 ||
+              (current.sourceTrack.duration != null &&
+                current.sourceTrack.duration * 1000 - startMs < MIN_RANGE_MS))
+          ) {
+            showToast('Choose a start after 0:00 with at least 5 seconds left.');
+            return;
+          }
+          openAddToPlaylist(
+            router,
+            [{ trackId: trackIdForSourceTrack(current.sourceTrack), startMs }],
+            { linkable: false }
+          );
         }
         return;
       }
       if (actionId === PLAYLIST_ACTION_IDS.addQueue) {
-        const trackIds = player.queue.orderedTracks.map((track) =>
-          trackIdForSourceTrack(track.sourceTrack)
-        );
-        openAddToPlaylist(router, trackIds, { linkable: false });
+        const tracks = player.queue.orderedTracks.map((track) => ({
+          trackId: trackIdForSourceTrack(track.sourceTrack),
+          startMs: track.playlistContext?.startMs,
+          endMs: track.playlistContext?.endMs,
+        }));
+        openAddToPlaylist(router, tracks, { linkable: false });
         return;
       }
 

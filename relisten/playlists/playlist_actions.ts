@@ -1,7 +1,10 @@
+import type { TrackToAdd } from './track_groups';
 import Realm from 'realm';
 import { Playlist } from '@/relisten/realm/models/playlists/playlist';
 import {
+  MIN_RANGE_MS,
   orderedGroups,
+  type EntryState,
   type PlaylistGroup,
   type PlaylistOperation,
   type PlaylistSnapshot,
@@ -14,6 +17,7 @@ import {
   groupCopies,
   insertProseSegment,
   insertTextBlock,
+  newEntryId,
   newSegmentId,
   readPlaylistSnapshot,
   restoreSnapshot,
@@ -131,15 +135,11 @@ function locate(snapshot: PlaylistSnapshot, entryId: string) {
 // region Adding
 
 /** Appends each group as its own segment: a group of several tracks stays linked. */
-export function addTracks(realm: Realm, playlistId: string, groups: string[][]): boolean {
+export function addTracks(realm: Realm, playlistId: string, groups: TrackToAdd[][]): boolean {
   if (groups.length === 0) {
     return false;
   }
-  return edit(
-    realm,
-    playlistId,
-    groups.map((trackIds) => appendSegment(trackIds))
-  );
+  return edit(realm, playlistId, groups.map(appendSegment));
 }
 
 /**
@@ -188,6 +188,70 @@ export function setEntryRange(
   range: { startMs?: number | null; endMs?: number | null }
 ): boolean {
   return edit(realm, playlistId, [entryRangeEdit(entryId, range)]);
+}
+
+/** Split one occurrence and keep both pieces together when shuffled. */
+export function splitEntry(
+  realm: Realm,
+  playlistId: string,
+  entryId: string,
+  fileMs: number,
+  durationMs: number
+) {
+  const entry = readPlaylistSnapshot(realm, playlistId).entries.get(entryId);
+  const split = Math.round(fileMs);
+  if (
+    !entry?.trackId ||
+    !Number.isSafeInteger(split) ||
+    split - (entry.startMs ?? 0) < MIN_RANGE_MS ||
+    Math.min(entry.endMs ?? durationMs, durationMs) - split < MIN_RANGE_MS
+  )
+    return false;
+  return edit(realm, playlistId, [
+    entryRangeEdit(entryId, { endMs: split }),
+    {
+      type: 'insert_entries',
+      segmentId: entry.segmentId,
+      afterEntryId: entryId,
+      entries: [
+        {
+          entryId: newEntryId(),
+          trackId: entry.trackId,
+          startMs: split,
+          endMs: entry.endMs,
+        },
+      ],
+    },
+  ]);
+}
+
+export function canJoin(first: EntryState, next?: EntryState) {
+  return (
+    !!first.trackId &&
+    next?.trackId === first.trackId &&
+    first.endMs != null &&
+    next.startMs != null &&
+    first.endMs <= next.startMs
+  );
+}
+
+/** Re-check adjacency at commit time. Joining restores the skipped audio between clips. */
+export function joinEntries(realm: Realm, playlistId: string, entryId: string, nextId: string) {
+  const at = locate(readPlaylistSnapshot(realm, playlistId), entryId);
+  if (!at) return false;
+  const entry = at.group.entries[at.index];
+  const next = at.group.entries.slice(at.index + 1).find((e) => e.trackId);
+  if (!next || next.entryId !== nextId || !canJoin(entry, next)) return false;
+  const description = [entry.description, next.description].filter(Boolean).join('\n\n');
+  return edit(realm, playlistId, [
+    {
+      type: 'update_entry',
+      entryId,
+      endMs: next.endMs ?? null,
+      ...(next.description ? { description } : {}),
+    },
+    { type: 'delete_entry', entryId: nextId },
+  ]);
 }
 
 /** Adds a text block inside a group, right after `afterEntryId` (or first). */
@@ -422,7 +486,12 @@ export function removeSegment(realm: Realm, playlistId: string, segmentId: strin
 
 /** Where a dragged track lands, as decided by the edit list from its neighboring rows. */
 export type TrackDrop =
-  | { kind: 'in_group'; segmentId: string; afterEntryId?: string; beforeEntryId?: string }
+  | {
+      kind: 'in_group';
+      segmentId: string;
+      afterEntryId?: string;
+      beforeEntryId?: string;
+    }
   | { kind: 'not_in_group'; afterSegmentId?: string; beforeSegmentId?: string };
 
 export function dropTrack(

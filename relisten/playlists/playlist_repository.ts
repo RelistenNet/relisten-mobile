@@ -1,3 +1,4 @@
+import type { TrackToAdd } from './track_groups';
 import Realm from 'realm';
 import {
   Playlist,
@@ -27,7 +28,12 @@ import {
   visibleLibraryUserId,
   withdrawUnsentOperations,
 } from '@/relisten/playlists/sync/playlist_sync_state';
-import type { MetadataEdit } from '@/relisten/playlists/sync/playlist_wire';
+import {
+  crossfadeOf,
+  DEFAULT_CROSSFADE_MS,
+  MAX_CROSSFADE_MS,
+  type MetadataEdit,
+} from '@/relisten/playlists/sync/playlist_wire';
 import { createUuidV7TypedId } from '@/relisten/util/typed_uuid_id';
 import {
   entryStateOf,
@@ -114,7 +120,7 @@ export function readPlaylistSnapshot(realm: Realm, playlistId: string): WorkingS
  * the playlist belongs to it from the start, with a create command holding its
  * initial structure.
  */
-export function createPlaylist(realm: Realm, name: string, groups: string[][] = []): Playlist {
+export function createPlaylist(realm: Realm, name: string, groups: TrackToAdd[][] = []): Playlist {
   return insertPlaylist(realm, { name }, groups.map(appendSegment));
 }
 
@@ -138,7 +144,11 @@ export function duplicatePlaylist(realm: Realm, playlistId: string): Playlist {
   return insertPlaylist(
     realm,
     // Realm reads an unset description as null.
-    { name: copyName(original.name), description: original.description ?? undefined },
+    {
+      name: copyName(original.name),
+      description: original.description ?? undefined,
+      crossfadeMs: original.crossfadeMs ?? undefined,
+    },
     groupCopies(groups)
   );
 }
@@ -201,7 +211,7 @@ function copyName(name: string): string {
  */
 function insertPlaylist(
   realm: Realm,
-  details: { name: string; description?: string },
+  details: { name: string; description?: string; crossfadeMs?: number },
   operations: PlaylistOperation[]
 ): Playlist {
   const now = new Date();
@@ -212,6 +222,7 @@ function insertPlaylist(
       playlistId: newPlaylistId(),
       name,
       description: normalizePlaylistDescription(details.description),
+      crossfadeMs: details.crossfadeMs,
       entryCount: 0,
       createdAt: now,
       updatedAt: now,
@@ -228,11 +239,14 @@ function insertPlaylist(
 }
 
 /** Appends one segment holding these tracks, in order, at the end of the playlist. */
-export function appendSegment(trackIds: string[]): PlaylistOperation {
+export function appendSegment(tracks: TrackToAdd[]): PlaylistOperation {
   return {
     type: 'insert_segment',
     segmentId: newSegmentId(),
-    entries: trackIds.map((trackId) => ({ entryId: newEntryId(), trackId })),
+    entries: tracks.map((track) => ({
+      entryId: newEntryId(),
+      ...(typeof track === 'string' ? { trackId: track } : track),
+    })),
   };
 }
 
@@ -475,7 +489,7 @@ export function restoreSnapshot(
 export function updatePlaylistDetails(
   realm: Realm,
   playlistId: string,
-  details: { name?: string; description?: string | null }
+  details: { name?: string; description?: string | null; crossfadeMs?: number }
 ) {
   realm.write(() => {
     const playlist = accessiblePlaylist(realm, playlistId);
@@ -499,7 +513,24 @@ export function updatePlaylistDetails(
         edit.description = description ?? null;
       }
     }
-    if (edit.name === undefined && edit.description === undefined) {
+    if (
+      details.crossfadeMs !== undefined &&
+      details.crossfadeMs !== (playlist.crossfadeMs ?? DEFAULT_CROSSFADE_MS)
+    ) {
+      if (
+        !Number.isInteger(details.crossfadeMs) ||
+        details.crossfadeMs < 0 ||
+        details.crossfadeMs > MAX_CROSSFADE_MS
+      )
+        throw new RangeError('Invalid crossfade');
+      playlist.crossfadeMs = crossfadeOf(details.crossfadeMs);
+      edit.crossfadeMs = details.crossfadeMs;
+    }
+    if (
+      edit.name === undefined &&
+      edit.description === undefined &&
+      edit.crossfadeMs === undefined
+    ) {
       return;
     }
     playlist.updatedAt = new Date();

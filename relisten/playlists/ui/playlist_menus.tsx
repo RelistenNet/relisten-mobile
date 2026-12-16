@@ -1,3 +1,6 @@
+import { PlayerQueueTrack } from '@/relisten/player/relisten_player_queue';
+import { useRelistenPlayerCurrentTrack } from '@/relisten/player/relisten_player_queue_hooks';
+import { playbackSource, PlaybackSource } from '@/relisten/player/shared_state';
 import { useRouter } from 'expo-router';
 import { entryTitle, singleSourceTrack } from '@/relisten/playlists/playlist_format';
 import { type ReactNode } from 'react';
@@ -7,6 +10,9 @@ import { NativeMenuView, type MenuAction } from '@/relisten/components/menus/nat
 import { useRelistenPlayer } from '@/relisten/player/relisten_player_hooks';
 import { useRealm } from '@/relisten/realm/schema';
 import {
+  canJoin,
+  joinEntries,
+  splitEntry,
   keepWithAbove,
   moveEntryStep,
   moveEntryToEdge,
@@ -99,6 +105,9 @@ export function TrackMenu({
   const title = entryTitle(row);
   const { groups } = layout;
   const at = position(layout, entryId);
+  const current = useRelistenPlayerCurrentTrack();
+  const playing = !!row.sourceTrack && current?.sourceTrack.uuid === row.sourceTrack.uuid;
+  const next = at.group?.entries.slice(at.index + 1).find((e) => e.entry.trackId)?.entry;
   // Only a track truly on its own can link up; one with an intro keeps its group
   // (see `isSingle` in playlist_actions).
   const canLinkUp = !at.inGroup && !at.group?.segment.description && at.groupIndex > 0;
@@ -122,6 +131,9 @@ export function TrackMenu({
     );
   }
 
+  if (isQueueable(row, online) && isTrimmed(row.entry)) {
+    playback.push(action('play-full', 'Play Full Track', nativeMenuIcons.play));
+  }
   const moves: MenuAction[] = [];
   if (!isFirst) {
     moves.push(action('move-up', 'Move Up', nativeMenuIcons.moveUp));
@@ -155,7 +167,15 @@ export function TrackMenu({
     ? menuSections([
         playback,
         guideActions(row, at.group, at.inGroup),
-        trimActions(row),
+        [
+          ...trimActions(row),
+          ...(playing && row.sourceTrack?.duration
+            ? [action('split', 'Split Here', nativeMenuIcons.trim)]
+            : []),
+          ...(canJoin(row.entry, next)
+            ? [action('join', 'Join with Next', nativeMenuIcons.group)]
+            : []),
+        ],
         moves,
         [...links, ...goTo],
         [action('remove', 'Remove from Playlist', nativeMenuIcons.delete, true)],
@@ -208,7 +228,53 @@ export function TrackMenu({
             : { kind: 'section', afterSegmentId: at.group!.segment.segmentId }
         );
       case 'group-intro':
-        return editText({ kind: 'segment', segmentId: at.group!.segment.segmentId });
+        return editText({
+          kind: 'segment',
+          segmentId: at.group!.segment.segmentId,
+        });
+      case 'play-full':
+        player.queue.replaceQueue([PlayerQueueTrack.fromSourceTrack(row.sourceTrack!)], 0, {
+          resetShuffle: true,
+        });
+        return;
+      case 'split': {
+        const track = player.queue.currentTrack;
+        if (
+          !track ||
+          track.sourceTrack.uuid !== row.sourceTrack?.uuid ||
+          !row.sourceTrack.duration ||
+          !player.progress
+        )
+          return;
+        const fileTime =
+          player.progress.elapsed +
+          (playbackSource.lastState() === PlaybackSource.Sonos ? 0 : track.clipStartSeconds);
+        try {
+          if (
+            !splitEntry(
+              realm,
+              playlistId,
+              entryId,
+              fileTime * 1000,
+              row.sourceTrack.duration * 1000
+            )
+          ) {
+            showToast('Leave at least 5 seconds on each side of the split.');
+            return;
+          }
+          return toast(true, `Split ${title}`);
+        } catch (error) {
+          showToast(error instanceof Error ? error.message : 'Could not split this track.');
+          return;
+        }
+      }
+      case 'join':
+        try {
+          if (next) toast(joinEntries(realm, playlistId, entryId, next.entryId), `Joined ${title}`);
+        } catch (error) {
+          showToast(error instanceof Error ? error.message : 'Could not join these clips.');
+        }
+        return;
       case 'trim':
         return openTrimEntry(router, playlistId, entryId);
       case 'remove':

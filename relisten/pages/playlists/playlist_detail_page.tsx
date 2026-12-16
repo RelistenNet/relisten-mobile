@@ -1,10 +1,11 @@
+import { DEFAULT_CROSSFADE_MS } from '@/relisten/playlists/sync/playlist_wire';
 import { hasPublicPlaylistAudience } from '@/relisten/playlists/playlist_audience';
 import { usePublicPlaylistAudience } from '@/relisten/playlists/ui/playlist_audience';
 import { MaterialIcons } from '@expo/vector-icons';
 import { Stack, useFocusEffect, useLocalSearchParams, useRouter } from 'expo-router';
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import Realm from 'realm';
-import { TextInput, type TextInputInstance, View } from 'react-native';
+import { Platform, Pressable, TextInput, type TextInputInstance, View } from 'react-native';
 import { AndroidBackHandler, textToolbarButtonProps } from '@/relisten/components/header_buttons';
 import { nativeMenuIcons } from '@/relisten/components/menus/native_menu_icons';
 import { RelistenButton } from '@/relisten/components/relisten_button';
@@ -287,6 +288,8 @@ export default function PlaylistDetailPage() {
           onTopRowChange={reportTopRow}
           header={
             <EditHeader
+              crossfadeMs={playlist.crossfadeMs ?? DEFAULT_CROSSFADE_MS}
+              onFade={(crossfadeMs) => updatePlaylistDetails(realm, playlistId, { crossfadeMs })}
               initialDraft={initialDraft}
               onChange={updateDraft}
               nameInput={nameInput}
@@ -361,6 +364,8 @@ function commitDetails(
 }
 
 function EditHeader({
+  crossfadeMs,
+  onFade,
   initialDraft,
   onChange,
   nameInput,
@@ -372,6 +377,8 @@ function EditHeader({
   onAddText: () => void;
   onAddTracks: () => void;
   initialDraft: Draft;
+  crossfadeMs: number;
+  onFade: (ms: number) => void;
   onChange: (field: keyof Draft, text: string) => void;
   nameInput: React.RefObject<TextInputInstance | null>;
 }) {
@@ -397,6 +404,36 @@ function EditHeader({
         defaultValue={initialDraft.description}
         onChangeText={(description) => onChange('description', description)}
       />
+      {Platform.OS === 'ios' && (
+        <View className="mt-4">
+          <RelistenText className="mb-2 font-semibold">Crossfade</RelistenText>
+          <View className="flex-row rounded-xl bg-relisten-blue-800 p-1">
+            {[...new Set([0, 2000, 4000, 8000, crossfadeMs])]
+              .sort((a, b) => a - b)
+              .map((ms) => {
+                const selected = ms === crossfadeMs;
+                const label = ms === 0 ? 'Off' : `${ms / 1000}s`;
+                return (
+                  <Pressable
+                    key={ms}
+                    onPress={() => onFade(ms)}
+                    accessibilityRole="button"
+                    accessibilityLabel={`Crossfade ${label}`}
+                    accessibilityState={{ selected }}
+                    style={{ minHeight: 44 }}
+                    className={`flex-1 items-center justify-center rounded-lg ${selected ? 'bg-relisten-blue-600' : ''}`}
+                  >
+                    <RelistenText className="font-semibold">{label}</RelistenText>
+                  </Pressable>
+                );
+              })}
+          </View>
+          <RelistenText className="mt-2 text-sm text-gray-400">
+            Continuous audio stays gapless. Other transitions use this setting when you play the
+            playlist.
+          </RelistenText>
+        </View>
+      )}
       {/* One way in, instead of a control in every gap: new text goes at the end,
           where the list scrolls to and highlights it, and its handle drags it into
           place like a track. */}

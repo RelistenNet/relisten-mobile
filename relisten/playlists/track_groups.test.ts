@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { withoutTracks } from './track_groups';
+import { withoutTracks, encodePlaylistTracks, decodePlaylistTracks } from './track_groups';
 
 describe('withoutTracks', () => {
   it('splits a linked run where a track was dropped, so its neighbors stay unlinked', () => {
@@ -11,4 +11,16 @@ describe('withoutTracks', () => {
       ['t2', 't3'],
     ]);
   });
+});
+
+it('keeps the trim of each queued occurrence when skipping duplicates in the add sheet', () => {
+  const first = { trackId: 't1', endMs: 10000 };
+  const second = { trackId: 't1', startMs: 15000 };
+  const input = decodePlaylistTracks(encodePlaylistTracks([first, 't2', second]));
+  expect(
+    withoutTracks(
+      input.map((t) => [t]),
+      new Set(['t2'])
+    )
+  ).toEqual([[first], [second]]);
 });
