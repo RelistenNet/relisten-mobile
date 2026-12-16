@@ -72,6 +72,7 @@ export default function TabRootStackLayout() {
             title: 'Downloading',
           }}
         />
+        <Stack.Screen name="all" options={{ title: 'All Artists' }} />
         <Stack.Screen
           name="[artistUuid]/index"
           options={{

@@ -11,26 +11,41 @@ import {
 } from '@/relisten/components/relisten_section_list';
 import { RelistenText } from '@/relisten/components/relisten_text';
 import { WebRewriteLoader } from '@/relisten/components/web_rewrite_loader';
-import { ArtistListItem } from '@/relisten/components/artist_rows';
+import {
+  type ArtistListEntry,
+  ArtistListItem,
+  useArtistList,
+} from '@/relisten/components/artist_rows';
 import { ARTIST_SORT_FILTERS, ArtistSortKey } from '@/relisten/components/artist_filters';
-import { Artist } from '@/relisten/realm/models/artist';
 import { useAllArtists } from '@/relisten/realm/models/artist_repo';
-import { useNavigation } from 'expo-router';
-import { type ReactElement, useEffect, useMemo, useRef } from 'react';
+import Plur from '@/relisten/components/plur';
+import { type ReactElement, useMemo, useRef } from 'react';
 import { Keyboard, ScrollView, TextInputInstance, View } from 'react-native';
 import { ScrollScreen } from '@/relisten/components/screens/ScrollScreen';
 
-const AllArtistsHeader = ({ artists }: { artists?: Realm.Results<Artist> }) => {
+const AllArtistsHeader = ({
+  artistCount,
+  collectionCount,
+}: {
+  artistCount: number;
+  collectionCount: number;
+}) => {
   const searchInputRef = useRef<TextInputInstance>(null);
   const { filters, onFilterButtonPress, onSearchTextChanged, searchText } = useFilters<
     ArtistSortKey,
-    Artist
+    ArtistListEntry
   >();
 
   return (
     <View>
       <RelistenText className="px-4 pt-4 text-2xl font-bold">
-        All {artists ? artists.length + ' ' : ''}Artists
+        <Plur word="Artist" count={artistCount} />
+        {collectionCount > 0 && (
+          <>
+            {' '}
+            · <Plur word="Collection" count={collectionCount} />
+          </>
+        )}
       </RelistenText>
       <ScrollView horizontal keyboardShouldPersistTaps="handled">
         <NonSearchFilterBar
@@ -50,33 +65,31 @@ const AllArtistsHeader = ({ artists }: { artists?: Realm.Results<Artist> }) => {
 };
 
 const AllArtistsList = ({
-  artists,
+  entries,
   isLoading,
   listHeader,
 }: {
-  artists: Artist[];
+  entries: ArtistListEntry[];
   isLoading: boolean;
   listHeader: ReactElement;
 }) => {
-  const { filter, searchText } = useFilters<ArtistSortKey, Artist>();
+  const { filter, searchText } = useFilters<ArtistSortKey, ArtistListEntry>();
 
   const data = useMemo(() => {
-    return filter([...artists], searchText);
-  }, [artists, filter, searchText]);
+    return filter([...entries], searchText);
+  }, [entries, filter, searchText]);
 
   if (isLoading && data.length === 0) {
     return <WebRewriteLoader />;
   }
 
-  const sectionedData: RelistenSectionData<Artist> = [{ data }];
+  const sectionedData: RelistenSectionData<ArtistListEntry> = [{ data }];
 
   return (
     <RelistenSectionList
       data={sectionedData}
       ListHeaderComponent={listHeader}
-      renderItem={({ item }) => {
-        return <ArtistListItem artist={item} />;
-      }}
+      renderItem={({ item }) => <ArtistListItem item={item} />}
       keyboardDismissMode="on-drag"
       onScrollBeginDrag={() => Keyboard.dismiss()}
       pullToRefresh
@@ -85,12 +98,8 @@ const AllArtistsList = ({
 };
 
 export default function Page() {
-  const navigation = useNavigation();
-  const allArtists = useAllArtists();
-
-  useEffect(() => {
-    navigation.setOptions({ title: 'All Artists' });
-  }, [navigation]);
+  const allArtists = useArtistList(useAllArtists());
+  const { collectionRows } = allArtists;
 
   return (
     <ScrollScreen>
@@ -107,9 +116,14 @@ export default function Page() {
       >
         <RefreshContextProvider networkBackedResults={allArtists}>
           <AllArtistsList
-            artists={[...allArtists.data]}
+            entries={[...collectionRows, ...allArtists.data]}
             isLoading={allArtists.isNetworkLoading}
-            listHeader={<AllArtistsHeader artists={allArtists.data} />}
+            listHeader={
+              <AllArtistsHeader
+                artistCount={allArtists.data.length}
+                collectionCount={collectionRows.length}
+              />
+            }
           />
         </RefreshContextProvider>
       </FilteringProvider>

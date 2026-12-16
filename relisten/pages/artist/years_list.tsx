@@ -15,96 +15,43 @@ import { useGroupSegment } from '@/relisten/util/routes';
 import { useYearHasOfflineTracks } from '@/relisten/realm/root_services';
 import { Link } from 'expo-router';
 import { SectionedListItem } from '@/relisten/components/sectioned_list_item';
-import Flex from '@/relisten/components/flex';
-import RowTitle from '@/relisten/components/row_title';
-import { SubtitleRow, SubtitleText } from '@/relisten/components/row_subtitle';
+import { CatalogRowDetails } from '@/relisten/components/catalog_row_details';
 import Plur from '@/relisten/components/plur';
-import { SourceTrackSucceededIndicator } from '@/relisten/components/source/source_track_offline_indicator';
 import { useYearFilters, YearFilterKey } from '@/relisten/pages/artist/years_filters';
 import { YearsHeader } from '@/relisten/pages/artist/years_header';
 import { PopularityIndicator } from '@/relisten/components/popularity_indicator';
 
-type YearListItemBaseProps = {
+type YearListItemProps = {
   isTrendingSort: boolean;
   nextRoute: string;
   year: Year;
 };
 
-const YearListItemLink = ({
-  children,
-  nextRoute,
-  year,
-}: Pick<YearListItemBaseProps, 'nextRoute' | 'year'> & { children: React.ReactNode }) => {
+const YearListItem = ({ isTrendingSort, nextRoute, year }: YearListItemProps) => {
+  const hasOfflineTracks = useYearHasOfflineTracks(year.uuid);
   return (
     <Link
       href={{
         pathname: nextRoute,
-        params: {
-          artistUuid: year.artistUuid,
-          yearUuid: year.uuid,
-        },
+        params: { artistUuid: year.artistUuid, yearUuid: year.uuid },
       }}
       asChild
     >
-      <SectionedListItem>{children}</SectionedListItem>
+      <SectionedListItem>
+        <CatalogRowDetails
+          title={year.year}
+          shows={year.showCount}
+          secondaryCount={<Plur word="tape" count={year.sourceCount} />}
+          hasOfflineTracks={hasOfflineTracks}
+          popularity={
+            <PopularityIndicator
+              popularity={year.popularity?.snapshot()}
+              isTrendingSort={isTrendingSort}
+            />
+          }
+        />
+      </SectionedListItem>
     </Link>
-  );
-};
-
-const YearListItemContents = ({
-  hasOfflineTracks,
-  isTrendingSort,
-  shows,
-  sources,
-  year,
-}: {
-  hasOfflineTracks: boolean;
-  isTrendingSort: boolean;
-  shows: number | undefined;
-  sources: number | undefined;
-  year: Year;
-}) => {
-  return (
-    <Flex cn="justify-between items-center" full>
-      <Flex column cn="flex-1">
-        <Flex cn="items-center justify-between">
-          <RowTitle>{year.year}</RowTitle>
-          <PopularityIndicator
-            popularity={year.popularity?.snapshot()}
-            isTrendingSort={isTrendingSort}
-          />
-        </Flex>
-        <SubtitleRow>
-          <SubtitleText>
-            <Plur word="show" count={shows} />
-            {hasOfflineTracks && (
-              <>
-                &nbsp;
-                <SourceTrackSucceededIndicator />
-              </>
-            )}
-          </SubtitleText>
-          <SubtitleText>
-            <Plur word="tape" count={sources} />
-          </SubtitleText>
-        </SubtitleRow>
-      </Flex>
-    </Flex>
-  );
-};
-
-const YearListItem = ({ isTrendingSort, nextRoute, year }: YearListItemBaseProps) => {
-  const hasOfflineTracks = useYearHasOfflineTracks(year.uuid);
-  return (
-    <YearListItemLink nextRoute={nextRoute} year={year}>
-      <YearListItemContents
-        hasOfflineTracks={hasOfflineTracks}
-        isTrendingSort={isTrendingSort}
-        shows={year.showCount}
-        sources={year.sourceCount}
-        year={year}
-      />
-    </YearListItemLink>
   );
 };
 

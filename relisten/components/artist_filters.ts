@@ -12,7 +12,10 @@ export enum ArtistSortKey {
   Search = 'search',
 }
 
-export const ARTIST_SORT_FILTERS: Filter<ArtistSortKey, Artist>[] = [
+type ArtistSortFields = Pick<Artist, 'uuid' | 'name' | 'sortName' | 'showCount'> &
+  Partial<Pick<Artist, 'popularity' | 'sourceCount'>>;
+
+export const ARTIST_SORT_FILTERS: Filter<ArtistSortKey, ArtistSortFields>[] = [
   {
     persistenceKey: ArtistSortKey.Name,
     title: 'Name',

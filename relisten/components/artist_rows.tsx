@@ -1,46 +1,25 @@
 import Flex from '@/relisten/components/flex';
 import { FavoriteObjectButton } from '@/relisten/components/favorite_icon_button';
 import Plur from '@/relisten/components/plur';
-import { SubtitleRow, SubtitleText } from '@/relisten/components/row_subtitle';
-import RowTitle from '@/relisten/components/row_title';
+import { CatalogRowDetails } from '@/relisten/components/catalog_row_details';
 import {
   SectionedListItem,
   type SectionedListItemProps,
   type TouchableOpacityRef,
 } from '@/relisten/components/sectioned_list_item';
-import { SourceTrackSucceededIndicator } from '@/relisten/components/source/source_track_offline_indicator';
 import { PopularityIndicator } from '@/relisten/components/popularity_indicator';
 import { Artist } from '@/relisten/realm/models/artist';
 import { ArtistMetadataSummary } from '@/relisten/realm/models/artist_repo';
 import { useArtistHasOfflineTracks } from '@/relisten/realm/root_services';
 import { useGroupSegment } from '@/relisten/util/routes';
 import { Link } from 'expo-router';
-import React from 'react';
+import React, { useMemo } from 'react';
+import type { CollectionResource } from '@/relisten/api/catalog/resources';
+import { CollectionLink, collectionTitle } from '@/relisten/pages/collections/collection_links';
+import { useCollections } from '@/relisten/realm/models/collection_repo';
+import type { NetworkBackedResults } from '@/relisten/realm/network_backed_results';
 import { useFilters } from '@/relisten/components/filtering/filters';
 import { ArtistSortKey } from '@/relisten/components/artist_filters';
-
-const ArtistPopularitySummary = ({
-  artist,
-  isTrendingSort,
-}: {
-  artist: Artist;
-  isTrendingSort: boolean;
-}) => {
-  return (
-    <PopularityIndicator
-      popularity={artist.popularity?.snapshot()}
-      isTrendingSort={isTrendingSort}
-    />
-  );
-};
-
-const ArtistRowActions = ({ artist }: { artist: Artist }) => {
-  return (
-    <Flex className="items-center gap-2">
-      <FavoriteObjectButton object={artist} />
-    </Flex>
-  );
-};
 
 /**
  * The artist row itself, without its link: the artist lists wrap it in a
@@ -60,32 +39,22 @@ export const ArtistRow = React.forwardRef<
 
   return (
     <SectionedListItem ref={ref} {...pressable}>
-      <Flex cn="items-center justify-between" full>
-        <Flex cn="flex-1 flex-col pr-3">
-          <Flex cn="items-center">
-            <Flex cn="flex-1 pr-2">
-              <RowTitle>{artist.name}</RowTitle>
-            </Flex>
-            <Flex cn="flex-shrink-0 items-center">
-              <ArtistPopularitySummary artist={artist} isTrendingSort={isTrendingSort} />
-            </Flex>
-          </Flex>
-          <SubtitleRow cn="flex flex-row justify-between">
-            <SubtitleText>
-              <Plur word="show" count={metadata.shows} />
-              {hasOfflineTracks && (
-                <>
-                  &nbsp;
-                  <SourceTrackSucceededIndicator />
-                </>
-              )}
-            </SubtitleText>
-            <SubtitleText>
-              <Plur word="tape" count={metadata.sources} />
-            </SubtitleText>
-          </SubtitleRow>
+      <Flex cn="items-center" full>
+        <Flex column cn="flex-1 pr-3">
+          <CatalogRowDetails
+            title={artist.name}
+            shows={metadata.shows}
+            secondaryCount={<Plur word="tape" count={metadata.sources} />}
+            hasOfflineTracks={hasOfflineTracks}
+            popularity={
+              <PopularityIndicator
+                popularity={artist.popularity?.snapshot()}
+                isTrendingSort={isTrendingSort}
+              />
+            }
+          />
         </Flex>
-        {showFavorite && <ArtistRowActions artist={artist} />}
+        {showFavorite && <FavoriteObjectButton object={artist} />}
       </Flex>
     </SectionedListItem>
   );
@@ -93,31 +62,60 @@ export const ArtistRow = React.forwardRef<
 
 ArtistRow.displayName = 'ArtistRow';
 
-/** A catalog artist, opening the artist page in the current tab. */
-export const ArtistListItem = React.forwardRef<TouchableOpacityRef, { artist: Artist }>(
-  ({ artist }, ref) => {
-    const groupSegment = useGroupSegment();
-    const { filters } = useFilters<ArtistSortKey, Artist>();
-    const isTrendingSort = filters.some(
-      (filter) => filter.active && filter.persistenceKey === ArtistSortKey.Trending
-    );
-    const metadata: ArtistMetadataSummary = {
-      shows: artist.showCount,
-      sources: artist.sourceCount,
-    };
+function collectionRow(collection: CollectionResource) {
+  const name = collectionTitle(collection);
+  return {
+    uuid: collection.id,
+    name,
+    sortName: name,
+    showCount: collection.show_count,
+    collection,
+  };
+}
 
-    return (
-      <Link
-        href={{
-          pathname: `/relisten/tabs/${groupSegment}/[artistUuid]/`,
-          params: { artistUuid: artist.uuid },
-        }}
-        asChild
-      >
-        <ArtistRow ref={ref} artist={artist} metadata={metadata} isTrendingSort={isTrendingSort} />
-      </Link>
-    );
+export type ArtistListEntry = Artist | ReturnType<typeof collectionRow>;
+
+export function useArtistList(artists: NetworkBackedResults<Realm.Results<Artist>>) {
+  const collections = useCollections();
+  const collectionRows = useMemo(
+    () => collections.data?.map(collectionRow) ?? [],
+    [collections.data]
+  );
+
+  // A missing or failed collections endpoint must not hide the artist list.
+  const refresh = (force?: boolean) => {
+    artists.refresh(force);
+    collections.refresh(force);
+  };
+
+  return { ...artists, collectionRows, refresh };
+}
+
+export function ArtistListItem({ item }: { item: ArtistListEntry }) {
+  const groupSegment = useGroupSegment();
+  const { filters } = useFilters<ArtistSortKey, ArtistListEntry>();
+
+  if ('collection' in item) {
+    return <CollectionLink collection={item.collection} />;
   }
-);
 
-ArtistListItem.displayName = 'ArtistListItem';
+  const isTrendingSort = filters.some(
+    (filter) => filter.active && filter.persistenceKey === ArtistSortKey.Trending
+  );
+  const metadata: ArtistMetadataSummary = {
+    shows: item.showCount,
+    sources: item.sourceCount,
+  };
+
+  return (
+    <Link
+      href={{
+        pathname: `/relisten/tabs/${groupSegment}/[artistUuid]/`,
+        params: { artistUuid: item.uuid },
+      }}
+      asChild
+    >
+      <ArtistRow artist={item} metadata={metadata} isTrendingSort={isTrendingSort} />
+    </Link>
+  );
+}

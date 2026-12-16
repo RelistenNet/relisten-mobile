@@ -446,13 +446,17 @@ export interface SourceReviewResource {
   updated_at: string;
 }
 
-export interface CollectionResource {
+export interface CollectionSummary {
   id: UuidCatalogId<'collection'>;
   name: string;
-  slug: string;
-  description: string;
   artist_count: number;
   show_count: number;
+}
+
+export interface CollectionResource extends CollectionSummary {
+  slug: string;
+  description: string;
+  links?: { label: string; url: string }[];
 }
 
 export interface CollectionArtist {

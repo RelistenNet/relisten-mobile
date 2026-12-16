@@ -1,7 +1,11 @@
 import { useRelistenApi } from '@/relisten/api/context';
 import { decodeUuidCatalogId } from '@/relisten/api/catalog/identity';
 import { ARTIST_SORT_FILTERS, ArtistSortKey } from '@/relisten/components/artist_filters';
-import { ArtistListItem } from '@/relisten/components/artist_rows';
+import {
+  type ArtistListEntry,
+  ArtistListItem,
+  useArtistList,
+} from '@/relisten/components/artist_rows';
 import { NonSearchFilterBar } from '@/relisten/components/filtering/filter_bar';
 import {
   FilteringOptions,
@@ -21,8 +25,6 @@ import { ScrollScreen } from '@/relisten/components/screens/ScrollScreen';
 import { SectionHeader } from '@/relisten/components/section_header';
 import { ArtistShowsByMomentumTray } from '@/relisten/pages/artist/artist_shows_by_momentum_tray';
 import { ArtistShowsOnThisDayTray } from '@/relisten/pages/artist/artist_shows_on_this_day_tray';
-import { useCollections } from '@/relisten/realm/models/collection_repo';
-import { CollectionLinks } from '@/relisten/pages/collections/collection_links';
 import { LegacyDataMigrationModal } from '@/relisten/pages/legacy_migration';
 import { selectFeaturedArtists } from '@/relisten/pages/tab_roots/featured_artists';
 import { Artist } from '@/relisten/realm/models/artist';
@@ -74,7 +76,7 @@ const FavoritesSectionHeader = ({ favorites }: { favorites: Artist[] }) => {
 
 type ArtistsListProps = {
   artists: Realm.Results<Artist>;
-  collections: ReturnType<typeof useCollections>['data'];
+  collectionRows: ReturnType<typeof useArtistList>['collectionRows'];
 };
 
 const FEATURED_ARTISTS_FILTER_OPTIONS: FilteringOptions<ArtistSortKey> = {
@@ -90,7 +92,7 @@ const FEATURED_ARTISTS_FILTER_OPTIONS: FilteringOptions<ArtistSortKey> = {
 const FeaturedSectionHeader = () => {
   const router = useRouter();
   const groupSegment = useGroupSegment();
-  const { filters, onFilterButtonPress } = useFilters<ArtistSortKey, Artist>();
+  const { filters, onFilterButtonPress } = useFilters<ArtistSortKey, ArtistListEntry>();
 
   const allArtistsRoute = `/relisten/tabs/${groupSegment}/all`;
 
@@ -131,10 +133,10 @@ const FavoritesEmptyState = ({ onViewAll }: { onViewAll: () => void }) => {
   );
 };
 
-const OnlineArtistsListContent = ({ artists, collections }: ArtistsListProps) => {
+const OnlineArtistsListContent = ({ artists, collectionRows }: ArtistsListProps) => {
   const router = useRouter();
   const groupSegment = useGroupSegment();
-  const { filter } = useFilters<ArtistSortKey, Artist>();
+  const { filter } = useFilters<ArtistSortKey, ArtistListEntry>();
   const favoriteArtistUuids = useFavoriteCatalogUuids('artist');
   const [focusRevision, refreshAfterFocus] = useReducer((revision: number) => revision + 1, 0);
 
@@ -153,17 +155,16 @@ const OnlineArtistsListContent = ({ artists, collections }: ArtistsListProps) =>
     const favoritesSorted = allSorted
       .filter((artist) => favoriteArtistUuids.has(artist.uuid))
       .sort((a, b) => a.sortName.localeCompare(b.sortName));
-    const featuredSorted = filter(
-      selectFeaturedArtists(allSorted, (artist) => favoriteArtistUuids.has(artist.uuid)),
-      undefined
+    const featuredArtists = selectFeaturedArtists(allSorted, (artist) =>
+      favoriteArtistUuids.has(artist.uuid)
     );
 
     return {
       all: allSorted,
       favorites: favoritesSorted,
-      featured: featuredSorted,
+      featured: filter([...collectionRows, ...featuredArtists]),
     };
-  }, [artists, favoriteArtistUuids, filter, focusRevision]);
+  }, [artists, collectionRows, favoriteArtistUuids, filter, focusRevision]);
 
   const shouldSuggestFavorites = favorites.length < 3;
   const topPlayedArtistUuids = useTopPlayedArtistUuidsOnce(6, shouldSuggestFavorites);
@@ -192,10 +193,10 @@ const OnlineArtistsListContent = ({ artists, collections }: ArtistsListProps) =>
     [favoriteArtistUuids, focusRevision]
   );
 
-  const sectionedArtists = useMemo<RelistenSectionData<Artist>>(() => {
+  const sectionedArtists = useMemo<RelistenSectionData<ArtistListEntry>>(() => {
     const sections: {
       sectionTitle?: string;
-      data: ReadonlyArray<Artist>;
+      data: ReadonlyArray<ArtistListEntry>;
       headerComponent?: ReactElement;
     }[] = [];
 
@@ -223,7 +224,7 @@ const OnlineArtistsListContent = ({ artists, collections }: ArtistsListProps) =>
       data={sectionedArtists}
       extraData={listExtraData}
       renderItem={({ item }) => {
-        return <ArtistListItem artist={item} />;
+        return <ArtistListItem item={item} />;
       }}
       renderSectionHeader={({ headerComponent, sectionTitle }) => {
         if (headerComponent) {
@@ -233,12 +234,9 @@ const OnlineArtistsListContent = ({ artists, collections }: ArtistsListProps) =>
         return <SectionHeader title={sectionTitle} />;
       }}
       ListHeaderComponent={
-        <View>
-          <CollectionLinks data={collections} />
-          {favoritesForSection.length === 0 && (
-            <FavoritesEmptyState onViewAll={() => router.push(allArtistsRoute)} />
-          )}
-        </View>
+        favoritesForSection.length === 0 ? (
+          <FavoritesEmptyState onViewAll={() => router.push(allArtistsRoute)} />
+        ) : undefined
       }
       pullToRefresh
     />
@@ -254,20 +252,14 @@ const ArtistsList = (props: ArtistsListProps) => {
 };
 
 function ArtistsRootPage() {
-  const results = useArtists();
-  const collections = useCollections();
-  // Collection errors stay local to the optional header. A pull refreshes both requests.
-  const refresh = (force?: boolean) => {
-    results.refresh(force);
-    collections.refresh(force);
-  };
+  const results = useArtistList(useArtists());
   const groupSegment = useGroupSegment();
   const { data: artists } = results;
   const downloadsCount = useRemainingDownloadsCount();
 
   return (
     <ScrollScreen>
-      <RefreshContextProvider networkBackedResults={{ ...results, refresh }}>
+      <RefreshContextProvider networkBackedResults={results}>
         {downloadsCount > 0 && (
           <TouchableOpacity>
             <Link
@@ -281,7 +273,7 @@ function ArtistsRootPage() {
           </TouchableOpacity>
         )}
 
-        <ArtistsList artists={artists} collections={collections.data} />
+        <ArtistsList artists={artists} collectionRows={results.collectionRows} />
       </RefreshContextProvider>
       <LegacyDataMigrationModal />
     </ScrollScreen>
