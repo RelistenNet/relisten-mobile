@@ -2,6 +2,7 @@ import type { PlaylistAudience } from '@/relisten/playlists/playlist_audience';
 import type {
   ArtistResource,
   CatalogPerformanceSummary,
+  CollectionSummary,
   ImportedSongResource,
   ImportedVenueResource,
   PopularityResource,
@@ -131,6 +132,7 @@ export interface SearchResponse {
   count_lower_bounds?: SearchCatalogCounts;
   readings: SearchReadings;
   results: SearchResult[];
+  collections?: CollectionSummary[];
   next_page: number | null;
   /** Tabs with more results than All shows (All only). */
   more_scopes: SearchScope[];

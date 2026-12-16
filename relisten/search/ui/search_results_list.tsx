@@ -1,6 +1,7 @@
+import { CollectionLink } from '@/relisten/pages/collections/collection_links';
 import type { ReactElement, ReactNode } from 'react';
 import type { StyleProp, ViewStyle } from 'react-native';
-import { ActivityIndicator, FlatList, TouchableOpacity, View } from 'react-native';
+import { ActivityIndicator, FlatList, Keyboard, TouchableOpacity, View } from 'react-native';
 import { ItemSeparator } from '@/relisten/components/item_separator';
 import { RelistenText } from '@/relisten/components/relisten_text';
 import { SectionHeader } from '@/relisten/components/section_header';
@@ -117,6 +118,8 @@ function SearchListItemView({
       return <ActivityIndicator className="py-6" color="white" />;
     case 'message':
       return <SearchMessage text={item.text} onRetry={item.retry ? handlers.onRetry : undefined} />;
+    case 'collection':
+      return <CollectionLink collection={item.collection} onPress={Keyboard.dismiss} />;
     case 'row':
       return (
         <SearchCatalogResult

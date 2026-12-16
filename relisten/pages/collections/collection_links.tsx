@@ -12,13 +12,16 @@ export function collectionTitle(collection: CollectionSummary) {
 
 export function CollectionLink({
   collection,
+  onPress,
 }: {
   collection: CollectionSummary;
+  onPress?: () => void;
 }) {
   const group = useGroupSegment();
   return (
     <Link
       asChild
+      onPress={onPress}
       href={{
         pathname: `/relisten/tabs/${group}/collection/[collectionUuid]/`,
         params: { collectionUuid: decodeUuidCatalogId(collection.id, 'collection') },

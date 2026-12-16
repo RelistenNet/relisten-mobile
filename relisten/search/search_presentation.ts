@@ -34,6 +34,7 @@ export type PlaylistPresentation =
 
 export interface SearchPresentation {
   rows: SearchResult[];
+  collections?: SearchResponse['collections'];
   /** Later pages may still add rows, even when this one showed none. */
   hasMore?: boolean;
   moreScopes?: SearchResponse['more_scopes'];
@@ -115,6 +116,7 @@ export function presentSearch(
     playlists: playlistsOr(
       availability.playlists === 'unavailable' ? { kind: 'unavailable' } : { kind: 'available' }
     ),
+    collections: mode === 'explore' && inputs.scope === 'all' ? response.collections : undefined,
     hasMore: response.next_page !== null,
     moreScopes: response.more_scopes,
     rows: response.results.filter((row) =>

@@ -9,6 +9,7 @@ import '@/relisten/util/dayjs_setup';
 import {
   buildLocalListItems,
   buildRecentListItems,
+  buildSearchListItems,
   buildRemoteListItems,
 } from './search_list_items';
 import type { SearchPresentation } from './search_presentation';
@@ -43,6 +44,34 @@ const card = (id: string): SearchResult => ({
   kind: 'playlist',
   key: `playlist:${id}`,
   playlist: { id, name: id, track_count: 1, owned: false, public_code: 'code' },
+});
+
+describe('collection matches in All', () => {
+  function search(catalog: SearchPresentation['catalog']) {
+    return buildSearchListItems({
+      presentation: {
+        rows: [],
+        collections: [{ id: 'collection_a', name: 'Aadam Jacobs', artist_count: 2, show_count: 3 }],
+        catalog,
+        playlists: { kind: 'none' },
+      },
+      scope: 'all',
+      query: 'aadam',
+      recentEntries: [],
+      recentEmptyHint: '',
+      local: { artists: [], shows: [], tracks: [], playlists: [] },
+    });
+  }
+
+  it('treats a collection alone as a result', () => {
+    expect(search({ kind: 'remote' }).map((item) => item.type)).toEqual(['collection']);
+  });
+
+  it('keeps the collection above downloads when the catalog index is unavailable', () => {
+    const items = search({ kind: 'local', retryable: true });
+    expect(items[0].type).toBe('collection');
+    expect(items).toContainEqual(expect.objectContaining({ type: 'message', retry: true }));
+  });
 });
 
 describe('buildRemoteListItems', () => {

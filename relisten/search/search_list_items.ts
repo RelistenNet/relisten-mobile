@@ -1,3 +1,4 @@
+import type { CollectionSummary } from '@/relisten/api/catalog/resources';
 import type { Artist } from '@/relisten/realm/models/artist';
 import type { PlaybackHistoryEntry } from '@/relisten/realm/models/history/playback_history_entry';
 import type { Playlist } from '@/relisten/realm/models/playlists/playlist';
@@ -13,6 +14,7 @@ import type { SearchCatalogRow, SearchPlaylistCard, SearchScope } from './search
  */
 export type SearchListItem =
   | { type: 'header'; key: string; title: string; scope?: SearchScope }
+  | { type: 'collection'; key: string; collection: CollectionSummary }
   | { type: 'row'; key: string; row: SearchCatalogRow }
   | { type: 'playlist'; key: string; card: SearchPlaylistCard }
   | { type: 'message'; key: string; text: string; retry?: boolean }
@@ -48,13 +50,20 @@ export function buildSearchListItems({
     return buildRecentListItems(recentEntries, recentEmptyHint);
   }
 
+  const links = (presentation.collections ?? []).map(
+    (collection): SearchListItem => ({ type: 'collection', key: collection.id, collection })
+  );
   const remote = buildRemoteListItems(presentation, scope, query);
   if (presentation.catalog.kind !== 'local') {
+    // Keep the top artist ahead of a matching collection.
+    const position = presentation.rows[0]?.kind === 'artist' ? 1 : 0;
+    remote.splice(position, 0, ...links);
     return remote;
   }
 
   const localPlaylistIds = new Set(local.playlists.map((playlist) => playlist.playlistId));
   return [
+    ...links,
     ...buildLocalListItems(local, { retryable: presentation.catalog.retryable, query }),
     ...remote.filter((item) => item.type !== 'playlist' || !localPlaylistIds.has(item.card.id)),
   ];
@@ -98,7 +107,7 @@ export function buildRemoteListItems(
     catalog.kind === 'waiting' ||
     playlists.kind === 'waiting' ||
     (scope !== 'all' && !!presentation.hasMore);
-  const hasResults = items.some((item) => item.type === 'row' || item.type === 'playlist');
+  const hasResults = rows.length > 0 || !!presentation.collections?.length;
 
   if (waiting && !hasResults) {
     items.push({ type: 'loading', key: 'loading' });
