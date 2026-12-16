@@ -11,7 +11,18 @@ import type { SourceTrack } from '@/relisten/realm/models/source_track';
 import { clipPlaybackWindow, previewWindow } from '../playlist_ranges';
 import type { RangeEnd } from './trim_range_slider';
 
-type Preview = { side: RangeEnd | 'clip'; start: number; end: number; replay: boolean };
+type Preview = {
+  side: RangeEnd | 'clip';
+  start: number;
+  end: number;
+  replay: boolean;
+};
+
+type PreviewState =
+  | { kind: 'idle'; position?: number }
+  | { kind: 'loading'; window: Preview }
+  | { kind: 'playing' | 'paused'; window: Preview; position: number }
+  | { kind: 'atCut'; position: number };
 
 /** Leave the playhead where the listener stopped so Set to Now works after playback. */
 export function useTrimPreview(
@@ -25,23 +36,12 @@ export function useTrimPreview(
   const queuePlaying =
     queuePosition != null &&
     (state === RelistenPlaybackState.Playing || state === RelistenPlaybackState.Stalled);
-  const [active, setActive] = useState<Preview>();
-  const [paused, setPaused] = useState(false);
-  const [position, setPosition] = useState<number>();
-  const [atCut, setAtCut] = useState(false);
-
-  const stop = (cursor?: number) => {
-    setActive(undefined);
-    setPosition(cursor);
-    setAtCut(false);
-  };
-
-  const begin = (next: Preview) => {
-    setActive(next);
-    setPaused(false);
-    setPosition(undefined);
-    setAtCut(false);
-  };
+  const [preview, setPreview] = useState<PreviewState>({ kind: 'idle' });
+  // Keep the window identity stable across polling and pause/resume.
+  const active = 'window' in preview ? preview.window : undefined;
+  const position = 'position' in preview ? preview.position : undefined;
+  const stop = (cursor?: number) => setPreview({ kind: 'idle', position: cursor });
+  const begin = (window: Preview) => setPreview({ kind: 'loading', window });
 
   useEffect(() => {
     if (!enabled) {
@@ -67,7 +67,15 @@ export function useTrimPreview(
       }
       polling = setInterval(async () => {
         const ms = await nativePlayer.clipPreviewPosition();
-        if (!cancelled && ms != null) setPosition(Math.round(ms));
+        if (cancelled || ms == null) return;
+        setPreview((current) => {
+          if (!('window' in current) || current.window !== active) return current;
+          return {
+            kind: current.kind === 'paused' ? 'paused' : 'playing',
+            window: active,
+            position: Math.round(ms),
+          };
+        });
       }, 125);
       let finished = false;
       try {
@@ -83,9 +91,8 @@ export function useTrimPreview(
       }
       if (cancelled) return;
       cancelled = true;
-      setAtCut(finished && active.side === 'end');
-      setPosition(finished ? active.end : undefined);
-      setActive(undefined);
+      if (finished && active.side === 'end') setPreview({ kind: 'atCut', position: active.end });
+      else stop(finished ? active.end : undefined);
     };
 
     // Let a burst of nudges settle before opening another stream.
@@ -111,8 +118,8 @@ export function useTrimPreview(
     begin({ side: 'end', ...previewWindow('replay', start, end), replay: true });
   };
 
-  const playing = active ? !paused : queuePlaying;
-  const loading = !!active && position == null;
+  const playing = active ? preview.kind !== 'paused' : queuePlaying;
+  const loading = preview.kind === 'loading';
   const playheadMs = active
     ? (position ?? active.start)
     : queuePlaying
@@ -121,13 +128,12 @@ export function useTrimPreview(
 
   const toggle = (start: number, end: number) => {
     Keyboard.dismiss();
-    if (active) {
-      if (loading) {
-        stop(active.start);
-        return;
-      }
-      void nativePlayer.setClipPreviewPaused(!paused);
-      setPaused(!paused);
+    if (preview.kind === 'loading') {
+      stop(preview.window.start);
+    } else if (preview.kind === 'playing' || preview.kind === 'paused') {
+      const pause = preview.kind === 'playing';
+      void nativePlayer.setClipPreviewPaused(pause);
+      setPreview({ ...preview, kind: pause ? 'paused' : 'playing' });
     } else if (queuePlaying) {
       player.pause();
     } else {
@@ -155,6 +161,7 @@ export function useTrimPreview(
     toggle: enabled ? toggle : undefined,
     seek: enabled ? seek : undefined,
     listen: enabled ? listen : undefined,
-    replayEnd: enabled && (active?.side === 'end' || atCut) ? replayEnd : undefined,
+    replayEnd:
+      enabled && (active?.side === 'end' || preview.kind === 'atCut') ? replayEnd : undefined,
   };
 }

@@ -76,32 +76,35 @@ export function rangeLabel(range: EntryRange, durationSeconds: number | undefine
   return `${trackDuration(start)} – ${end === undefined ? 'end' : trackDuration(end)}`;
 }
 
-/**
- * Snaps a trim to what's stored: whole milliseconds, at least MIN_RANGE_MS
- * long, inside the file, and an end at the file's edge stored as absent
- * (`null`), so dragging back to the edge clears it. `moving` is the end being
- * set; the other one gives way only if the range can't fit otherwise.
- */
+export interface TrimRange {
+  startMs: number;
+  endMs: number;
+}
+
+/** The editor always knows both boundaries. Only storage uses open ends. */
 export function snapRange(
-  startMs: number,
-  endMs: number,
-  durationMs: number,
-  moving: 'start' | 'end'
-): { startMs: number | null; endMs: number | null } {
-  const room = Math.max(0, durationMs - MIN_RANGE_MS);
-  let start = clamp(Math.round(startMs), 0, room);
-  let end = clamp(Math.round(endMs), MIN_RANGE_MS, durationMs);
-  if (end - start < MIN_RANGE_MS) {
-    if (moving === 'start') {
-      start = end - MIN_RANGE_MS;
-    } else {
-      end = start + MIN_RANGE_MS;
-    }
+  range: TrimRange,
+  moving: 'start' | 'end',
+  ms: number,
+  durationMs: number
+): TrimRange {
+  const min = Math.min(MIN_RANGE_MS, durationMs);
+  if (moving === 'start') {
+    const endMs = clamp(range.endMs, min, durationMs);
+    return { startMs: clamp(Math.round(ms), 0, endMs - min), endMs };
   }
-  return {
-    startMs: start <= 0 ? null : start,
-    endMs: end >= durationMs ? null : end,
-  };
+  const startMs = clamp(range.startMs, 0, durationMs - min);
+  return { startMs, endMs: clamp(Math.round(ms), startMs + min, durationMs) };
+}
+
+/** Save only the ends the listener changed. An untouched end may have synced meanwhile. */
+export function trimPatch(original: TrimRange, range: TrimRange, durationMs: number): EntryRange {
+  const patch: EntryRange = {};
+  if (range.startMs !== original.startMs) {
+    patch.startMs = range.startMs === 0 ? null : range.startMs;
+  }
+  if (range.endMs !== original.endMs) patch.endMs = range.endMs === durationMs ? null : range.endMs;
+  return patch;
 }
 
 const clamp = (value: number, min: number, max: number) => Math.min(Math.max(value, min), max);

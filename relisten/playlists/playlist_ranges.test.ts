@@ -11,6 +11,7 @@ import {
   rangeLabel,
   rangeSeconds,
   snapRange,
+  trimPatch,
 } from './playlist_ranges';
 
 describe('playlist ranges', () => {
@@ -36,14 +37,30 @@ describe('playlist ranges', () => {
     expect(rangeLabel({ startMs: 60_000 }, undefined)).toBe('1:00 – end');
   });
 
-  it('snaps a trim to whole ms, stores the file’s edges as open, keeps 5 s', () => {
-    expect(snapRange(1_000.6, 50_000, 100_000, 'start')).toEqual({ startMs: 1001, endMs: 50_000 });
-    expect(snapRange(-50, 120_000, 100_000, 'end')).toEqual({ startMs: null, endMs: null });
-    // The moving end gives way to the other.
-    expect(snapRange(48_000, 50_000, 100_000, 'start')).toEqual({ startMs: 45_000, endMs: 50_000 });
-    expect(snapRange(48_000, 50_000, 100_000, 'end')).toEqual({ startMs: 48_000, endMs: 53_000 });
-    // Near the file's end the other one must give way too.
-    expect(snapRange(99_000, 100_000, 100_000, 'start')).toEqual({ startMs: 95_000, endMs: null });
+  it('rounds to ms and keeps the moving handle inside the track and five seconds from the other', () => {
+    const range = { startMs: 10_000, endMs: 50_000 };
+    expect(snapRange(range, 'start', 1_000.6, 100_000).startMs).toBe(1001);
+    expect(snapRange(range, 'start', 48_000, 100_000)).toEqual({
+      startMs: 45_000,
+      endMs: 50_000,
+    });
+    expect(snapRange(range, 'end', 12_000, 100_000)).toEqual({
+      startMs: 10_000,
+      endMs: 15_000,
+    });
+    expect(snapRange(range, 'end', 120_000, 100_000).endMs).toBe(100_000);
+  });
+
+  it('leaves untouched ends alone and clears handles dragged to the file edges', () => {
+    const range = { startMs: 10_000, endMs: 50_000 };
+    expect(trimPatch(range, range, 100_000)).toEqual({});
+    expect(trimPatch(range, { startMs: 0, endMs: 100_000 }, 100_000)).toEqual({
+      startMs: null,
+      endMs: null,
+    });
+    expect(trimPatch(range, { ...range, startMs: 20_000 }, 100_000)).toEqual({
+      startMs: 20_000,
+    });
   });
 
   it('parses typed times', () => {

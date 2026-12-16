@@ -27,7 +27,8 @@ import { setEntryRange } from '@/relisten/playlists/playlist_actions';
 import { showLine, trackTitle } from '@/relisten/playlists/playlist_format';
 import { type PlaylistRowEntry, usePlaylistGroups } from '@/relisten/playlists/playlist_hooks';
 import {
-  isTrimmed,
+  trimPatch,
+  type TrimRange,
   parseTypedTime,
   PREVIEW_MS,
   REPLAY_MS,
@@ -89,16 +90,14 @@ function TrimEditor({
   const sheetHeaderHeight = useHeaderHeight();
   const topInset = Platform.OS === 'ios' ? sheetHeaderHeight : 0;
   const entryId = row.entry.entryId;
-  // The range as it would be stored: null ends are the file's own.
-  const [draft, setDraft] = useState<{
-    startMs: number | null;
-    endMs: number | null;
-  }>({
-    startMs: row.entry.startMs ?? null,
-    endMs: row.entry.endMs ?? null,
-  });
-  const startMs = draft.startMs ?? 0;
-  const endMs = Math.min(draft.endMs ?? durationMs, durationMs);
+  const [original] = useState<TrimRange>(() => ({
+    startMs: row.entry.startMs ?? 0,
+    endMs: Math.min(row.entry.endMs ?? durationMs, durationMs),
+  }));
+  const [range, setRange] = useState(original);
+  const { startMs: start, endMs: finish } = range;
+  const trimmed = start > 0 || finish < durationMs;
+  const shortClip = finish - start <= PREVIEW_MS;
 
   const current = useRelistenPlayerCurrentTrack();
   const progress = useNativePlaybackProgress();
@@ -110,46 +109,33 @@ function TrimEditor({
       ? Math.min(durationMs, Math.round(current.fileTime(progress.elapsed, source) * 1000))
       : undefined;
 
-  const { playingSide, playheadMs, loading, playing, toggle, seek, listen, stop, replayEnd } =
-    useTrimPreview(row.sourceTrack!, source, queuePosition);
+  const preview = useTrimPreview(row.sourceTrack!, source, queuePosition);
+  const { playheadMs, loading, playing, toggle, seek, listen, stop, replayEnd } = preview;
   const [scrubbing, setScrubbing] = useState<number>();
-  // The navigation bar can save while a field still has focus. Always derive
-  // the preview and the saved value from the same input.
-  const [input, setInput] = useState<{ end: RangeEnd; text: string } | null>(null);
-  const adjusted = (end: RangeEnd, ms: number) =>
-    end === 'start'
-      ? snapRange(ms, endMs, durationMs, 'start')
-      : snapRange(startMs, ms, durationMs, 'end');
-  const seconds = input ? parseTypedTime(input.text) : null;
-  const preview = input && seconds != null ? adjusted(input.end, seconds * 1000) : draft;
-  const start = preview.startMs ?? 0;
-  const finish = Math.min(preview.endMs ?? durationMs, durationMs);
   const cursor = scrubbing ?? playheadMs ?? (toggle ? start : undefined);
+
+  // Save can fire before blur. Keep the range current even while the field shows raw text.
+  const [input, setInput] = useState<{ side: RangeEnd; text: string; invalid: boolean }>();
+  const invalid = input?.invalid ?? false;
   const setEnd = (side: RangeEnd, ms: number, nudge = false) => {
-    const next = snapRange(
-      side === 'start' ? ms : start,
-      side === 'end' ? ms : finish,
-      durationMs,
-      side
-    );
-    setInput(null);
-    setDraft(next);
-    if (nudge && side === 'end' && replayEnd) {
-      replayEnd(next.startMs ?? 0, next.endMs ?? durationMs);
-    } else {
-      stop();
-    }
+    const next = snapRange(range, side, ms, durationMs);
+    setRange(next);
+    setInput(undefined);
+    if (nudge && side === 'end' && replayEnd) replayEnd(next.startMs, next.endMs);
+    else stop();
   };
-  const shortClip = finish - start <= PREVIEW_MS;
-  const invalid =
-    input &&
-    (seconds == null ||
-      !Number.isFinite(seconds) ||
-      Math.abs(seconds * 1000 - (input.end === 'start' ? start : finish)) > 1);
-  const commit = (side: RangeEnd) => {
-    if (input?.end !== side || invalid) return;
-    setDraft(preview);
-    setInput(null);
+  const typeTime = (side: RangeEnd, text: string) => {
+    const seconds = parseTypedTime(text);
+    const ms = seconds == null ? undefined : Math.round(seconds * 1000);
+    const next = ms === undefined ? range : snapRange(range, side, ms, durationMs);
+    const valid = ms === (side === 'start' ? next.startMs : next.endMs);
+    if (valid) setRange(next);
+    setInput({ side, text, invalid: !valid });
+    stop();
+  };
+
+  const commitTime = (side: RangeEnd) => {
+    setInput((current) => (current?.side === side && !current.invalid ? undefined : current));
   };
 
   const save = () => {
@@ -162,7 +148,7 @@ function TrimEditor({
     }
     let changed: boolean;
     try {
-      changed = setEntryRange(realm, playlistId, entryId, preview);
+      changed = setEntryRange(realm, playlistId, entryId, trimPatch(original, range, durationMs));
     } catch (error) {
       // An alert, since the sheet covers the toast. The trim stays open.
       Alert.alert(error instanceof Error ? error.message : 'Couldn’t save that.');
@@ -174,7 +160,7 @@ function TrimEditor({
       realm,
       playlistId,
       changed,
-      isTrimmed(preview) ? `Trimmed ${trackTitle(row)}` : `Cleared trim on ${trackTitle(row)}`
+      trimmed ? `Trimmed ${trackTitle(row)}` : `Cleared trim on ${trackTitle(row)}`
     );
   };
 
@@ -225,7 +211,7 @@ function TrimEditor({
               <Pressable
                 accessibilityRole="button"
                 accessibilityLabel={loading ? 'Cancel playback' : playing ? 'Pause' : 'Play'}
-                disabled={!!invalid && !playing}
+                disabled={invalid && !playing}
                 onPress={() => toggle(start, finish)}
                 className="h-11 w-11 items-center justify-center active:opacity-60 disabled:opacity-40"
               >
@@ -247,7 +233,7 @@ function TrimEditor({
             )}
           </View>
           <RelistenText className="text-sm text-gray-400 tabular-nums">
-            {isTrimmed(preview) ? 'Clip' : 'Track'} length {trackDuration((finish - start) / 1000)}
+            {trimmed ? 'Clip' : 'Track'} length {trackDuration((finish - start) / 1000)}
           </RelistenText>
         </View>
         {/* Keep both handles clear of Android's edge swipe for Back. */}
@@ -269,37 +255,20 @@ function TrimEditor({
           </View>
         </View>
 
-        {(['start', 'end'] as const).map((side) => {
-          const time = side === 'start' ? start : finish;
-          const active = playingSide === side;
-          const earlier = side === 'start' ? 0 : start + MIN_RANGE_MS;
-          const later = side === 'start' ? finish - MIN_RANGE_MS : durationMs;
-          return (
-            <EndRow
-              key={side}
-              side={side}
-              time={time}
-              bounds={[earlier, later]}
-              text={input?.end === side ? input.text : undefined}
-              onChange={(text) => {
-                stop();
-                setInput({ end: side, text });
-              }}
-              onCommit={() => commit(side)}
-              playheadMs={playheadMs}
-              onSet={(ms, nudge) => setEnd(side, ms, nudge)}
-              preview={
-                listen && {
-                  play: () => listen(side, start, finish),
-                  label: shortClip ? 'Play clip' : side === 'start' ? 'First 10s' : 'Last 10s',
-                  active,
-                  loading: active && loading,
-                  disabled: !!invalid,
-                }
-              }
-            />
-          );
-        })}
+        {(['start', 'end'] as const).map((side) => (
+          <EndRow
+            key={side}
+            side={side}
+            range={range}
+            durationMs={durationMs}
+            text={input?.side === side ? input.text : undefined}
+            onChange={typeTime}
+            onCommit={commitTime}
+            onSet={setEnd}
+            preview={preview}
+            invalid={invalid}
+          />
+        ))}
         {invalid && (
           <RelistenText className="mt-3 text-amber-300">
             Use m:ss or seconds. Leave at least 5 seconds inside the track.
@@ -315,14 +284,14 @@ function TrimEditor({
                 : `The end preview stops at ${trackDuration(finish / 1000)}.`}
           </RelistenText>
         )}
-        {isTrimmed(preview) && (
+        {trimmed && (
           <Pressable
             className="mt-3 h-11 flex-row items-center justify-center gap-2 active:opacity-60"
             accessibilityRole="button"
             onPress={() => {
               stop();
-              setInput(null);
-              setDraft({ startMs: null, endMs: null });
+              setInput(undefined);
+              setRange({ startMs: 0, endMs: durationMs });
             }}
           >
             <Ionicons name="refresh-outline" size={17} color="#b6c5c9" />
@@ -336,31 +305,33 @@ function TrimEditor({
 
 function EndRow({
   side,
-  time,
-  bounds: [min, max],
+  range,
+  durationMs,
   text,
   onChange,
   onCommit,
-  playheadMs,
   onSet,
   preview,
+  invalid,
 }: {
   side: RangeEnd;
-  time: number;
-  bounds: [number, number];
+  range: TrimRange;
+  durationMs: number;
   text?: string;
-  onChange: (text: string) => void;
-  onCommit: () => void;
-  playheadMs?: number;
-  onSet: (ms: number, nudge?: boolean) => void;
-  preview?: {
-    play: () => void;
-    label: string;
-    active: boolean;
-    loading: boolean;
-    disabled: boolean;
-  };
+  onChange: (side: RangeEnd, text: string) => void;
+  onCommit: (side: RangeEnd) => void;
+  onSet: (side: RangeEnd, ms: number, nudge?: boolean) => void;
+  preview: ReturnType<typeof useTrimPreview>;
+  invalid: boolean;
 }) {
+  const { startMs, endMs } = range;
+  const { listen, playheadMs, playingSide, loading } = preview;
+  const time = side === 'start' ? startMs : endMs;
+  const min = side === 'start' ? 0 : startMs + MIN_RANGE_MS;
+  const max = side === 'start' ? endMs - MIN_RANGE_MS : durationMs;
+  const active = playingSide === side;
+  const previewLabel =
+    endMs - startMs <= PREVIEW_MS ? 'Play clip' : side === 'start' ? 'First 10s' : 'Last 10s';
   const label = side === 'start' ? 'Start' : 'End';
   const canUseNow = playheadMs != null && playheadMs >= min && playheadMs <= max;
   return (
@@ -372,34 +343,32 @@ function EndRow({
           accessibilityHint="Enter minutes and seconds."
           className="min-w-0 flex-1 rounded-lg bg-relisten-blue-800 px-3 py-3 text-xl font-bold text-white tabular-nums"
           value={text ?? trackDuration(time / 1000)}
-          onChangeText={onChange}
-          onEndEditing={onCommit}
+          onChangeText={(value) => onChange(side, value)}
+          onEndEditing={() => onCommit(side)}
           keyboardType="numbers-and-punctuation"
           returnKeyType="done"
           selectTextOnFocus
           cursorColor={RelistenBlue[400]}
           selectionColor={RelistenBlue[600]}
         />
-        {preview && (
+        {listen && (
           <Pressable
             accessibilityRole="button"
-            accessibilityLabel={
-              preview.active ? 'Stop preview' : `Preview ${side}, ${preview.label}`
-            }
-            disabled={preview.disabled}
-            onPress={preview.play}
+            accessibilityLabel={active ? 'Stop preview' : `Preview ${side}, ${previewLabel}`}
+            disabled={invalid}
+            onPress={() => listen(side, startMs, endMs)}
             style={({ pressed }) => [
               styles.play,
-              preview.active && styles.playing,
-              (pressed || preview.disabled) && styles.dim,
+              active && styles.playing,
+              (pressed || invalid) && styles.dim,
             ]}
           >
-            {preview.loading ? (
+            {active && loading ? (
               <ActivityIndicator size="small" color="white" />
             ) : (
-              <Ionicons name={preview.active ? 'stop' : 'play'} color="white" size={16} />
+              <Ionicons name={active ? 'stop' : 'play'} color="white" size={16} />
             )}
-            <Text style={styles.action}>{preview.active ? 'Stop' : preview.label}</Text>
+            <Text style={styles.action}>{active ? 'Stop' : previewLabel}</Text>
           </Pressable>
         )}
       </View>
@@ -416,7 +385,7 @@ function EndRow({
                 disabled={disabled}
                 onPress={() => {
                   Keyboard.dismiss();
-                  onSet(time + delta * 1000, true);
+                  onSet(side, time + delta * 1000, true);
                 }}
                 style={({ pressed }) => [styles.step, pressed && styles.pressed]}
               >
@@ -432,12 +401,12 @@ function EndRow({
             );
           })}
         </View>
-        {(preview || playheadMs != null) && (
+        {(listen || playheadMs != null) && (
           <Pressable
             accessibilityRole="button"
             accessibilityLabel={`Set ${side} to now`}
             disabled={!canUseNow}
-            onPress={() => canUseNow && onSet(playheadMs)}
+            onPress={() => canUseNow && onSet(side, playheadMs)}
             style={({ pressed }) => [styles.now, (!canUseNow || pressed) && styles.dim]}
           >
             <Text style={[styles.action, styles.nowLabel]}>Set to Now</Text>
