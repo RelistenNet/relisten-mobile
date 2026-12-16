@@ -20,7 +20,7 @@ export function useTrimPreview(
   queuePosition?: number
 ) {
   const player = useRelistenPlayer();
-  const enabled = Platform.OS === 'ios' && !isRemoteSource(source);
+  const enabled = (Platform.OS === 'ios' || Platform.OS === 'android') && !isRemoteSource(source);
   const state = useRelistenPlayerPlaybackState();
   const queuePlaying =
     queuePosition != null &&

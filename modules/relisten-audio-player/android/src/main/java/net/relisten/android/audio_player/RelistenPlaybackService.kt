@@ -4,6 +4,7 @@ package net.relisten.android.audio_player
 
 import android.app.ActivityManager
 import android.app.PendingIntent
+import android.content.Context
 import android.content.Intent
 import android.util.Log
 import androidx.media3.common.AudioAttributes
@@ -40,22 +41,13 @@ class RelistenPlaybackService : MediaLibraryService() {
 
         playbackTask = RelistenPlaybackTask(checkNotNull((application as ReactApplication).reactHost))
         val activityManager = getSystemService(ActivityManager::class.java)
-        val player = ExoPlayer.Builder(this)
-            // A trimmed entry starts by seeking; an MP3 without a seek table can
-            // still seek by assuming a constant bitrate.
-            .setMediaSourceFactory(
-                DefaultMediaSourceFactory(
-                    this,
-                    DefaultExtractorsFactory().setConstantBitrateSeekingEnabled(true)
-                )
-            )
+        val player = relistenPlayerBuilder(this)
             .setLoadControl(
                 RelistenLoadControl(
                     maxHeapBytes = Runtime.getRuntime().maxMemory(),
                     isLowRamDevice = activityManager?.isLowRamDevice ?: true
                 )
             )
-            .setHandleAudioBecomingNoisy(true)
             // Headless JS enables background timers; the CPU wake lock keeps playback
             // and JS queue/checkpoint work runnable with the screen off. ExoPlayer
             // releases it on pause/stop. LOCAL avoids an unnecessary Wi-Fi lock.
@@ -69,7 +61,6 @@ class RelistenPlaybackService : MediaLibraryService() {
                 updatePlaybackTask()
             }
         })
-        player.setAudioAttributes(relistenAudioAttributes(), true)
         player.addAnalyticsListener(EventLogger())
 
         val localPlayer = RelistenLocalPlayer(player)
@@ -139,13 +130,6 @@ class RelistenPlaybackService : MediaLibraryService() {
         playbackTask?.update(localPlaybackActive || remoteOutputMode?.needsJavaScript == true)
     }
 
-    private fun relistenAudioAttributes(): AudioAttributes {
-        return AudioAttributes.Builder()
-            .setUsage(C.USAGE_MEDIA)
-            .setContentType(C.AUDIO_CONTENT_TYPE_MUSIC)
-            .build()
-    }
-
     private fun sessionActivityPendingIntent(): PendingIntent? {
         val launchIntent = packageManager.getLaunchIntentForPackage(packageName) ?: return null
         return PendingIntent.getActivity(
@@ -156,3 +140,21 @@ class RelistenPlaybackService : MediaLibraryService() {
         )
     }
 }
+
+/** Queue playback and previews must seek the same way, including MP3s without a seek table. */
+internal fun relistenPlayerBuilder(context: Context): ExoPlayer.Builder =
+    ExoPlayer.Builder(context)
+        .setMediaSourceFactory(
+            DefaultMediaSourceFactory(
+                context,
+                DefaultExtractorsFactory().setConstantBitrateSeekingEnabled(true)
+            )
+        )
+        .setAudioAttributes(
+            AudioAttributes.Builder()
+                .setUsage(C.USAGE_MEDIA)
+                .setContentType(C.AUDIO_CONTENT_TYPE_MUSIC)
+                .build(),
+            true
+        )
+        .setHandleAudioBecomingNoisy(true)

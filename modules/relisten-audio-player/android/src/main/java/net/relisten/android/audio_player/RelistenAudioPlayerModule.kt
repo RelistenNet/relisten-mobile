@@ -4,6 +4,7 @@ import android.os.Handler
 import android.os.Looper
 import android.util.Log
 import expo.modules.kotlin.Promise
+import expo.modules.kotlin.functions.Queues
 import expo.modules.kotlin.modules.Module
 import expo.modules.kotlin.modules.ModuleDefinition
 import expo.modules.kotlin.records.Field
@@ -115,6 +116,8 @@ class RelistenRemoteOutputRecord : Record {
 class RelistenAudioPlayerModule : Module(), RelistenGaplessAudioPlayerDelegate {
     var player: RelistenGaplessAudioPlayer? = null
     private var outputRoute: RelistenAudioOutputRoute? = null
+    private val preview = ClipPreview()
+    private var inBackground = false
     private val mainHandler = Handler(Looper.getMainLooper())
     private val remoteControlListener = RelistenRemoteControlListener { event ->
         if (player == null) {
@@ -148,6 +151,7 @@ class RelistenAudioPlayerModule : Module(), RelistenGaplessAudioPlayerDelegate {
         }
 
         OnDestroy {
+            mainHandler.post { preview.stop() }
             val thisPlayer = player
             RelistenRemoteControlEvents.removeListener(remoteControlListener)
             // A reloaded JavaScript runtime re-sends the state if it still controls a room; until
@@ -174,7 +178,29 @@ class RelistenAudioPlayerModule : Module(), RelistenGaplessAudioPlayerDelegate {
             outputRoute?.current() ?: mapOf("name" to "", "isExternal" to false, "kind" to "builtIn")
         }
 
-        OnActivityEntersBackground { player?.requestPlaybackSnapshot() }
+        OnActivityEntersForeground { inBackground = false }
+        OnActivityEntersBackground {
+            inBackground = true
+            preview.stop()
+            player?.requestPlaybackSnapshot()
+        }
+
+        AsyncFunction("previewClip") { url: String, startMs: Long, endMs: Long, promise: Promise ->
+            val context = appContext.reactContext
+            if (inBackground || context == null || player == null) {
+                promise.resolve(false)
+            } else {
+                preview.start(context, url, startMs, endMs, promise)
+            }
+        }.runOnQueue(Queues.MAIN)
+
+        AsyncFunction("clipPreviewPosition") { preview.positionMs }.runOnQueue(Queues.MAIN)
+
+        AsyncFunction("setClipPreviewPaused") { paused: Boolean ->
+            preview.setPaused(paused)
+        }.runOnQueue(Queues.MAIN)
+
+        AsyncFunction("stopClipPreview") { preview.stop() }.runOnQueue(Queues.MAIN)
 
         Function("currentDuration") {
             return@Function player?.currentDuration
@@ -349,6 +375,9 @@ class RelistenAudioPlayerModule : Module(), RelistenGaplessAudioPlayerDelegate {
             return
         }
 
+        if (newPlaybackState == RelistenPlaybackState.Playing) {
+            mainHandler.post { preview.stop() }
+        }
         sendEvent(
             "onPlaybackStateChanged", hashMapOf(
                 "newPlaybackState" to newPlaybackState.toString(),

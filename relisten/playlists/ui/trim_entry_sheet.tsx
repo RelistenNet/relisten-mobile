@@ -257,7 +257,8 @@ function TrimEditor({
             {isTrimmed(preview) ? 'Clip' : 'Track'} length {trackDuration((finish - start) / 1000)}
           </RelistenText>
         </View>
-        <View>
+        {/* Keep both handles clear of Android's edge swipe for Back. */}
+        <View className="android:mx-5">
           <TrimRangeSlider
             durationMs={durationMs}
             startMs={start}

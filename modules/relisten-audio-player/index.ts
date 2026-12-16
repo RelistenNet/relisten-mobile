@@ -201,11 +201,14 @@ export interface AudioOutputRoute {
 export type AudioOutputKind = 'builtIn' | 'airplay' | 'bluetooth' | 'wired' | 'car' | 'other';
 
 class RelistenGaplessPlayer {
-  /** iOS only. True at the cut, false if stopped or replaced early. */
+  /** Preview a range in the editor without replacing the queue. Both times are
+   * milliseconds from the start of the file. Resolves true at the cut or false on cancellation.
+   */
   previewClip(url: string, startMs: number, endMs: number): Promise<boolean> {
     return RelistenAudioPlayerModule.previewClip(url, startMs, endMs);
   }
 
+  /** File position in milliseconds, including while paused. Null before playback is ready. */
   clipPreviewPosition(): Promise<number | null> {
     return RelistenAudioPlayerModule.clipPreviewPosition();
   }

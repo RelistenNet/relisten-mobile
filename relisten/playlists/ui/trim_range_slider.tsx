@@ -1,7 +1,6 @@
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { type LayoutChangeEvent, View } from 'react-native';
-import { Gesture, GestureDetector } from 'react-native-gesture-handler';
-import { useSharedValue } from 'react-native-reanimated';
+import { GestureDetector, usePanGesture } from 'react-native-gesture-handler';
 import { RelistenBlue } from '@/relisten/relisten_blue';
 
 const HANDLE_WIDTH = 14;
@@ -36,9 +35,9 @@ export function TrimRangeSlider({
   onMove: (end: RangeEnd, ms: number) => void;
 }) {
   const [width, setWidth] = useState(0);
-  // What this drag moves, picked when the finger lands.
-  const moving = useSharedValue<RangeEnd | 'seek'>('start');
-  const origin = useSharedValue(0);
+  // All callbacks run on JS. A tap can begin and end before a shared value
+  // has reached the UI thread, so read the drag target synchronously.
+  const drag = useRef<{ end: RangeEnd; origin: number } | 'seek' | undefined>(undefined);
 
   // Touches arrive relative to the outer view, whose padding holds the handles.
   const msAt = (touchX: number) => {
@@ -51,38 +50,40 @@ export function TrimRangeSlider({
 
   const seekTime = (x: number) => Math.round(Math.max(startMs, Math.min(endMs, msAt(x))));
 
-  const pan = Gesture.Pan()
-    .runOnJS(true)
-    // Start on touch down, so a tap moves an end too.
-    .minDistance(0)
-    .onBegin((event) => {
+  const pan = usePanGesture({
+    disableReanimated: true,
+    minDistance: 0,
+    onBegin: (event) => {
       const ms = msAt(event.x);
       if (onSeek && ms > startMs && ms < endMs) {
-        moving.set('seek');
+        drag.current = 'seek';
         onScrub(seekTime(event.x));
         return;
       }
       const end: RangeEnd = ms - startMs <= endMs - ms ? 'start' : 'end';
-      moving.set(end);
       // Grabbing a handle by its center must not shift a long recording
       // by dozens of seconds. Only taps away from the handles jump.
       const boundary = end === 'start' ? startMs : endMs;
       const onHandle = Math.abs(ms - boundary) * width <= HANDLE_WIDTH * durationMs;
-      origin.set(onHandle ? boundary : ms);
+      drag.current = { end, origin: onHandle ? boundary : ms };
       if (!onHandle) onMove(end, ms);
-    })
-    .onUpdate((event) => {
-      const target = moving.get();
+    },
+    onUpdate: (event) => {
+      const target = drag.current;
       if (target === 'seek') onScrub(seekTime(event.x));
-      else if (width > 0) onMove(target, origin.get() + (event.translationX * durationMs) / width);
-    })
+      else if (target && width > 0) {
+        onMove(target.end, target.origin + (event.translationX * durationMs) / width);
+      }
+    },
     // On iOS a stationary tap lifts without activating the pan.
-    .onTouchesUp((event) => {
-      if (moving.get() === 'seek') onSeek?.(seekTime(event.changedTouches[0].x));
-    })
-    .onFinalize(() => {
-      if (moving.get() === 'seek') onScrub(undefined);
-    });
+    onTouchesUp: (event) => {
+      if (drag.current === 'seek') onSeek?.(seekTime(event.changedTouches[0].x));
+    },
+    onFinalize: () => {
+      if (drag.current === 'seek') onScrub(undefined);
+      drag.current = undefined;
+    },
+  });
 
   const onLayout = (event: LayoutChangeEvent) => setWidth(event.nativeEvent.layout.width);
 

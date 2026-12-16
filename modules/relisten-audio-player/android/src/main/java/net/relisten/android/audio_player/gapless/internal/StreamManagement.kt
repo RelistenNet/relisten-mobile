@@ -17,13 +17,7 @@ class StreamManagement internal constructor(private val player: RelistenGaplessA
                         .setUri(streamable.url.toString())
                         // A trimmed playlist entry. Media3 reports the clip's own
                         // position and duration, and moves on at its end.
-                        .setClippingConfiguration(
-                                MediaItem.ClippingConfiguration
-                                        .Builder()
-                                        .setStartPositionMs(streamable.startMs ?: 0)
-                                        .setEndPositionMs(streamable.endMs ?: C.TIME_END_OF_SOURCE)
-                                        .build()
-                        )
+                        .setClippingConfiguration(clipConfiguration(streamable.startMs, streamable.endMs))
                         .setMediaMetadata(
                                 MediaMetadata
                                         .Builder()
@@ -40,3 +34,9 @@ class StreamManagement internal constructor(private val player: RelistenGaplessA
         )
     }
 }
+
+internal fun clipConfiguration(startMs: Long?, endMs: Long?): MediaItem.ClippingConfiguration =
+    MediaItem.ClippingConfiguration.Builder()
+        .setStartPositionMs(startMs ?: 0)
+        .setEndPositionMs(endMs ?: C.TIME_END_OF_SOURCE)
+        .build()
