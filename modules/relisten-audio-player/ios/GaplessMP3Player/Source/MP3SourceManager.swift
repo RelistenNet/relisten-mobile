@@ -2,6 +2,55 @@ import Foundation
 
 private let sourcePreloadLog = RelistenPlaybackLogger(layer: .source, category: .preload)
 
+enum ClipTransport: Sendable {
+    case ranges(ClipRangeCache)
+    case progressive(HTTPSourceSession)
+}
+
+/// One recording per cache. Keep its header and five recent blocks (960 KiB total)
+/// so a trim replay can use the same compressed audio after its player is torn down.
+actor ClipRangeCache {
+    static let blockSize: Int64 = 160 * 1024
+    private var blocks: [Int64: RangeReadResult] = [:]
+    private var recent: [Int64] = []
+
+    func read(
+        at offset: Int64,
+        fetch: @Sendable (Int64, Int64) async throws -> RangeReadResult
+    ) async throws -> RangeReadResult {
+        // Align requests so moving the cut in either direction reuses the same blocks.
+        let start = offset - offset % Self.blockSize
+        var block: RangeReadResult
+        if let cached = blocks[start] {
+            block = cached
+        } else {
+            block = try await fetch(start, Self.blockSize)
+            try Task.checkCancellation()
+            guard let total = block.fingerprint.contentLength,
+                  block.data.count == min(Self.blockSize, total - start) else {
+                throw URLError(.badServerResponse)
+            }
+            if start != 0 { try validate(block.fingerprint) }
+            blocks[start] = block
+        }
+        if start != 0 {
+            recent.removeAll { $0 == start }
+            recent.append(start)
+            if recent.count > 5 { blocks.removeValue(forKey: recent.removeFirst()) }
+        }
+        if offset != start { block.data = Data(block.data.dropFirst(Int(offset - start))) }
+        return block
+    }
+
+    func validate(_ fingerprint: CacheFingerprint) throws {
+        guard blocks[0]?.fingerprint.isCompatibleForSequentialPlayback(with: fingerprint) == true else {
+            blocks.removeAll()
+            recent.removeAll()
+            throw GaplessMP3PlayerError.sourceIdentityMismatch("Recording changed during clip playback")
+        }
+    }
+}
+
 /// Owns local-file, cached-file, progressive-download, and ephemeral range reads for
 /// the playback engine.
 ///
@@ -11,6 +60,7 @@ actor MP3SourceManager {
     private let cacheMode: GaplessCacheMode
     private let retryPolicy: GaplessHTTPRetryPolicy
     private let loader: HTTPDataLoading
+    private let previewCache: ClipRangeCache?
     private let cacheStore: SourceCacheStore
     private let projector: SourceEventProjector
 
@@ -26,11 +76,13 @@ actor MP3SourceManager {
         cacheMode: GaplessCacheMode = .enabled,
         retryPolicy: GaplessHTTPRetryPolicy = .init(),
         loader: HTTPDataLoading = URLSessionHTTPDataLoader(),
+        previewCache: ClipRangeCache? = nil,
         fileManager: FileManager = .default
     ) {
         self.cacheMode = cacheMode
         self.retryPolicy = retryPolicy
         self.loader = loader
+        self.previewCache = previewCache
         self.cacheStore = SourceCacheStore(cacheDirectory: cacheDirectory, fileManager: fileManager)
         self.projector = SourceEventProjector(retryPolicy: retryPolicy)
     }
@@ -49,14 +101,13 @@ actor MP3SourceManager {
         }
     }
 
-    /// Metadata reads still return only the required prefix, but remote cache misses now
-    /// flow through the shared byte-0 session so later preload/play work reuses the
-    /// same request instead of starting a second download.
+    /// The metadata request selects the transport for this occurrence. A clip and
+    /// a full track can share a cache key without starting each other's downloads.
     func metadataData(
         for source: GaplessPlaybackSource,
         limit: Int = 256 * 1024,
         eventHandler: (@Sendable (GaplessPreparationEvent) -> Void)? = nil
-    ) async throws -> (Data, CacheFingerprint) {
+    ) async throws -> (data: Data, fingerprint: CacheFingerprint, transport: ClipTransport?) {
         if source.url.isFileURL {
             let data = try Data(contentsOf: source.url, options: .mappedIfSafe)
             let requiredLength = MP3GaplessMetadataParser.requiredPrefixLength(for: Data(data.prefix(10)), defaultLimit: limit)
@@ -71,7 +122,7 @@ actor MP3SourceManager {
                     )
                 )
             )
-            return (Data(data.prefix(requiredLength)), cacheStore.fingerprintForLocalFile(url: source.url))
+            return (Data(data.prefix(requiredLength)), cacheStore.fingerprintForLocalFile(url: source.url), nil)
         }
 
         if cacheMode == .enabled,
@@ -90,13 +141,38 @@ actor MP3SourceManager {
                     )
                 )
             )
-            return (Data(data.prefix(requiredLength)), record.fingerprint)
+            return (Data(data.prefix(requiredLength)), record.fingerprint, nil)
+        }
+
+        if source.isClip {
+            let ranges = previewCache ?? ClipRangeCache()
+            do {
+                let first = try await clipRange(for: source, cache: ranges, offset: 0)
+                var data = first.data
+                let required = MP3GaplessMetadataParser.requiredPrefixLength(for: data, defaultLimit: min(limit, data.count))
+                while data.count < required, Int64(data.count) < (first.fingerprint.contentLength ?? 0) {
+                    let next = try await clipRange(for: source, cache: ranges, offset: Int64(data.count))
+                    data.append(next.data)
+                }
+                return (data, first.fingerprint, .ranges(ranges))
+            } catch HTTPTransportError.ignoredRangeRequest {
+                // The origin only serves whole files. Keep using that same stream for seeks.
+                try Task.checkCancellation()
+            }
         }
 
         let session = try await openSession(for: source, requestKind: .metadata, eventHandler: eventHandler)
         let initialPrefix = try await session.readPrefix(limit: 10)
         let requiredLength = MP3GaplessMetadataParser.requiredPrefixLength(for: initialPrefix, defaultLimit: limit)
-        return try await (session.readPrefix(limit: requiredLength), session.fingerprint())
+        return try await (session.readPrefix(limit: requiredLength), session.fingerprint(), source.isClip ? .progressive(session) : nil)
+    }
+
+    private func clipRange(for source: GaplessPlaybackSource, cache: ClipRangeCache, offset: Int64) async throws -> RangeReadResult {
+        try await cache.read(at: offset) { start, length in
+            try await self.performRangeRequest(
+                source: source, offset: start, length: length, contentLength: nil, trackStatus: false
+            )
+        }
     }
 
     /// Resolves a source into a complete local file, using the durable cache when valid
@@ -174,6 +250,8 @@ actor MP3SourceManager {
         for source: GaplessPlaybackSource,
         startingOffset: Int64 = 0,
         contentLength: Int64? = nil,
+        clipTransport: ClipTransport? = nil,
+        clipEndOffset: Int64? = nil,
         eventHandler: (@Sendable (GaplessPreparationEvent) -> Void)? = nil,
         allowsParallelRangeRequests: Bool = true,
         readIntent: SourceReadIntent = .normalStart,
@@ -199,6 +277,30 @@ actor MP3SourceManager {
             )
         }
 
+        switch clipTransport {
+        case .progressive(let session):
+            return SourceReadSession.progressive(session: session, startingOffset: startingOffset, sourceID: source.id)
+        case .ranges(let ranges):
+            return SourceReadSession.bridged(
+                sourceID: source.id,
+                startingOffset: startingOffset,
+                contentLength: contentLength,
+                mode: .clip(prefetchEnd: clipEndOffset) {
+                    let session = try await self.openSession(for: source, requestKind: .progressive, eventHandler: eventHandler)
+                    _ = try await session.readPrefix(limit: 1)
+                    try await ranges.validate(session.fingerprint())
+                    return session
+                },
+                requestSizeBytes: ClipRangeCache.blockSize,
+                prefetchLowWatermarkBytes: Int64(SourceReadSizing.decoderReadSize),
+                rangeReader: { offset, _ in
+                    try await self.clipRange(for: source, cache: ranges, offset: offset)
+                }
+            )
+        case nil:
+            break
+        }
+
         let session = try await openSession(for: source, requestKind: .progressive, eventHandler: eventHandler)
         let currentPrefixEnd = await session.contiguousPrefixEnd()
         let shouldBridgeSeek = readIntent == .seekStart && allowsParallelRangeRequests && startingOffset >= currentPrefixEnd
@@ -209,6 +311,9 @@ actor MP3SourceManager {
                 sourceID: source.id,
                 startingOffset: startingOffset,
                 contentLength: knownContentLength,
+                mode: .seek { offset in
+                    try await manager.upgradeTargetForBridgeRead(source: source, requiredOffset: offset)
+                },
                 requestSizeBytes: rangeRequestSizeBytes,
                 prefetchLowWatermarkBytes: rangePrefetchLowWatermarkBytes,
                 rangeReader: { offset, length in
@@ -219,9 +324,6 @@ actor MP3SourceManager {
                         contentLength: knownContentLength,
                         trackStatus: true
                     )
-                },
-                upgradeResolver: { offset in
-                    try await manager.upgradeTargetForBridgeRead(source: source, requiredOffset: offset)
                 }
             )
         }
@@ -237,9 +339,8 @@ actor MP3SourceManager {
         _ source: GaplessPlaybackSource,
         eventHandler: (@Sendable (GaplessPreparationEvent) -> Void)? = nil
     ) async throws {
-        if source.url.isFileURL {
-            return
-        }
+        // The next producer warms a clip by decoding from its actual start.
+        if source.url.isFileURL || source.isClip { return }
 
         if cacheMode == .enabled,
            (try cacheStore.resolvedCachedSource(for: source)) != nil {

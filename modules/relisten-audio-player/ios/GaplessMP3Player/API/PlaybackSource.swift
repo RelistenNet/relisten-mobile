@@ -38,6 +38,8 @@ public struct GaplessPlaybackSource: Codable, Equatable, Sendable {
         self.crossfade = crossfade
     }
 
+    var isClip: Bool { clipStart != nil || clipEnd != nil }
+
     /// Where the clip starts in the file, in seconds: 0 for the whole file.
     var clipStartTime: TimeInterval {
         max(clipStart ?? 0, 0)

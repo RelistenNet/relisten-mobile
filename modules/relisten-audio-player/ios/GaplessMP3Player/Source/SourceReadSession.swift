@@ -52,12 +52,17 @@ actor SourceReadSession {
         case cached = "cached-file"
     }
 
+    enum RangeMode {
+        case seek(upgrade: @Sendable (Int64) async throws -> SourceReadSessionUpgradeTarget)
+        case clip(prefetchEnd: Int64?, fallback: @Sendable () async throws -> HTTPSourceSession)
+    }
+
     struct BridgedReadState {
         var contentLength: Int64?
+        var mode: RangeMode
         var requestSizeBytes: Int64
         var prefetchLowWatermarkBytes: Int64
         var rangeReader: @Sendable (Int64, Int64) async throws -> RangeReadResult
-        var upgradeResolver: @Sendable (Int64) async throws -> SourceReadSessionUpgradeTarget
         var activeWindow: SourceReadBridgeWindow?
         var activeWindowTask: Task<SourceReadBridgeWindow, Error>?
         var prefetchedWindowTask: Task<SourceReadBridgeWindow, Error>?
@@ -117,19 +122,19 @@ actor SourceReadSession {
         sourceID: String,
         startingOffset: Int64,
         contentLength: Int64?,
+        mode: RangeMode,
         requestSizeBytes: Int64,
         prefetchLowWatermarkBytes: Int64,
-        rangeReader: @escaping @Sendable (Int64, Int64) async throws -> RangeReadResult,
-        upgradeResolver: @escaping @Sendable (Int64) async throws -> SourceReadSessionUpgradeTarget
+        rangeReader: @escaping @Sendable (Int64, Int64) async throws -> RangeReadResult
     ) -> SourceReadSession {
         SourceReadSession(
             backend: .bridged(
                 BridgedReadState(
                     contentLength: contentLength,
+                    mode: mode,
                     requestSizeBytes: max(requestSizeBytes, 1),
                     prefetchLowWatermarkBytes: max(min(prefetchLowWatermarkBytes, requestSizeBytes), 1),
-                    rangeReader: rangeReader,
-                    upgradeResolver: upgradeResolver
+                    rangeReader: rangeReader
                 )
             ),
             startingOffset: startingOffset,
@@ -197,7 +202,17 @@ actor SourceReadSession {
             return .endOfStream
         }
 
-        try await ensureBridgeWindow(state: &state, requiredOffset: offset)
+        do {
+            try await ensureBridgeWindow(state: &state, requiredOffset: offset)
+        } catch HTTPTransportError.ignoredRangeRequest(let status) {
+            // Some hosts honor bytes=0-... but ignore later offsets. Only switch
+            // when the decoder actually needs the block, never during prefetch.
+            guard case .clip(_, let fallback) = state.mode else {
+                throw HTTPTransportError.ignoredRangeRequest(status)
+            }
+            try Task.checkCancellation()
+            backend = .progressive(try await fallback())
+        }
 
         guard case .bridged = backend else {
             return try await read(maxLength: maxLength)
@@ -265,7 +280,8 @@ actor SourceReadSession {
         state: inout BridgedReadState,
         requiredOffset: Int64
     ) async throws -> Bool {
-        let upgradeTarget = try await state.upgradeResolver(requiredOffset)
+        guard case .seek(let resolve) = state.mode else { return false }
+        let upgradeTarget = try await resolve(requiredOffset)
         switch upgradeTarget {
         case .none(let progressiveResetEpoch):
             state.observedProgressiveResetEpoch = progressiveResetEpoch
@@ -303,6 +319,7 @@ actor SourceReadSession {
         }
 
         let nextWindowOffset = activeWindow.endOffsetExclusive
+        if case .clip(let end?, _) = state.mode, nextWindowOffset >= end { return }
         if let contentLength = state.contentLength, nextWindowOffset >= contentLength {
             return
         }

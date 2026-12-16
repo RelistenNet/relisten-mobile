@@ -1483,6 +1483,86 @@ final class GaplessMP3PlayerTests: XCTestCase {
         XCTAssertEqual(outputGraph.totalScheduledDuration(), expectedDuration, accuracy: 0.1)
     }
 
+    func testRemoteClipsSkipTheMiddleOfTheFileEvenWhenPreloadingNext() async throws {
+        let data = makeCBRMP3Data(frameCount: 8_000, bitrateKbps: 128)
+        let loader = StubHTTPDataLoader(data: data, initialProgressiveChunkSize: data.count)
+        let manager = makeHTTPSourceManager(loader: loader)
+        let graph = TestOutputGraph(advanceTimeOnSchedule: true)
+        let player = GaplessMP3Player(sourceManager: manager, outputGraphFactory: { _, _ in graph })
+        var first = httpFixtureSource(id: "intro", path: "show.mp3", byteCount: data.count)
+        first.expectedContentLength = nil
+        first.clipEnd = 2
+        var next = first
+        next.id = "solo"
+        next.clipStart = 180
+        next.clipEnd = 184
+        try await player.prepare(current: first, next: next)
+        XCTAssertTrue(player.play())
+        try await waitForScheduledDuration(graph, atLeast: 5.99)
+        XCTAssertEqual(graph.totalScheduledDuration(), 6, accuracy: 0.05)
+        XCTAssertEqual(loader.progressiveDownloadInvocationCount(), 0)
+        let requests = loader.recordedRangeHeaders()
+        XCTAssertTrue(requests.contains { $0.hasPrefix("bytes=0-") })
+        XCTAssertTrue(requests.contains { !$0.hasPrefix("bytes=0-") })
+        for request in requests {
+            let bounds = request.dropFirst(6).split(separator: "-").compactMap { Int($0) }
+            let start = try XCTUnwrap(bounds.first)
+            let end = try XCTUnwrap(bounds.last)
+            XCTAssertTrue(end < 512_000 || start > 2_500_000, request)
+        }
+        let status = await manager.downloadStatus(for: next)
+        XCTAssertNil(status?.resolvedFileURL)
+        await player.teardown()
+    }
+
+    func testTrimReplayReusesBytesAcrossPlayersForNearbyCuts() async throws {
+        let data = makeCBRMP3Data(frameCount: 8_000, bitrateKbps: 128)
+        let loader = StubHTTPDataLoader(data: data, initialProgressiveChunkSize: data.count)
+        let cache = ClipRangeCache()
+        func preview(_ start: Double, duration: Double) async throws {
+            let manager = MP3SourceManager(cacheMode: .disabled, loader: loader, previewCache: cache)
+            let graph = TestOutputGraph(advanceTimeOnSchedule: true)
+            let player = GaplessMP3Player(sourceManager: manager, outputGraphFactory: { _, _ in graph })
+            var source = httpFixtureSource(id: UUID().uuidString, path: "show.mp3", byteCount: data.count)
+            source.clipStart = start
+            source.clipEnd = start + duration
+            try await player.prepare(current: source, next: nil)
+            XCTAssertTrue(player.play())
+            try await waitForScheduledDuration(graph, atLeast: duration - 0.01)
+            XCTAssertEqual(graph.totalScheduledDuration(), duration, accuracy: 0.05)
+            await player.teardown()
+        }
+        try await preview(170, duration: 10)
+        let requests = loader.recordedRangeHeaders()
+        XCTAssertFalse(requests.isEmpty)
+        try await preview(177, duration: 4)
+        try await preview(176, duration: 4)
+        XCTAssertEqual(loader.recordedRangeHeaders(), requests)
+        XCTAssertEqual(loader.progressiveDownloadInvocationCount(), 0)
+    }
+
+    func testClipFallsBackToOneProgressiveStreamWhenRangesAreIgnored() async throws {
+        try await verifyClipFallback(ignoringRangesFrom: 0)
+        try await verifyClipFallback(ignoringRangesFrom: 1)
+    }
+
+    private func verifyClipFallback(ignoringRangesFrom offset: Int) async throws {
+        let data = makeCBRMP3Data(frameCount: 2_000, bitrateKbps: 128)
+        let loader = StubHTTPDataLoader(data: data, initialProgressiveChunkSize: data.count, ignoringRangesFrom: offset)
+        let graph = TestOutputGraph(advanceTimeOnSchedule: true)
+        let player = GaplessMP3Player(sourceManager: makeHTTPSourceManager(loader: loader), outputGraphFactory: { _, _ in graph })
+        var source = httpFixtureSource(id: "clip", path: "show.mp3", byteCount: data.count)
+        source.clipStart = 35
+        source.clipEnd = 37
+        try await player.prepare(current: source, next: nil)
+        XCTAssertTrue(player.play())
+        try await waitForScheduledDuration(graph, atLeast: 1.99)
+        XCTAssertEqual(graph.totalScheduledDuration(), 2, accuracy: 0.05)
+        XCTAssertEqual(loader.recordedRangeHeaders().count, offset == 0 ? 1 : 2)
+        XCTAssertEqual(loader.progressiveDownloadInvocationCount(), 1)
+        await player.teardown()
+    }
+
     func testClippedSourceReportsAndSchedulesOnlyItsClip() async throws {
         let outputGraph = TestOutputGraph(advanceTimeOnSchedule: true)
         let player = makePlayer(outputGraph: outputGraph)
@@ -1950,6 +2030,7 @@ private final class StubHTTPDataLoader: HTTPDataLoading, @unchecked Sendable {
     private let data: Data
     private let initialProgressiveChunkSize: Int
     private let progressiveFingerprint: CacheFingerprint
+    private let ignoringRangesFrom: Int?
     private let rangeFingerprint: CacheFingerprint
     private let stateQueue = DispatchQueue(label: "StubHTTPDataLoader.state")
     private var progressiveContinuation: AsyncThrowingStream<HTTPDownloadEvent, Error>.Continuation?
@@ -1966,12 +2047,14 @@ private final class StubHTTPDataLoader: HTTPDataLoading, @unchecked Sendable {
         data: Data,
         initialProgressiveChunkSize: Int,
         progressiveFingerprint: CacheFingerprint? = nil,
-        rangeFingerprint: CacheFingerprint? = nil
+        rangeFingerprint: CacheFingerprint? = nil,
+        ignoringRangesFrom: Int? = nil
     ) {
         self.data = data
         self.initialProgressiveChunkSize = min(max(initialProgressiveChunkSize, 0), data.count)
         let defaultFingerprint = CacheFingerprint(contentLength: Int64(data.count))
         self.progressiveFingerprint = progressiveFingerprint ?? defaultFingerprint
+        self.ignoringRangesFrom = ignoringRangesFrom
         self.rangeFingerprint = rangeFingerprint ?? self.progressiveFingerprint
     }
 
@@ -2012,6 +2095,7 @@ private final class StubHTTPDataLoader: HTTPDataLoading, @unchecked Sendable {
             }
 
             let (start, end) = try parseRangeHeader(header, totalBytes: data.count)
+            if let ignoringRangesFrom, start >= ignoringRangesFrom { throw HTTPTransportError.ignoredRangeRequest(200) }
             let result = RangeReadResult(
                 data: data.subdata(in: start..<(end + 1)),
                 fingerprint: rangeFingerprint
@@ -2151,10 +2235,10 @@ private final class StubHTTPDataLoader: HTTPDataLoading, @unchecked Sendable {
               let end = Int(parts[1]),
               start >= 0,
               end >= start,
-              end < totalBytes else {
+              start < totalBytes else {
             throw TestFailure.invalidRangeHeader(header)
         }
-        return (start, end)
+        return (start, min(end, totalBytes - 1))
     }
 }
 

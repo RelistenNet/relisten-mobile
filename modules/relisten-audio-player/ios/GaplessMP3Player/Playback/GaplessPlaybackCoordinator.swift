@@ -26,6 +26,7 @@ actor GaplessPlaybackCoordinator {
     fileprivate struct PreparedTrack: Sendable {
         var source: GaplessPlaybackSource
         var metadata: MP3TrackMetadata
+        var clipTransport: ClipTransport?
     }
 
     private struct PreparedPlayback: Sendable {
@@ -264,9 +265,9 @@ actor GaplessPlaybackCoordinator {
         _ source: GaplessPlaybackSource,
         eventHandler: (@Sendable (GaplessPreparationEvent) -> Void)?
     ) async throws -> PreparedTrack {
-        let (metadataData, fingerprint) = try await sourceManager.metadataData(for: source, eventHandler: eventHandler)
+        let (metadataData, fingerprint, transport) = try await sourceManager.metadataData(for: source, eventHandler: eventHandler)
         let metadata = try parser.parse(source: source, data: metadataData, fingerprint: fingerprint)
-        return PreparedTrack(source: source, metadata: metadata)
+        return PreparedTrack(source: source, metadata: metadata, clipTransport: transport)
     }
 
     /// Builds producers for the current and next tracks, then drains them in sequence
@@ -736,6 +737,11 @@ private final class TrackPCMProducer: @unchecked Sendable {
             for: track.source,
             startingOffset: seekPlan.byteOffset,
             contentLength: track.metadata.fingerprint.contentLength,
+            clipTransport: track.clipTransport,
+            // This estimate limits prefetch only. Decoded frames determine the cut.
+            clipEndOffset: track.source.clipEnd.map {
+                TrackSeekPlanner.plan(metadata: track.metadata, startTime: $0).byteOffset
+            },
             allowsParallelRangeRequests: allowsParallelRangeRequests,
             readIntent: fileStartTime > 0 ? .seekStart : .normalStart,
             rangeRequestSizeBytes: rangeRequestSizeBytes,

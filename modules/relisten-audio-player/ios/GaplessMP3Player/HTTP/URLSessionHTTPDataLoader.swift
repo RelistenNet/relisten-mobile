@@ -268,8 +268,8 @@ struct URLSessionHTTPDataLoader: HTTPDataLoading {
         }
     }
 
-    /// Performs a one-shot range request, primarily for seeks that land beyond the
-    /// currently downloaded progressive prefix.
+    /// Check headers before reading the body. Some origins answer Range with
+    /// a whole recording, which the caller can stream progressively instead.
     func rangeRequest(
         for request: URLRequest,
         retryPolicy: GaplessHTTPRetryPolicy,
@@ -297,10 +297,19 @@ struct URLSessionHTTPDataLoader: HTTPDataLoading {
             )
 
             do {
-                let (data, response) = try await session.data(for: request)
+                let (bytes, response) = try await session.bytes(for: request)
+                defer { bytes.task.cancel() }
                 let httpResponse = try validateHTTPResponse(response)
-                eventHandler?(makeTransportEvent(kind: .responseReceived, request: request, response: httpResponse, attempt: attempt, cumulativeBytes: Int64(data.count)))
+                eventHandler?(makeTransportEvent(kind: .responseReceived, request: request, response: httpResponse, attempt: attempt, cumulativeBytes: 0))
                 try validateRangeStatus(httpResponse.statusCode, request: request)
+                let count = try validatedRangeLength(httpResponse, request: request)
+                var data = Data()
+                data.reserveCapacity(min(count, 1_048_576))
+                for try await byte in bytes {
+                    guard data.count < count else { throw URLError(.badServerResponse) }
+                    data.append(byte)
+                }
+                guard data.count == count else { throw URLError(.networkConnectionLost) }
 
                 eventHandler?(
                     HTTPTransportLogEvent(
@@ -435,6 +444,20 @@ struct URLSessionHTTPDataLoader: HTTPDataLoading {
             throw HTTPTransportError.ignoredRangeRequest(statusCode)
         }
         throw HTTPTransportError.unexpectedStatus(statusCode)
+    }
+
+    private func validatedRangeLength(_ response: HTTPURLResponse, request: URLRequest) throws -> Int {
+        guard let total = response.contentLengthFromHeaders,
+              let header = request.value(forHTTPHeaderField: "Range"),
+              header.hasPrefix("bytes=") else { throw URLError(.badServerResponse) }
+        let bounds = header.dropFirst(6).split(separator: "-")
+        guard bounds.count == 2, let start = Int64(bounds[0]), let end = Int64(bounds[1]),
+              start >= 0, start < total, end >= start else { throw URLError(.badServerResponse) }
+        let last = min(end, total - 1)
+        guard response.value(forHTTPHeaderField: "Content-Range")?.lowercased() == "bytes \(start)-\(last)/\(total)" else {
+            throw URLError(.badServerResponse)
+        }
+        return Int(last - start + 1)
     }
 
     private func makeTransportEvent(

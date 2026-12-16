@@ -478,6 +478,7 @@ private final class ClipPreview {
     private var preparation: Task<Void, Never>?
     private var startTime: TimeInterval = 0
     private var cacheDirectory: URL?
+    private var recentPreview: (url: URL, time: Date, ranges: ClipRangeCache)?
 
     var position: Double? {
         guard let active, active.isPlaying || active.playbackPhase == .paused else { return nil }
@@ -499,11 +500,16 @@ private final class ClipPreview {
             promise.reject("invalid_range", "Invalid preview range")
             return
         }
-        // Each player clears its cache directory on creation. Never share the
-        // queue player's cache or a directory still in use by a prior preview.
+        // Reuse only compressed bytes. Each preview owns its playback state
+        // and temporary files, even while a prior preview is tearing down.
+        if recentPreview?.url != url || (recentPreview?.time.timeIntervalSinceNow ?? 0) < -60 {
+            recentPreview = (url, Date(), ClipRangeCache())
+        }
+        recentPreview?.time = Date()
         let id = UUID().uuidString
         let directory = FileManager.default.temporaryDirectory.appendingPathComponent("Trim-\(id)")
-        let audio = GaplessMP3Player(cacheDirectory: directory, cacheMode: .disabled)
+        let manager = MP3SourceManager(cacheDirectory: directory, cacheMode: .disabled, previewCache: recentPreview?.ranges)
+        let audio = GaplessMP3Player(sourceManager: manager)
         cacheDirectory = directory
         active = audio
         startTime = start
