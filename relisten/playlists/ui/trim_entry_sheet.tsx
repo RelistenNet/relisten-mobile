@@ -14,13 +14,14 @@ import {
   Platform,
   ScrollView,
   TextInput,
+  Text,
+  StyleSheet,
   View,
   Pressable,
   Keyboard,
   ActivityIndicator,
 } from 'react-native';
 import { nativeMenuIcons } from '@/relisten/components/menus/native_menu_icons';
-import { RelistenButton } from '@/relisten/components/relisten_button';
 import { RelistenText } from '@/relisten/components/relisten_text';
 import { useRelistenPlayerCurrentTrack } from '@/relisten/player/relisten_player_queue_hooks';
 import { setEntryRange } from '@/relisten/playlists/playlist_actions';
@@ -30,6 +31,7 @@ import {
   isTrimmed,
   parseTypedTime,
   PREVIEW_MS,
+  REPLAY_MS,
   snapRange,
 } from '@/relisten/playlists/playlist_ranges';
 import { toastEdit } from '@/relisten/playlists/ui/playlist_toast';
@@ -115,7 +117,10 @@ function TrimEditor({
         )
       : undefined;
 
-  const { playingSide, position, listen, stop } = useTrimPreview(row.sourceTrack!, source);
+  const { playingSide, position, listen, stop, replayEnd } = useTrimPreview(
+    row.sourceTrack!,
+    source
+  );
   const playheadMs = playingSide ? position : (position ?? queuePosition);
   // The navigation bar can save while a field still has focus. Always derive
   // the preview and the saved value from the same input.
@@ -128,10 +133,20 @@ function TrimEditor({
   const preview = input && seconds != null ? adjusted(input.end, seconds * 1000) : draft;
   const start = preview.startMs ?? 0;
   const finish = Math.min(preview.endMs ?? durationMs, durationMs);
-  const setEnd = (end: RangeEnd, ms: number) => {
-    if (playingSide || position != null) stop();
+  const setEnd = (side: RangeEnd, ms: number, nudge = false) => {
+    const next = snapRange(
+      side === 'start' ? ms : start,
+      side === 'end' ? ms : finish,
+      durationMs,
+      side
+    );
     setInput(null);
-    setDraft(snapRange(end === 'start' ? ms : start, end === 'end' ? ms : finish, durationMs, end));
+    setDraft(next);
+    if (nudge && side === 'end' && replayEnd) {
+      replayEnd(next.startMs ?? 0, next.endMs ?? durationMs);
+    } else if (playingSide || position != null) {
+      stop();
+    }
   };
   const shortClip = finish - start <= PREVIEW_MS;
   const invalid =
@@ -257,10 +272,10 @@ function TrimEditor({
               }}
               onCommit={() => commit(side)}
               playheadMs={playheadMs}
-              onSet={(ms) => setEnd(side, ms)}
+              onSet={(ms, nudge) => setEnd(side, ms, nudge)}
               preview={
                 listen && {
-                  play: () => void listen(side, start, finish),
+                  play: () => listen(side, start, finish),
                   label: shortClip ? 'Play clip' : side === 'start' ? 'First 10s' : 'Last 10s',
                   active,
                   loading: active && position == null,
@@ -278,23 +293,26 @@ function TrimEditor({
 
         {listen && !invalid && (
           <RelistenText className="mt-4 text-center text-sm text-gray-400">
-            {shortClip
-              ? 'The preview plays your entire clip.'
-              : `The end preview stops at ${trackDuration(finish / 1000)}.`}
+            {replayEnd
+              ? `Tap −1s or +1s to replay the last ${REPLAY_MS / 1000} seconds.`
+              : shortClip
+                ? 'The preview plays your entire clip.'
+                : `The end preview stops at ${trackDuration(finish / 1000)}.`}
           </RelistenText>
         )}
         {isTrimmed(preview) && (
-          <RelistenButton
-            className="mt-6"
-            intent="outline"
+          <Pressable
+            className="mt-3 h-11 flex-row items-center justify-center gap-2 active:opacity-60"
+            accessibilityRole="button"
             onPress={() => {
               stop();
               setInput(null);
               setDraft({ startMs: null, endMs: null });
             }}
           >
-            Clear Trim
-          </RelistenButton>
+            <Ionicons name="refresh-outline" size={17} color="#b6c5c9" />
+            <Text style={[styles.action, { color: '#b6c5c9' }]}>Clear Trim</Text>
+          </Pressable>
         )}
       </ScrollView>
     </>
@@ -319,7 +337,7 @@ function EndRow({
   onChange: (text: string) => void;
   onCommit: () => void;
   playheadMs?: number;
-  onSet: (ms: number) => void;
+  onSet: (ms: number, nudge?: boolean) => void;
   preview?: {
     play: () => void;
     label: string;
@@ -330,22 +348,35 @@ function EndRow({
 }) {
   const label = side === 'start' ? 'Start' : 'End';
   const canUseNow = playheadMs != null && playheadMs >= min && playheadMs <= max;
+  const [focused, setFocused] = useState(false);
   return (
-    <View className="mt-4 gap-2">
-      <View className="flex-row items-center gap-3">
-        <RelistenText className="w-12 text-base font-semibold">{label}</RelistenText>
-        <TextInput
-          accessibilityLabel={`${label} time`}
-          className="h-11 flex-1 rounded-xl bg-relisten-blue-800 px-3 text-lg text-white tabular-nums"
-          value={text ?? trackDuration(time / 1000)}
-          onChangeText={onChange}
-          onEndEditing={onCommit}
-          keyboardType="numbers-and-punctuation"
-          returnKeyType="done"
-          selectTextOnFocus
-          cursorColor={RelistenBlue[400]}
-          selectionColor={RelistenBlue[600]}
-        />
+    <View style={[styles.section, side === 'end' && styles.divider]}>
+      <View style={styles.row}>
+        <RelistenText className="w-12 font-semibold">{label}</RelistenText>
+        <View style={[styles.field, focused && styles.focused]}>
+          <TextInput
+            accessibilityLabel={`${label} time`}
+            accessibilityHint="Enter minutes and seconds."
+            style={styles.time}
+            value={text ?? trackDuration(time / 1000)}
+            onChangeText={onChange}
+            onFocus={() => setFocused(true)}
+            onBlur={() => setFocused(false)}
+            onEndEditing={onCommit}
+            keyboardType="numbers-and-punctuation"
+            returnKeyType="done"
+            selectTextOnFocus
+            cursorColor={RelistenBlue[400]}
+            selectionColor={RelistenBlue[600]}
+          />
+          <View pointerEvents="none" style={styles.pencil}>
+            <Ionicons
+              name="pencil-outline"
+              color={focused ? RelistenBlue[300] : '#9bb1b7'}
+              size={17}
+            />
+          </View>
+        </View>
         {preview && (
           <Pressable
             accessibilityRole="button"
@@ -354,53 +385,134 @@ function EndRow({
             }
             disabled={preview.disabled}
             onPress={preview.play}
-            className="h-11 w-32 flex-row items-center justify-center gap-2 rounded-xl bg-relisten-blue-700 active:opacity-60"
+            style={({ pressed }) => [
+              styles.play,
+              preview.active && styles.playing,
+              (pressed || preview.disabled) && styles.dim,
+            ]}
           >
             {preview.loading ? (
               <ActivityIndicator size="small" color="white" />
             ) : (
               <Ionicons name={preview.active ? 'stop' : 'play'} color="white" size={16} />
             )}
-            <RelistenText className="font-semibold">
-              {preview.active ? 'Stop' : preview.label}
-            </RelistenText>
+            <Text style={styles.action}>{preview.active ? 'Stop' : preview.label}</Text>
           </Pressable>
         )}
       </View>
-      <View className="flex-row items-center gap-1.5">
-        {[-10, -1, 1, 10].map((delta) => {
-          const disabled = delta < 0 ? time <= min : time >= max;
-          return (
-            <Pressable
-              key={delta}
-              accessibilityRole="button"
-              accessibilityLabel={`Move ${side} ${Math.abs(delta)} ${Math.abs(delta) === 1 ? 'second' : 'seconds'} ${delta < 0 ? 'earlier' : 'later'}`}
-              disabled={disabled}
-              onPress={() => {
-                Keyboard.dismiss();
-                onSet(time + delta * 1000);
-              }}
-              className={`h-11 flex-1 items-center justify-center rounded-xl bg-relisten-blue-800 active:opacity-60 ${disabled ? 'opacity-40' : ''}`}
-            >
-              <RelistenText className="font-semibold tabular-nums">
-                {delta > 0 ? '+' : ''}
-                {delta}s
-              </RelistenText>
-            </Pressable>
-          );
-        })}
+      <View style={styles.row}>
+        <View style={styles.steps}>
+          {[-10, -1, 1, 10].map((delta, index) => {
+            const disabled = delta < 0 ? time <= min : time >= max;
+            const deltaLabel = `${delta > 0 ? '+' : '−'}${Math.abs(delta)}s`;
+            return (
+              <Pressable
+                key={delta}
+                accessibilityRole="button"
+                accessibilityLabel={`Move ${side} ${Math.abs(delta)} ${Math.abs(delta) === 1 ? 'second' : 'seconds'} ${delta < 0 ? 'earlier' : 'later'}`}
+                disabled={disabled}
+                onPress={() => {
+                  Keyboard.dismiss();
+                  onSet(time + delta * 1000, true);
+                }}
+                style={({ pressed }) => [styles.step, pressed && styles.pressed]}
+              >
+                {index > 0 && <View style={styles.separator} />}
+                <Text
+                  numberOfLines={1}
+                  adjustsFontSizeToFit
+                  style={[styles.action, disabled && styles.dim]}
+                >
+                  {deltaLabel}
+                </Text>
+              </Pressable>
+            );
+          })}
+        </View>
         {(preview || playheadMs != null) && (
           <Pressable
             accessibilityRole="button"
             accessibilityLabel={`Set ${side} to now`}
             disabled={!canUseNow}
             onPress={() => canUseNow && onSet(playheadMs)}
-            className={`h-11 items-center justify-center rounded-xl bg-relisten-blue-800 px-3 active:opacity-60 ${canUseNow ? '' : 'opacity-40'}`}
+            style={({ pressed }) => [styles.now, (!canUseNow || pressed) && styles.dim]}
           >
-            <RelistenText className="font-semibold">Set to Now</RelistenText>
+            <Text style={[styles.action, styles.nowLabel]}>Set to Now</Text>
           </Pressable>
         )}
       </View>
     </View>
   );
 }
+
+const styles = StyleSheet.create({
+  section: { gap: 12, paddingTop: 16 },
+  divider: { marginTop: 16, borderTopWidth: StyleSheet.hairlineWidth, borderColor: '#365058' },
+  row: { flexDirection: 'row', alignItems: 'center', gap: 14 },
+  field: {
+    flex: 1,
+    borderBottomWidth: 1,
+    borderColor: '#58767d',
+    flexDirection: 'row',
+    alignItems: 'center',
+  },
+  focused: { borderColor: RelistenBlue[300] },
+  time: {
+    flex: 1,
+    height: 44,
+    fontSize: 22,
+    fontVariant: ['tabular-nums'],
+    fontWeight: '500',
+    color: '#fff',
+    paddingLeft: 3,
+    paddingRight: 22,
+    paddingVertical: 0,
+  },
+  pencil: { position: 'absolute', right: 4 },
+  action: {
+    color: '#fff',
+    fontSize: 16,
+    fontWeight: '600',
+    fontVariant: ['tabular-nums'],
+    textAlign: 'center',
+  },
+  play: {
+    width: '34%',
+    minWidth: 100,
+    maxWidth: 120,
+    minHeight: 44,
+    borderRadius: 24,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 7,
+    backgroundColor: RelistenBlue[700],
+  },
+  playing: { backgroundColor: RelistenBlue[600] },
+  dim: { opacity: 0.42 },
+  steps: {
+    flex: 1,
+    flexDirection: 'row',
+    backgroundColor: '#10353e',
+    borderRadius: 12,
+    overflow: 'hidden',
+  },
+  step: { minHeight: 44, flex: 1, alignItems: 'center', justifyContent: 'center' },
+  pressed: { backgroundColor: RelistenBlue[700] },
+  separator: {
+    position: 'absolute',
+    left: 0,
+    height: 20,
+    width: StyleSheet.hairlineWidth,
+    backgroundColor: '#52727a',
+  },
+  now: {
+    minHeight: 44,
+    width: '34%',
+    minWidth: 100,
+    maxWidth: 120,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  nowLabel: { color: RelistenBlue[200] },
+});

@@ -114,9 +114,11 @@ export function isContinuous(
 }
 
 export const PREVIEW_MS = 10_000;
+export const REPLAY_MS = 4000;
 
-/** Listen to the first or last ten seconds inside the unsaved selection. */
-export function previewWindow(side: 'start' | 'end', start: number, end: number) {
+/** A nudge replays just the new cut. Never preview audio outside the draft. */
+export function previewWindow(side: 'start' | 'end' | 'replay', start: number, end: number) {
+  if (side === 'replay') return { start: Math.max(start, end - REPLAY_MS), end };
   return side === 'start'
     ? { start, end: Math.min(end, start + PREVIEW_MS) }
     : { start: Math.max(start, end - PREVIEW_MS), end };

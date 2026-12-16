@@ -58,6 +58,8 @@ describe('playlist ranges', () => {
 
 it('previews only kept audio up to the draft cut, including short clips and fractional times', () => {
   expect(previewWindow('end', 1170000, 1450250)).toEqual({ start: 1440250, end: 1450250 });
+  // Moving the end by a second cues a shorter replay at the new cut.
+  expect(previewWindow('replay', 1170000, 1451250)).toEqual({ start: 1447250, end: 1451250 });
   for (const side of ['start', 'end'] as const) {
     expect(previewWindow(side, 1170000, 1176500)).toEqual({ start: 1170000, end: 1176500 });
   }
