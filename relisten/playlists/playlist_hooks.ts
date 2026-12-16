@@ -167,6 +167,7 @@ export interface PlaylistRowEntry {
 }
 
 export interface PlaylistRowGroup {
+  crossfadeMs?: number;
   segment: SegmentState;
   entries: PlaylistRowEntry[];
   /** The group's description, sanitized for rendering. */
@@ -202,6 +203,7 @@ const DISPLAYED_ENTRY_FIELDS = [
 /** The playlist's groups in order, with each entry's catalog track and whether it can play. */
 export function usePlaylistGroups(playlistId: string): PlaylistRowGroup[] {
   const realm = useRealm();
+  const crossfadeMs = useObject(Playlist, playlistId)?.crossfadeMs ?? undefined;
   const segments = useQuery(
     {
       type: PlaylistSegment,
@@ -222,8 +224,9 @@ export function usePlaylistGroups(playlistId: string): PlaylistRowGroup[] {
   const { availability, tracks } = useCatalogTracks(trackIds);
 
   return useMemo(
-    () => buildRowGroups(realm, segments, entries, catalogViewOf(availability, tracks)),
-    [realm, segments, entries, availability, tracks]
+    () =>
+      buildRowGroups(realm, segments, entries, catalogViewOf(availability, tracks), crossfadeMs),
+    [realm, segments, entries, availability, tracks, crossfadeMs]
   );
 }
 
@@ -243,7 +246,8 @@ function useStableIds(ids: Iterable<string>): string[] {
  * catalog loads its tracks, like a stored playlist's.
  */
 export function useSnapshotRowGroups(
-  segments: PlaylistSnapshotResponse['segments']
+  segments: PlaylistSnapshotResponse['segments'],
+  crossfadeMs?: number
 ): PlaylistRowGroup[] {
   const realm = useRealm();
   const snapshot = useMemo(() => snapshotRows(segments), [segments]);
@@ -252,6 +256,7 @@ export function useSnapshotRowGroups(
   return useMemo(() => {
     const catalog = catalogViewOf(availability, tracks);
     return orderedGroups(snapshot.states).map((group) => ({
+      crossfadeMs,
       segment: group.segment,
       descriptionMarkdown: snapshot.markdown(group.segment.segmentId, { kind: 'segment' }),
       entries: group.entries.map((entry) =>
@@ -262,7 +267,7 @@ export function useSnapshotRowGroups(
         )
       ),
     }));
-  }, [realm, snapshot, availability, tracks]);
+  }, [realm, snapshot, availability, tracks, crossfadeMs]);
 }
 
 /**
@@ -411,7 +416,8 @@ function buildRowGroups(
   realm: Realm,
   segments: Iterable<PlaylistSegment>,
   entries: Iterable<PlaylistEntry>,
-  catalog: CatalogView
+  catalog: CatalogView,
+  crossfadeMs?: number
 ): PlaylistRowGroup[] {
   const segmentRows = new Map([...segments].map((s) => [s.segmentId, s]));
   const entryRows = new Map([...entries].map((e) => [e.entryId, e]));
@@ -425,6 +431,7 @@ function buildRowGroups(
 
   return groups.map(({ segment, entries: groupEntries }) => ({
     segment,
+    crossfadeMs,
     descriptionMarkdown: markdownOf(segmentRows.get(segment.segmentId)),
     entries: groupEntries.map((entry) =>
       rowEntry(entry, catalog, markdownOf(entryRows.get(entry.entryId)))
@@ -477,7 +484,11 @@ export function summarizePlaylist(groups: PlaylistRowGroup[]): PlaylistSummary {
  * out. Its length is what the entries play: a trimmed entry counts its range.
  */
 function summarizeTracks(
-  entries: Iterable<{ trackId: string; track: SourceTrack | null; range: EntryRange }>
+  entries: Iterable<{
+    trackId: string;
+    track: SourceTrack | null;
+    range: EntryRange;
+  }>
 ): PlaylistSummary {
   let durationSeconds = 0;
   let downloadable = 0;

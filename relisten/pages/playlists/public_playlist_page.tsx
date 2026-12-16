@@ -43,7 +43,9 @@ const NO_SEGMENTS: PublicPlaylistSnapshot['segments'] = [];
  * already in the listener's library, one they made or follow, opens as that.
  */
 export default function PublicPlaylistPage() {
-  const { publicCode: rawCode } = useLocalSearchParams<{ publicCode: string }>();
+  const { publicCode: rawCode } = useLocalSearchParams<{
+    publicCode: string;
+  }>();
   const publicCode = rawCode?.toLowerCase() ?? '';
   const realm = useRealm();
   const groupSegment = useGroupSegment();
@@ -55,7 +57,10 @@ export default function PublicPlaylistPage() {
   const search = usePlaylistSearch();
 
   const snapshot = load.state === 'ready' ? load.snapshot : undefined;
-  const groups = useSnapshotRowGroups(snapshot?.segments ?? NO_SEGMENTS);
+  const groups = useSnapshotRowGroups(
+    snapshot?.segments ?? NO_SEGMENTS,
+    snapshot?.metadata.crossfade_ms
+  );
   const downloads = useRemovePlaylistDownloads(groups);
   usePlaylistHydration(snapshot?.playlist_id ?? '', groups, online);
 

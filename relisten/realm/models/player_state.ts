@@ -15,6 +15,7 @@ export interface PlayerQueueEntryProps {
   /** The trimmed part of the file the occurrence plays, in ms into the file. */
   startMs?: number | null;
   endMs?: number | null;
+  crossfadeMs?: number | null;
 }
 
 export interface PlayerShuffleOrderProps {
@@ -54,6 +55,7 @@ export class PlayerQueueEntry
       segmentInstanceId: 'string?',
       startMs: 'int?',
       endMs: 'int?',
+      crossfadeMs: 'int?',
     },
   };
 
@@ -64,6 +66,7 @@ export class PlayerQueueEntry
   segmentInstanceId?: string | null;
   startMs?: number | null;
   endMs?: number | null;
+  crossfadeMs?: number | null;
 }
 
 export class PlayerShuffleOrder extends Realm.Object<PlayerShuffleOrder> {
@@ -158,7 +161,8 @@ export class PlayerState extends Realm.Object<PlayerState> {
             (entry.segmentInstanceId ?? null) !==
               (props.queueEntries[index].segmentInstanceId ?? null) ||
             (entry.startMs ?? null) !== (props.queueEntries[index].startMs ?? null) ||
-            (entry.endMs ?? null) !== (props.queueEntries[index].endMs ?? null)
+            (entry.endMs ?? null) !== (props.queueEntries[index].endMs ?? null) ||
+            (entry.crossfadeMs ?? null) !== (props.queueEntries[index].crossfadeMs ?? null)
         );
       if (queueChanged) {
         updates.queueEntries = props.queueEntries;

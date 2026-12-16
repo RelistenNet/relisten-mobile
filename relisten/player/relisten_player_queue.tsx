@@ -1,3 +1,5 @@
+import { DEFAULT_CROSSFADE_MS } from '@/relisten/playlists/sync/playlist_wire';
+import { trackDuration } from '@/relisten/util/duration';
 import { RelistenStreamable } from '@/modules/relisten-audio-player';
 import { nativePlayer } from '@/modules/relisten-audio-player';
 import { addPlayerListeners } from '@/relisten/player/native_playback_state_hooks';
@@ -53,6 +55,29 @@ export interface PlaylistQueueContext {
    */
   startMs?: number;
   endMs?: number;
+  /** Defined for a playlist run, absent for individually queued tracks. */
+  crossfadeMs?: number;
+}
+
+/** Decide at preload time so shuffle, repeat and queue edits use the audible order. */
+export function transitionMs(from: PlayerQueueTrack | undefined, to: PlayerQueueTrack): number {
+  if (!from || from.identifier === to.identifier) return 0;
+  const a = from.playlistContext;
+  const b = to.playlistContext;
+  const sameTrack = from.sourceTrack.uuid === to.sourceTrack.uuid;
+  if (sameTrack && a?.endMs != null && a.endMs === b?.startMs) return 0;
+  const trimmed = a?.endMs != null || b?.startMs != null;
+  if (
+    !sameTrack &&
+    !trimmed &&
+    from.sourceTrack.sourceUuid === to.sourceTrack.sourceUuid &&
+    from.sourceTrack.trackPosition + 1 === to.sourceTrack.trackPosition
+  )
+    return 0;
+  if (a?.crossfadeMs != null && b?.crossfadeMs != null && a.playlistId === b.playlistId) {
+    return b.crossfadeMs;
+  }
+  return trimmed ? DEFAULT_CROSSFADE_MS : 0;
 }
 
 export class PlayerQueueTrack {
@@ -61,6 +86,11 @@ export class PlayerQueueTrack {
 
   renewIdentifier() {
     this.identifier = nextQueueTrackId();
+  }
+
+  get durationLabel() {
+    const length = this.playbackDuration;
+    return length != null ? trackDuration(length) : this.sourceTrack.humanizedDuration;
   }
 
   /** Where playback starts in the file, in seconds: 0 unless the entry was trimmed. */
@@ -204,6 +234,7 @@ export class RelistenPlayerQueue {
   private _repeatState = PlayerRepeatState.REPEAT_OFF;
 
   private _nextTrack?: PlayerQueueTrack;
+  private nextFadeMs = 0;
   private _nextTrackIndex?: number;
 
   private originalTracks: PlayerQueueTrack[] = [];
@@ -718,10 +749,14 @@ ${indentString(tracks)}
       `[recalculateNextTrack] ${newNextTrack?.identifier}, ${prevNextTrack?.identifier}, ${this.player.playbackIntentStarted}`
     );
 
-    if (newNextTrack?.identifier !== prevNextTrack?.identifier) {
+    const fade = newNextTrack ? transitionMs(this.currentTrack, newNextTrack) : 0;
+    if (newNextTrack?.identifier !== prevNextTrack?.identifier || fade !== this.nextFadeMs) {
+      this.nextFadeMs = fade;
       if (newNextTrack) {
         try {
-          this.player.setNextStream(newNextTrack.toStreamable(this.player.enableStreamingCache));
+          const stream = newNextTrack.toStreamable(this.player.enableStreamingCache);
+          if (fade > 0) stream.crossfadeMs = fade;
+          this.player.setNextStream(stream);
         } catch (error) {
           logger.warn('Next queue track has no playable URL; clearing native preload.', error);
           this.player.setNextStream(undefined);
@@ -939,6 +974,7 @@ ${indentString(tracks)}
         segmentInstanceId: track.playlistContext?.segmentInstanceId ?? null,
         startMs: track.playlistContext?.startMs ?? null,
         endMs: track.playlistContext?.endMs ?? null,
+        crossfadeMs: track.playlistContext?.crossfadeMs ?? null,
       })),
       shuffleOrder:
         this.shuffleState === PlayerShuffleState.SHUFFLE_ON
@@ -1014,6 +1050,7 @@ ${indentString(tracks)}
             segmentInstanceId: entry.segmentInstanceId,
             startMs: entry.startMs ?? undefined,
             endMs: entry.endMs ?? undefined,
+            crossfadeMs: entry.crossfadeMs ?? undefined,
           };
         }
         tracksByEntryId.set(entry.id, track);

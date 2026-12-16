@@ -298,6 +298,7 @@ const NO_PLAYLIST_CONTEXT = {
   segmentInstanceId: null,
   startMs: null,
   endMs: null,
+  crossfadeMs: null,
 };
 
 describe('direct schema-16 offline upgrade', () => {

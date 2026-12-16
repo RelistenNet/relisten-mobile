@@ -13,7 +13,7 @@ vi.mock('@/relisten/util/logging', () => ({
   log: { debug: vi.fn(), extend: () => ({ debug: vi.fn(), warn: vi.fn() }) },
 }));
 
-import { RelistenPlayerQueue, PlayerQueueTrack } from './relisten_player_queue';
+import { RelistenPlayerQueue, PlayerQueueTrack, transitionMs } from './relisten_player_queue';
 import type { RelistenPlayer } from './relisten_player';
 import type { SourceTrack } from '@/relisten/realm/models/source_track';
 
@@ -27,8 +27,8 @@ describe('trimmed playlist occurrences', () => {
     supportsOfflineDownload: () => false,
   } as unknown as SourceTrack;
 
-  function trimmed(startMs?: number, endMs?: number) {
-    const track = new PlayerQueueTrack(sourceTrack, 'Scarlet Begonias', '', '', '', '');
+  function trimmed(startMs?: number, endMs?: number, source = sourceTrack) {
+    const track = new PlayerQueueTrack(source, 'Scarlet Begonias', '', '', '', '');
     track.playlistContext = {
       playlistId: 'p',
       entryId: 'e',
@@ -59,6 +59,33 @@ describe('trimmed playlist occurrences', () => {
     expect(clip.toStreamable(false)).toMatchObject({ startMs: 60_000, endMs: 180_000 });
     expect(clip.newOccurrence().playlistContext).toMatchObject({ startMs: 60_000, endMs: 180_000 });
     expect(trimmed().toStreamable(false).startMs).toBeUndefined();
+  });
+
+  it('fades skips and different recordings but keeps exact chapter boundaries and segues continuous', () => {
+    const first = trimmed(10_000, 90_000, {
+      ...sourceTrack,
+      sourceUuid: 'tape',
+      trackPosition: 1,
+    } as SourceTrack);
+    const next = trimmed(90_000);
+    first.playlistContext!.crossfadeMs = next.playlistContext!.crossfadeMs = 8000;
+    expect(transitionMs(first, next)).toBe(0);
+    next.playlistContext!.startMs = 100_000;
+    expect(transitionMs(first, next)).toBe(8000);
+    next.playlistContext!.crossfadeMs = 0;
+    expect(transitionMs(first, next)).toBe(0);
+    const segue = trimmed(undefined, undefined, {
+      ...sourceTrack,
+      uuid: 'fire',
+      sourceUuid: 'tape',
+      trackPosition: 2,
+    } as SourceTrack);
+    segue.playlistContext!.crossfadeMs = 4000;
+    first.playlistContext!.endMs = undefined;
+
+    expect(transitionMs(first, segue)).toBe(0);
+    segue.sourceTrack.sourceUuid = 'another tape';
+    expect(transitionMs(first, segue)).toBe(4000);
   });
 
   it('saves the range with the queue', () => {

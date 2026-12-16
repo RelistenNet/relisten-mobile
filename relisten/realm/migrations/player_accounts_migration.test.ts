@@ -162,6 +162,7 @@ describe('player and accounts Realm upgrades', () => {
         segmentInstanceId: null,
         startMs: null,
         endMs: null,
+        crossfadeMs: null,
       })),
     });
     expect(reopened.objects(UserFavorite)).toHaveLength(1);

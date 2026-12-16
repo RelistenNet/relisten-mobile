@@ -1,3 +1,4 @@
+import { rangeLabel } from '@/relisten/playlists/playlist_ranges';
 import Flex from '@/relisten/components/flex';
 import {
   useNativeActiveTrackDownloadProgress,
@@ -48,6 +49,10 @@ export function ScrubberRow({
   const currentTrack = useRelistenPlayerCurrentTrack();
   const source = usePlaybackSource();
   const offset = source === PlaybackSource.Sonos ? 0 : (currentTrack?.clipStartSeconds ?? 0);
+  const range =
+    source !== PlaybackSource.Sonos && currentTrack?.playlistContext
+      ? rangeLabel(currentTrack.playlistContext, currentTrack.sourceTrack.duration ?? undefined)
+      : null;
   const displayedTime = trackDuration(
     timeDisplay === 'remaining' ? Math.max(0, duration - elapsed) : offset + duration
   );
@@ -172,10 +177,20 @@ export function ScrubberRow({
           >
             {trackDuration(offset + elapsed)}
           </Text>
+          {range && (
+            <Text
+              numberOfLines={1}
+              className="mx-2 shrink text-sm text-relisten-blue-200 tabular-nums"
+            >
+              Clip {range}
+            </Text>
+          )}
           <Pressable
             onPress={playbackTimePreference.toggle}
             accessibilityRole="button"
-            accessibilityLabel={timeDisplay === 'remaining' ? 'Remaining time' : 'Total duration'}
+            accessibilityLabel={
+              timeDisplay === 'remaining' ? 'Remaining time' : range ? 'Clip end' : 'Total duration'
+            }
             accessibilityValue={{ text: displayedTime }}
             accessibilityHint={`Switch to ${timeDisplay === 'remaining' ? 'total duration' : 'remaining time'}.`}
             style={{

@@ -356,10 +356,12 @@ export const PlaylistTrackRow = memo(function PlaylistTrackRow({
             )}
             {range && (
               <RelistenText
-                className={tw('text-sm text-gray-400', { 'opacity-60': !canPlay })}
+                className={tw('mt-0.5 text-sm text-relisten-blue-200 tabular-nums', {
+                  'opacity-60': !canPlay,
+                })}
                 numberOfLines={1}
               >
-                {range}
+                Clip {range}
               </RelistenText>
             )}
             <StatusLine row={row} online={online} />

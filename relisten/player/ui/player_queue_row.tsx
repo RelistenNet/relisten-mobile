@@ -1,3 +1,4 @@
+import { rangeLabel } from '@/relisten/playlists/playlist_ranges';
 import { TrackDuration } from '@/relisten/components/track_duration';
 import { RelistenText } from '@/relisten/components/relisten_text';
 import {
@@ -55,6 +56,7 @@ function QueueTrackRow({
   const stackMetadata = fontScale > 1.2;
   const { isFirst, isLast, queueIndex, queueTrack } = entry;
   const sourceTrack = queueTrack.sourceTrack;
+  const range = rangeLabel(queueTrack.playlistContext ?? {}, sourceTrack.duration ?? undefined);
   const performanceLabel = playerTrackAccessibilityLabel(sourceTrack);
 
   return (
@@ -62,7 +64,9 @@ function QueueTrackRow({
       <View className="min-h-[62px] flex-row items-center py-1 pl-3">
         <TouchableOpacity
           accessibilityHint={playbackHint}
-          accessibilityLabel={`${performanceLabel}, ${sourceTrack.humanizedDuration}`}
+          accessibilityLabel={[performanceLabel, range, queueTrack.durationLabel]
+            .filter(Boolean)
+            .join(', ')}
           accessibilityRole="button"
           className="min-w-0 flex-1 py-1"
           onPress={() => {
@@ -76,6 +80,14 @@ function QueueTrackRow({
           >
             {sourceTrack.title}
           </RelistenText>
+          {range && (
+            <RelistenText
+              numberOfLines={1}
+              className="mt-0.5 text-sm text-relisten-blue-200 tabular-nums"
+            >
+              {range}
+            </RelistenText>
+          )}
           {/* Reserve the date at normal sizes; stack it when both labels need room to wrap. */}
           <View className={`mt-[3px] min-w-0 ${stackMetadata ? '' : 'flex-row items-baseline'}`}>
             <RelistenText
@@ -92,7 +104,7 @@ function QueueTrackRow({
         </TouchableOpacity>
         <SourceTrackOfflineIndicator state={offlineIndicatorState(sourceTrack.offlineInfo)} />
         <View className="ml-2.5">
-          <TrackDuration duration={sourceTrack.humanizedDuration} />
+          <TrackDuration duration={queueTrack.durationLabel} />
         </View>
         {action}
       </View>

@@ -1,3 +1,4 @@
+import { DEFAULT_CROSSFADE_MS } from './sync/playlist_wire';
 import { RelistenPlaybackState } from '@/modules/relisten-audio-player';
 import type { RelistenPlayer } from '@/relisten/player/relisten_player';
 import { PlayerQueueTrack, PlayerShuffleState } from '@/relisten/player/relisten_player_queue';
@@ -31,7 +32,14 @@ export function queueTracksFor(
     const segmentInstanceId = createUuidV7();
     for (const row of group.entries) {
       if (isQueueable(row, online)) {
-        tracks.push(queueTrackFor(playlistId, row, segmentInstanceId));
+        tracks.push(
+          queueTrackFor(
+            playlistId,
+            row,
+            segmentInstanceId,
+            group.crossfadeMs ?? DEFAULT_CROSSFADE_MS
+          )
+        );
       }
     }
   }
@@ -42,13 +50,15 @@ export function queueTracksFor(
 export function queueTrackFor(
   playlistId: string,
   row: PlaylistRowEntry,
-  segmentInstanceId = createUuidV7()
+  segmentInstanceId = createUuidV7(),
+  crossfadeMs?: number
 ): PlayerQueueTrack {
   const track = PlayerQueueTrack.fromSourceTrack(row.sourceTrack!);
   track.playlistContext = {
     playlistId,
     entryId: row.entry.entryId,
     segmentInstanceId,
+    crossfadeMs,
     startMs: row.entry.startMs ?? undefined,
     endMs: row.entry.endMs ?? undefined,
   };
@@ -112,9 +122,16 @@ export function playEntryAt(
   entryId: string,
   seconds: number
 ): boolean {
+  // An already queued copy may predate an edit. Seeking it with the new
+  // timestamps would play the old clip or clamp to the wrong boundary.
+  const row = groups.flatMap((group) => group.entries).find((row) => row.entry.entryId === entryId);
+  if (!row || !isQueueable(row, online)) return false;
   const queued = player.queue.orderedTracks.findIndex(
     (track) =>
-      track.playlistContext?.playlistId === playlistId && track.playlistContext.entryId === entryId
+      track.playlistContext?.playlistId === playlistId &&
+      track.playlistContext.entryId === entryId &&
+      track.playlistContext.startMs === (row.entry.startMs ?? undefined) &&
+      track.playlistContext.endMs === (row.entry.endMs ?? undefined)
   );
   if (queued >= 0) {
     // Timestamps are in the file's time; a trimmed occurrence counts from its start.

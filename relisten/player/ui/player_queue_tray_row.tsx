@@ -1,3 +1,4 @@
+import { rangeLabel } from '@/relisten/playlists/playlist_ranges';
 import { TrackDuration } from '@/relisten/components/track_duration';
 import { RelistenPlaybackState } from '@/modules/relisten-audio-player';
 import { RelistenText } from '@/relisten/components/relisten_text';
@@ -58,6 +59,7 @@ export function PlayerQueueTrayRow({
 }) {
   const player = useRelistenPlayer();
   const source = track.sourceTrack;
+  const range = rangeLabel(track.playlistContext ?? {}, source.duration ?? undefined);
   const { fontScale } = useWindowDimensions();
   const stackControls = fontScale >= 1.4;
   return (
@@ -70,7 +72,9 @@ export function PlayerQueueTrayRow({
     >
       <TouchableOpacity
         accessibilityRole="button"
-        accessibilityLabel={playerTrackAccessibilityLabel(source)}
+        accessibilityLabel={[playerTrackAccessibilityLabel(source), range, track.durationLabel]
+          .filter(Boolean)
+          .join(', ')}
         accessibilityState={{ selected: current }}
         accessibilityHint={
           current ? 'Pauses or resumes the current track.' : 'Plays this queued track.'
@@ -92,6 +96,14 @@ export function PlayerQueueTrayRow({
         >
           {source.title}
         </RelistenText>
+        {range && (
+          <RelistenText
+            numberOfLines={1}
+            className="mt-0.5 text-sm text-relisten-blue-200 tabular-nums"
+          >
+            {range}
+          </RelistenText>
+        )}
         <RelistenText
           className="mt-[3px] text-sm text-gray-300/70"
           numberOfLines={stackControls ? undefined : 1}
@@ -118,7 +130,7 @@ export function PlayerQueueTrayRow({
         {/* Centered in the row beside the duration, as on show and playlist rows. */}
         <SourceTrackOfflineIndicator state={offlineIndicatorState(source.offlineInfo)} />
         <View className="ml-2 h-11 justify-center">
-          <TrackDuration duration={source.humanizedDuration} />
+          <TrackDuration duration={track.durationLabel} />
         </View>
         <View className="ml-3 flex-row items-center">
           <PlayerQueueActionsMenu index={index} queueTrack={track} iconAlignment="center" />
