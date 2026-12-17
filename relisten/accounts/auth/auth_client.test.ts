@@ -44,6 +44,7 @@ vi.mock('./pkce_transaction', () => ({
   authTransactionExpiry: (createdAt: Date) => new Date(createdAt.getTime() + 10 * 60 * 1000),
 }));
 
+import { refreshAsync, type TokenResponse } from 'expo-auth-session';
 import { AccountAuthClient } from './auth_client';
 import { AccountProvider } from './account_auth_types';
 
@@ -62,6 +63,42 @@ beforeEach(() => {
 });
 
 describe('AccountAuthClient', () => {
+  const stored = {
+    version: 1 as const,
+    issuer: 'https://auth.relisten.net',
+    clientId: 'relisten-mobile-ios',
+    userId: 'listener',
+    nativeSessionId: 'session',
+    refreshToken: 'original',
+  };
+
+  it('recovers a lost rotation response with the same credential', async () => {
+    vi.mocked(refreshAsync)
+      .mockReset()
+      .mockRejectedValueOnce(new TypeError('Network request failed'))
+      .mockResolvedValueOnce({
+        refreshToken: 'replacement',
+        accessToken: 'access',
+        issuedAt: 100,
+        expiresIn: 3600,
+      } as TokenResponse);
+
+    await expect(createClient().refresh(stored)).resolves.toMatchObject({
+      refreshToken: 'replacement',
+    });
+    expect(vi.mocked(refreshAsync).mock.calls[1]).toEqual(vi.mocked(refreshAsync).mock.calls[0]);
+  });
+
+  it('preserves an OAuth rejection without retrying it', async () => {
+    const rejection = Object.assign(new Error('Invalid grant'), {
+      code: 'invalid_grant',
+    });
+    vi.mocked(refreshAsync).mockReset().mockRejectedValueOnce(rejection);
+
+    await expect(createClient().refresh(stored)).rejects.toBe(rejection);
+    expect(refreshAsync).toHaveBeenCalledTimes(1);
+  });
+
   it.each<AccountProvider>(['apple', 'google'])(
     'requires explicit account selection for %s authorization',
     async (provider) => {

@@ -203,14 +203,26 @@ export class AccountAuthClient {
       );
     }
 
-    const response = await refreshAsync(
-      {
-        clientId: envelope.clientId,
-        refreshToken: envelope.refreshToken,
-        scopes: ACCOUNT_SCOPES,
-      },
-      await this.discovery()
-    );
+    const discovery = await this.discovery();
+    const request = {
+      clientId: envelope.clientId,
+      refreshToken: envelope.refreshToken,
+      scopes: ACCOUNT_SCOPES,
+    };
+
+    // If the response was lost after rotation, the server can return the same pair
+    // for one minute. Never retry an OAuth rejection or a long-suspended request.
+    const started = Date.now();
+    const response = await refreshAsync(request, discovery).catch((error: unknown) => {
+      if (
+        !(error instanceof TypeError || error instanceof SyntaxError) ||
+        Date.now() - started >= 45000
+      ) {
+        throw error;
+      }
+
+      return refreshAsync(request, discovery);
+    });
 
     return candidateFromTokenResponse(response, {
       subject: envelope.userId,

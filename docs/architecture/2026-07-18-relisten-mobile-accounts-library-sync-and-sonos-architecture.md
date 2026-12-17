@@ -340,9 +340,11 @@ Process-death recovery is a launch requirement, not a later hardening option. Be
 | Provider tokens | Nowhere | Apple and Google tokens remain server-side. |
 | Sonos tokens/client secret | Nowhere | The User Service owns them. |
 
-Refresh is single-flight. Callers waiting for an access token share one refresh promise. The server rotates with strict one-time refresh-token use and no reuse grace. Server rotation and a SecureStore write cannot form one atomic transaction: if the process dies after the server invalidates the old token but before the new token is durable, the next launch requires sign-in again. This rare crash gap is an explicit launch tradeoff. The user's scoped Realm data remains intact and reappears after the same account signs in; the client must not weaken reuse detection or invent a multi-token grace window to hide the gap.
+Callers share one in-flight refresh. If the network drops or the response cannot be parsed in the first 45 seconds, the app retries once with the same request. For 60 seconds the server can return the same token pair if it is still current. A restart can also recover a lost response within that window. Release this retry only after all User Service replicas support it.
 
-On `invalid_grant`, reuse detection, revoked session, or security-version mismatch, the coordinator signs out once; independent requests do not race to clear state. SecureStore replacement must finish before the in-memory client exposes the rotated access token to waiters. If the process dies in the server/SecureStore crash gap, the next refresh fails and the listener signs in again. This accepted re-login keeps launch recovery to one credential envelope while preserving strict refresh-token reuse detection. Scoped Realm data remains intact.
+After shipping the retry, keep User Service [25ac6ae6](https://github.com/RelistenNet/RelistenApi/commit/25ac6ae6cb85d7d5392abc4c9084eb9313516743) or a release with equivalent retry support during rollback. An OTA reversal cannot stop retries on devices already running this code. An emergency downgrade to the old service can force those listeners to sign in again after a lost response.
+
+SecureStore must finish replacing the refresh token before callers receive the access token. If the process dies before that write and restarts after the recovery window, reusing the old token revokes the session. An OAuth rejection such as `invalid_grant` goes directly to the session coordinator. The listener can sign in again to access their existing scoped Realm data.
 
 SecureStore can be unavailable before first device unlock. A previously selected account keeps its cached profile and scoped library visible offline while cloud sync waits; a device with no cached account opens anonymously. The app retries credential restoration after it becomes active and never treats a temporarily unreadable keychain or retryable network failure as deliberate logout. On iOS, the `AFTER_FIRST_UNLOCK_THIS_DEVICE_ONLY` keychain item normally survives an uninstall and reinstall on the same device. The item does not migrate through Quick Start or a backup restore. The app rotates the restored refresh envelope and validates it with the User Service before it selects the account.
 
@@ -1014,7 +1016,7 @@ There is no general synchronized-preferences API at launch. A future cross-devic
 | Apple or Google unavailable | New sign-in fails with retry; anonymous app still works. | No partial account transition. |
 | App killed in browser login | Valid callback resumes the protected attempt; expired or mismatched callback restarts sign-in. | PKCE verifier, state, nonce, exact callback, and TTL are protected until terminal handling. |
 | SecureStore unavailable before unlock | App opens locally; signed-in sync waits. | Do not delete the session envelope. |
-| App killed in refresh rotation crash gap | Listener signs in again; scoped library remains on device. | Strict server reuse detection remains enabled; do not accept the invalidated old refresh token. |
+| App killed before saving the replacement | The scoped library remains on device. | Restore with the stored credential. If the server rejects it after the recovery window, require sign-in. |
 | App killed after rotated token became durable | Session resumes without another login. | Startup validates the single stored envelope and `/me` before selecting its scope. |
 | Access token expires offline | Local scoped reads and edits continue. | Outboxes wait; refresh on reconnect. |
 | Account switched while revocation is offline | New scope opens after local playback/queue stop, with remote cleanup shown as unconfirmed when relevant. | Delete the old local credential after the bounded attempt; its server session and handles expire normally. |
@@ -1154,8 +1156,7 @@ Use a minimum app version only when an additive server response cannot protect a
 - Explicit account/anonymous scope on all private local rows.
 - System-browser OIDC code plus PKCE; no password UI and no embedded provider page.
 - Protected, expiring PKCE attempt recovery; candidate login tokens never enter the shared client before `/me` validation and scope selection.
-- Access token in memory, rotating refresh token in SecureStore, strict server no-reuse, and accepted rare crash-gap re-login.
-- Single-flight refresh with no journal or grace window; a crash in the rotation gap requires sign-in again.
+- Keep the access token in memory and the rotating refresh token in SecureStore. Share one refresh across callers and retry a lost response at most once within the recovery window.
 - Serialized account transition, best-effort old-session revocation, local credential deletion, and generation validation before every scoped write.
 - Prominent resumable username review immediately after first Apple/Google sign-in; the generated lowercase default is already the real public attribution and never restricts the session, Keep or first rename starts no cooldown, later rename is limited to once per 30 days, and voluntarily abandoned names are held for 30 days.
 - Globally unique case-insensitive usernames use 3–30 lowercase ASCII letters, numbers, or underscores plus a server denylist; only `@username` is public attribution and it is never a login identifier or directory surface.
