@@ -1,114 +1,116 @@
-import { useLocalSearchParams, useNavigation } from 'expo-router';
-import { useEffect } from 'react';
-import { ScrollView, ScrollViewProps, useWindowDimensions, View } from 'react-native';
+import { Stack, useLocalSearchParams } from 'expo-router';
+import { PropsWithChildren } from 'react';
+import { ScrollView, useWindowDimensions, View } from 'react-native';
 import { List as ListContentLoader } from 'react-content-loader/native';
-import { RelistenBlue } from '@/relisten/relisten_blue';
-import { useFullShowWithSelectedSource } from '@/relisten/realm/models/show_repo';
-import { RelistenText } from '@/relisten/components/relisten_text';
 import RenderHtml from 'react-native-render-html';
-import { Source } from '@/relisten/realm/models/source';
-import { ScrollScreen } from '@/relisten/components/screens/ScrollScreen';
-import { SourceFooter, SourceProperty } from '@/relisten/components/source/source_components';
+import { ItemSeparator } from '@/relisten/components/item_separator';
+import { RelistenText } from '@/relisten/components/relisten_text';
+import {
+  recordingDescription,
+  recordingProvider,
+} from '@/relisten/components/source/recording_notes';
+import {
+  RecordingOverview,
+  RecordingText,
+  SourceLink,
+} from '@/relisten/components/source/source_components';
 import { usePlayerBottomScrollViewProps } from '@/relisten/player/ui/player_bar_layout';
+import { useFullShowWithSelectedSource } from '@/relisten/realm/models/show_repo';
+import { RelistenBlue } from '@/relisten/relisten_blue';
+import { showVenueLabel } from '@/relisten/util/venue_route';
 
-function SourceDetails({ source, ...props }: { source: Source } & ScrollViewProps) {
-  const { width } = useWindowDimensions();
-
+function Section({ title, children }: PropsWithChildren<{ title: string }>) {
   return (
-    <ScrollView className="w-full flex-1 flex-col py-4" {...props}>
-      <View className="w-full flex-1 flex-col px-4">
-        {source.taper && (
-          <View className="mb-2">
-            <SourceProperty title="Taper">
-              <RelistenText selectable>{source.taper}</RelistenText>
-            </SourceProperty>
-          </View>
-        )}
-        {source.transferrer && (
-          <View className="mb-2">
-            <SourceProperty title="Transferrer">
-              <RelistenText selectable>{source.transferrer}</RelistenText>
-            </SourceProperty>
-          </View>
-        )}
-        {source.source && (
-          <View className="mb-2">
-            <SourceProperty title="Source">
-              <RelistenText selectable>{source.source}</RelistenText>
-            </SourceProperty>
-          </View>
-        )}
-        {source.lineage && (
-          <View className="mb-2">
-            <SourceProperty title="Lineage">
-              <RelistenText selectable>{source.lineage}</RelistenText>
-            </SourceProperty>
-          </View>
-        )}
-        {source.taperNotes && (
-          <View className="mb-2">
-            <SourceProperty title="Taper Notes">
-              <RelistenText selectable>{source.taperNotes}</RelistenText>
-            </SourceProperty>
-          </View>
-        )}
-        {source.description && (
-          <View className="mb-2">
-            <SourceProperty title="Description">
-              <RenderHtml
-                contentWidth={width - 32}
-                source={{ html: source.description }}
-                enableCSSInlineProcessing={false}
-                baseStyle={{ color: 'white', whiteSpace: 'pre' }}
-              />
-            </SourceProperty>
-          </View>
-        )}
-      </View>
-      <View className="pb-4">
-        <SourceFooter source={source} />
-      </View>
-    </ScrollView>
+    <View className="pb-5">
+      <ItemSeparator />
+      <RelistenText accessibilityRole="header" className="pb-2 pt-4 text-xl font-semibold">
+        {title}
+      </RelistenText>
+      {children}
+    </View>
   );
 }
 
 export default function Page() {
-  const navigation = useNavigation();
-  const { showUuid, sourceUuid } = useLocalSearchParams();
-  const playerBottomScrollViewProps = usePlayerBottomScrollViewProps();
-
+  const { showUuid, sourceUuid } = useLocalSearchParams<{ showUuid: string; sourceUuid: string }>();
+  const { width } = useWindowDimensions();
+  const scrollProps = usePlayerBottomScrollViewProps();
   const {
     results: { isNetworkLoading },
     show,
+    artist,
     selectedSource: source,
-  } = useFullShowWithSelectedSource(String(showUuid), String(sourceUuid), { exactSource: true });
+  } = useFullShowWithSelectedSource(showUuid, sourceUuid, { exactSource: true });
 
-  useEffect(() => {
-    navigation.setOptions({ title: show ? `${show.displayDate} Details` : 'Details' });
-  }, [show]);
-
-  if (isNetworkLoading) {
-    return (
-      <View className="w-full p-4">
-        <ListContentLoader
-          backgroundColor={RelistenBlue[800]}
-          foregroundColor={RelistenBlue[700]}
-        />
-      </View>
-    );
-  }
-
+  const header = (
+    <Stack.Screen
+      options={{ title: 'Recording details', headerBackButtonDisplayMode: 'minimal' }}
+    />
+  );
   if (!source) {
     return (
       <View className="w-full p-4">
-        <RelistenText>This recording is no longer available.</RelistenText>
+        {header}
+        {isNetworkLoading ? (
+          <ListContentLoader
+            backgroundColor={RelistenBlue[800]}
+            foregroundColor={RelistenBlue[700]}
+          />
+        ) : (
+          <RelistenText>This recording is no longer available.</RelistenText>
+        )}
       </View>
     );
   }
 
+  const provider = recordingProvider(source.links(), source.upstreamIdentifier);
+  const otherLinks = source.links().filter((link) => link.url !== provider.url);
+  const venue = show && showVenueLabel(show);
+  const notes = source.taperNotes?.trim();
+  const description = recordingDescription(source);
+
   return (
-    <ScrollScreen>
-      <SourceDetails source={source} {...playerBottomScrollViewProps} />
-    </ScrollScreen>
+    <>
+      {header}
+      <ScrollView className="flex-1" {...scrollProps}>
+        <View className="px-4 pb-5 pt-3">
+          <View
+            className="flex-row flex-wrap items-baseline justify-between"
+            style={{ columnGap: 12 }}
+          >
+            <RelistenText accessibilityRole="header" className="text-2xl font-bold">
+              {artist?.name}
+            </RelistenText>
+            <RelistenText className="font-semibold text-gray-300">
+              {show?.displayDate ?? source.displayDate}
+            </RelistenText>
+          </View>
+          {!!venue && <RelistenText className="pt-1 text-gray-300">{venue}</RelistenText>}
+          <View className="pb-3">
+            <RecordingOverview source={source} provider={provider} />
+          </View>
+          {!!notes && (
+            <Section title="Taper notes">
+              <RecordingText text={notes} />
+            </Section>
+          )}
+          {!!description && (
+            <Section title={provider.isArchive ? 'Archive description' : 'Description'}>
+              <RenderHtml
+                contentWidth={width - 32}
+                source={{ html: description }}
+                enableCSSInlineProcessing={false}
+                defaultTextProps={{ selectable: true }}
+                baseStyle={{ color: 'white', fontSize: 16, lineHeight: 23, whiteSpace: 'pre' }}
+                tagsStyles={{ a: { color: RelistenBlue[200] }, p: { marginTop: 0 } }}
+              />
+            </Section>
+          )}
+          {otherLinks.map((link) => (
+            <SourceLink key={link.url} url={link.url} label={link.label} />
+          ))}
+        </View>
+      </ScrollView>
+    </>
   );
 }

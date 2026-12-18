@@ -8,7 +8,6 @@ import { type TrackSelection } from '@/relisten/components/source/source_sets_co
 import { confirmDestructiveAction } from '@/relisten/components/menus/confirm_destructive_action';
 import { RefreshContextProvider, useRefreshContext } from '@/relisten/components/refresh_context';
 import { RelistenButton } from '@/relisten/components/relisten_button';
-import { RelistenFlatList } from '@/relisten/components/relisten_flat_list';
 import { RelistenText } from '@/relisten/components/relisten_text';
 import { DisappearingHeaderScreen } from '@/relisten/components/screens/disappearing_title_screen';
 import { Show } from '@/relisten/realm/models/show';
@@ -19,7 +18,7 @@ import { SourceTrack } from '@/relisten/realm/models/source_track';
 import { RelistenBlue } from '@/relisten/relisten_blue';
 import { MaterialIcons } from '@expo/vector-icons';
 import { Link, Stack, useLocalSearchParams, useRouter } from 'expo-router';
-import React, { PropsWithChildren, useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { List as ListContentLoader } from 'react-content-loader/native';
 import {
   Animated,
@@ -42,11 +41,7 @@ import { DownloadManager } from '@/relisten/offline/download_manager';
 import Flex from '@/relisten/components/flex';
 import { log } from '@/relisten/util/logging';
 import { RelistenErrors } from '@/relisten/components/relisten_errors';
-import {
-  SourceFooter,
-  SourceProperty,
-  SourceSummary,
-} from '@/relisten/components/source/source_components';
+import { SourceFooter, SourceSummary } from '@/relisten/components/source/source_components';
 import { usePlayerBottomScrollViewProps } from '@/relisten/player/ui/player_bar_layout';
 import { Artist } from '@/relisten/realm/models/artist';
 import {
@@ -65,18 +60,6 @@ function getQueueableSourceTracks(source: Source, downloadedOnly: boolean) {
 function sourceHasDownloadableTrack(source: Source) {
   return source.allSourceTracks().some((track) => track.supportsOfflineDownload());
 }
-
-export const SourceList = ({ sources }: { sources: Source[] }) => {
-  return (
-    <RelistenFlatList
-      style={{ flex: 1, width: '100%' }}
-      data={sources}
-      renderItem={({ item: source, index }: { item: Source; index: number }) => (
-        <SourceListItem source={source} index={index} key={index} />
-      )}
-    />
-  );
-};
 
 export default function Page() {
   const player = useRelistenPlayer();
@@ -446,14 +429,6 @@ function UnavailableRecording({ show }: { show: Show }) {
   );
 }
 
-function sourceRatingText(source: Source) {
-  if (!source.avgRating) {
-    return null;
-  }
-
-  return `${source.humanizedAvgRating()}★ (${source.numRatings || source.numReviews} ratings)`;
-}
-
 export const SourceHeader = ({
   show,
   source,
@@ -591,24 +566,6 @@ export const SourceHeader = ({
         </Flex>
       )}
       {source.sourceSets.length === 1 && <ItemSeparator />}
-    </View>
-  );
-};
-
-export const SourceListItem: React.FC<PropsWithChildren<{ source: Source; index: number }>> = ({
-  source,
-  index,
-}) => {
-  return (
-    <View className="w-full flex-1 flex-col bg-white px-4 py-4">
-      <RelistenText className="pb-1 text-sm font-bold">
-        Source {index + 1} {source.duration && '— ' + source.humanizedDuration()}
-      </RelistenText>
-      {source.avgRating && <SourceProperty title="Rating" value={sourceRatingText(source)!} />}
-      {source.taper && <SourceProperty title="Taper" value={source.taper} />}
-      {source.transferrer && <SourceProperty title="Transferrer" value={source.transferrer} />}
-      {source.source && <SourceProperty title="Source" value={source.source} />}
-      {source.lineage && <SourceProperty title="Lineage" value={source.lineage} />}
     </View>
   );
 };
