@@ -40,12 +40,16 @@ describe('recording notes', () => {
     expect(recordingDescription(recording)).toBe(recording.description);
   });
 
-  it('finds a recording after an HTML setlist in a cached Archive description', () => {
+  it('finds a recording after an HTML setlist in a cached Archive.org description', () => {
     const provider = recordingProvider(
       [{ for_source: true, label: 'View on archive.org', url: 'https://archive.org/details/tape' }],
       'tape'
     );
-    expect(provider).toMatchObject({ label: 'tape', url: 'https://archive.org/details/tape' });
+    expect(provider).toMatchObject({
+      name: 'Archive.org',
+      label: 'tape',
+      url: 'https://archive.org/details/tape',
+    });
     const description =
       '<p>Set 1: Tweezer &gt; Reba &gt; Ghost</p><b>source:</b>&nbsp;AKG460b&gt;D8 ots by JK<br />transfer: DAT &gt; FLAC';
     expect(recordingExcerpt({ description }, provider.isArchive)).toBe(
@@ -54,7 +58,7 @@ describe('recording notes', () => {
     expect(recordingDescription({ description })).toBe(description);
   });
 
-  it('omits the excerpt for a setlist-only Archive description', () => {
+  it('omits the excerpt for a setlist-only Archive.org description', () => {
     expect(
       recordingExcerpt({ description: 'Set 1: Scarlet > Fire\n2001 > Ghost' }, true)
     ).toBeUndefined();

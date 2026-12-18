@@ -93,7 +93,7 @@ export default function Page() {
             </Section>
           )}
           {!!description && (
-            <Section title={provider.isArchive ? 'Archive description' : 'Description'}>
+            <Section title={provider.isArchive ? 'Archive.org description' : 'Description'}>
               <RenderHtml
                 contentWidth={width - 32}
                 source={{ html: description }}
