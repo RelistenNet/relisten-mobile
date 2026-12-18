@@ -60,10 +60,6 @@ function ArtistShowsByMomentumTrayContent({
     }, [])
   );
 
-  const topMomentumShows = useMemo(() => {
-    return [...momentumShows.data].slice(0, 25);
-  }, [momentumShows.data]);
-
   return (
     <RefreshContextProvider networkBackedResults={momentumShows}>
       <View className="flex px-4 pb-2">
@@ -71,10 +67,10 @@ function ArtistShowsByMomentumTrayContent({
       </View>
       <ScrollView horizontal className="pb-2 pl-3">
         <Flex className="">
-          {momentumShows.isNetworkLoading && topMomentumShows.length == 0 ? (
+          {momentumShows.isNetworkLoading && momentumShows.data.length == 0 ? (
             <ShowCardLoader showArtist={artists.length > 1} showVenue={showVenue} />
           ) : (
-            topMomentumShows.map((show) => (
+            momentumShows.data.map((show) => (
               <ShowCard show={show} key={show.uuid} showArtist={artists.length > 1} />
             ))
           )}

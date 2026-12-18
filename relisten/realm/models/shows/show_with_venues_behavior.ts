@@ -10,10 +10,9 @@ import { applyShowSummaries } from '@/relisten/realm/catalog_apply';
 import Realm from 'realm';
 import { keepRowsWithStoredArtists } from '../../catalog_artists';
 
-export abstract class ShowsWithVenueNetworkBackedBehavior extends NetworkBackedBehavior<
-  Realm.Results<Show>,
-  ApiShow[]
-> {
+export abstract class ShowsWithVenueNetworkBackedBehavior<
+  TShows extends Realm.Results<Show> | Show[] = Realm.Results<Show>,
+> extends NetworkBackedBehavior<TShows, ApiShow[]> {
   constructor(realm: Realm.Realm, options?: NetworkBackedBehaviorOptions) {
     super(realm, options);
   }
@@ -34,11 +33,11 @@ export abstract class ShowsWithVenueNetworkBackedBehavior extends NetworkBackedB
     return withResponseData(response, shows);
   }
 
-  isLocalDataShowable(localData: Realm.Results<Show>): boolean {
+  isLocalDataShowable(localData: TShows): boolean {
     return localData.length > 0;
   }
 
-  override upsert(localData: Realm.Results<Show>, apiData: ApiShow[]): void {
+  override upsert(localData: TShows, apiData: ApiShow[]): void {
     applyShowSummaries(this.realm, apiData);
   }
 }

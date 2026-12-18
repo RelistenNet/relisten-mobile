@@ -142,6 +142,7 @@ import {
   applyArtistSongs,
   applyArtistVenues,
   applyArtistYears,
+  applyShowSummaries,
   applyFullShow,
   applyFullSource,
   applyImportedSongDetail,
@@ -153,6 +154,10 @@ import {
   seedCatalogSearchArtist,
 } from '@/relisten/realm/catalog_apply';
 import { ShowWithFullSourcesNetworkBackedBehavior } from './models/show_repo';
+import {
+  ShowsByMomentumNetworkBackedBehavior,
+  useShowsByMomentum,
+} from './models/shows/shows_by_momentum_repo';
 import { fetchCollectionShows } from './models/collection_repo';
 import { useSongShows, fetchSongShows } from './models/shows/song_shows_repo';
 import { useVenueShows, VenueShowsNetworkBackedBehavior } from './models/shows/venue_shows_repo';
@@ -634,6 +639,66 @@ describe('catalog Realm apply', () => {
       expect(artist.upstreamSources()).toEqual(upstreamSources);
     }
   );
+
+  it('replaces trending cards in response order without deleting other cached shows', async () => {
+    const stale = { ...showSummaryResource({ sourceCount: 1 }), popularity: popularityResource() };
+    const current = { ...stale, source_count: 11 };
+    const first = { ...showSummaryResource({ uuid: otherShowUuid }), popularity: null };
+    realm.write(() => {
+      seedArtistAndYear(realm);
+      applyShowSummaries(realm, [stale]);
+    });
+    const tray = new ShowsByMomentumNetworkBackedBehavior(realm, artistUuid);
+    const stream = tray.createLocalUpdatingResults();
+    executors.push(stream);
+    const ids = () => stream.currentValue.map((show) => show.uuid);
+
+    realm.write(() => tray.upsert(stream.currentValue, [first]));
+    await vi.waitFor(() => expect(ids()).toEqual([otherShowUuid]));
+    expect(realm.objectForPrimaryKey(Show, showUuid)?.deletedAt).toBeNull();
+
+    realm.write(() => tray.upsert(stream.currentValue, [first, current]));
+    await vi.waitFor(() => expect(ids()).toEqual([otherShowUuid, showUuid]));
+    expect(stream.currentValue[1].sourceCount).toBe(11);
+    realm.write(() => tray.upsert(stream.currentValue, [current, first]));
+    await vi.waitFor(() => expect(ids()).toEqual([showUuid, otherShowUuid]));
+
+    let topCardCount: number | undefined;
+    stream.addListener((shows) => {
+      topCardCount = shows[0]?.sourceCount;
+    });
+    realm.write(() => applyShowSummaries(realm, [{ ...current, source_count: 12 }]));
+    await vi.waitFor(() => expect(topCardCount).toBe(12));
+  });
+
+  it('keeps the last successful trending list per artist selection, including an empty result', async () => {
+    realm.write(() => seedArtistAndYear(realm));
+    const selection = [artistUuid, otherArtistUuid];
+    const tray = new ShowsByMomentumNetworkBackedBehavior(realm, selection.join(','));
+    const api = new RelistenApiClient({
+      transport: new CatalogTransport({
+        apiBase: 'https://catalog.test/api',
+        fetch: async () => new Response(null, { status: 403 }),
+      }),
+    });
+    const executor = tray.sharedExecutor(api);
+    executors.push(executor);
+    realm.write(() =>
+      tray.upsert(executor.currentResults().data, [
+        { ...showSummaryResource(), popularity: popularityResource() },
+      ])
+    );
+    await executor.refresh();
+    expect(executor.currentResults().errors).toHaveLength(1);
+    hookRealm.current = realm;
+    expect(useShowsByMomentum([otherArtistUuid, artistUuid]).data.map((show) => show.uuid)).toEqual(
+      [showUuid]
+    );
+    expect(useShowsByMomentum([artistUuid]).data).toHaveLength(0);
+
+    realm.write(() => tray.upsert(executor.currentResults().data, []));
+    expect(useShowsByMomentum(selection).data).toHaveLength(0);
+  });
 
   it('retries a collection year when a missing artist lookup fails', async () => {
     const collectionUuid = '270f8a33-9e45-4afb-b35e-99ac89852a5a';

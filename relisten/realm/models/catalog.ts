@@ -1,6 +1,7 @@
 import Realm from 'realm';
 
 import type { Artist } from './artist';
+import type { Show } from './show';
 
 export class NormalizedVenueName extends Realm.Object<NormalizedVenueName> {
   static schema: Realm.ObjectSchema = {
@@ -166,7 +167,20 @@ export class CatalogRedirect extends Realm.Object<CatalogRedirect> {
   targetId!: string;
 }
 
+// Each selection owns the order of its cards. Other screens can still refresh the linked shows.
+export class MomentumFeed extends Realm.Object<MomentumFeed> {
+  static schema: Realm.ObjectSchema = {
+    name: 'MomentumFeed',
+    primaryKey: 'artistKey',
+    properties: { artistKey: 'string', shows: 'Show[]' },
+  };
+
+  artistKey!: string;
+  shows!: Realm.List<Show>;
+}
+
 export const CATALOG_REALM_MODELS = [
+  MomentumFeed,
   CatalogRedirect,
   NormalizedVenueName,
   NormalizedVenue,
