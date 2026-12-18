@@ -105,11 +105,15 @@ const SourcesList = ({
         <RelistenText className="w-full py-2 text-center text-4xl font-bold text-white">
           {show.displayDate}
         </RelistenText>
-        <RelistenText className="text-l w-full pb-2 text-center italic text-gray-400">
-          <Plur word="tape" count={show.sourceCount} />
-          {'\u00A0\u2022\u00A0'}
-          {artist.name}
-        </RelistenText>
+        <View
+          className="flex-row flex-wrap items-baseline justify-center pb-3"
+          style={{ columnGap: 16 }}
+        >
+          <RelistenText className="italic text-gray-300">{artist.name}</RelistenText>
+          <RelistenText className="text-sm font-semibold">
+            <Plur word="tape" count={show.sourceCount} />
+          </RelistenText>
+        </View>
       </View>
       <ItemSeparator />
       {sources?.map((source) => {

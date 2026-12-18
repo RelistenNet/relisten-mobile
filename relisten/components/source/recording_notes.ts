@@ -2,14 +2,16 @@ import { Parser } from 'htmlparser2';
 import type { Link, Source } from '@/relisten/realm/models/source';
 
 export function recordingProvider(
-  links: Pick<Link, 'for_source' | 'provider' | 'url'>[],
+  links: Pick<Link, 'for_source' | 'provider' | 'url' | 'label'>[],
   upstreamIdentifier: string
 ) {
   // Older cached links have a numeric upstream ID instead of a provider name.
   const link = links.find((l) => l.for_source);
   const provider = link?.provider ?? link?.url.match(/^https?:\/\/(?:www\.)?([^/]+)/i)?.[1];
+  const identifier = provider === 'phish.in' ? undefined : upstreamIdentifier;
   return {
     url: link?.url,
+    label: identifier || link?.label || link?.url,
     name:
       provider === 'phish.in'
         ? 'Phish.in'
@@ -17,7 +19,7 @@ export function recordingProvider(
           ? 'Internet Archive'
           : provider,
     isArchive: provider === 'archive.org',
-    identifier: provider === 'phish.in' ? undefined : upstreamIdentifier,
+    identifier,
   };
 }
 
