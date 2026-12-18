@@ -229,12 +229,12 @@ export class RelistenApiClient {
     return this.get<ShowSummaryResource[]>(`${this.artistPath(artistUuid)}/shows/recently-updated`);
   }
 
-  showsByMomentum(artistUuids: string[]) {
+  showsByMomentum(artistUuids: string[], options?: RelistenApiRequestOptions) {
     const params = new URLSearchParams();
     for (const uuid of artistUuids) {
       params.append('artist_ids', encodeUuidCatalogId(uuid, 'artist'));
     }
-    return this.get<ShowSummaryResource[]>(`/shows/momentum?${params}`);
+    return this.get<ShowSummaryResource[]>(`/shows/momentum?${params}`, options);
   }
 
   todayShows(date = new Date()) {

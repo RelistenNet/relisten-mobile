@@ -4,61 +4,61 @@ import {
   RelistenApiResponseType,
 } from '@/relisten/api/client';
 import { ShowSummaryResource as ApiShow } from '@/relisten/api/catalog/resources';
-import { Show } from '@/relisten/realm/models/show';
+import { applyShowSummaries } from '@/relisten/realm/catalog_apply';
+import { MomentumFeed } from '@/relisten/realm/models/catalog';
+import { Show, SHOW_LIST_KEY_PATHS } from '@/relisten/realm/models/show';
 import { ShowsWithVenueNetworkBackedBehavior } from '@/relisten/realm/models/shows/show_with_venues_behavior';
-import {
-  NetworkBackedBehaviorFetchStrategy,
-  NetworkBackedBehaviorOptions,
-} from '@/relisten/realm/network_backed_behavior';
 import { useNetworkBackedBehavior } from '@/relisten/realm/network_backed_behavior_hooks';
 import { useRealm } from '@/relisten/realm/schema';
-import { RealmQueryValueStream } from '@/relisten/realm/value_streams';
+import { RealmProjectionValueStream } from '@/relisten/realm/value_streams';
 import { useMemo } from 'react';
 import Realm from 'realm';
 
-class ShowsByMomentumNetworkBackedBehavior extends ShowsWithVenueNetworkBackedBehavior {
+export class ShowsByMomentumNetworkBackedBehavior extends ShowsWithVenueNetworkBackedBehavior<
+  Show[]
+> {
   constructor(
-    public realm: Realm.Realm,
-    public artistUuids: string[],
-    options?: NetworkBackedBehaviorOptions
+    realm: Realm,
+    private readonly artistKey: string
   ) {
-    super(realm, options);
+    super(realm);
   }
 
-  fetchShows(api: RelistenApiClient): Promise<RelistenApiResponse<ApiShow[] | undefined>> {
-    if (this.artistUuids.length === 0) {
-      return Promise.resolve({ type: RelistenApiResponseType.Offline, data: undefined });
+  fetchShows(
+    api: RelistenApiClient,
+    force: boolean
+  ): Promise<RelistenApiResponse<ApiShow[] | undefined>> {
+    if (!this.artistKey) {
+      return Promise.resolve({ type: RelistenApiResponseType.Offline });
     }
-
-    return api.showsByMomentum(this.artistUuids);
+    return api.showsByMomentum(this.artistKey.split(','), { force });
   }
 
-  override createLocalUpdatingResults(): RealmQueryValueStream<Show> {
-    let query = this.realm.objects(Show).filtered('popularity != nil && deletedAt == nil');
+  override upsert(_localData: Show[], apiData: ApiShow[]) {
+    const shows = applyShowSummaries(this.realm, apiData);
+    this.realm.create(
+      MomentumFeed,
+      { artistKey: this.artistKey, shows },
+      Realm.UpdateMode.Modified
+    );
+  }
 
-    if (this.artistUuids.length > 0) {
-      query = query.filtered('artistUuid in $0', this.artistUuids);
-    }
-
-    query = query.sorted('popularity.momentumScore', true);
-
-    return new RealmQueryValueStream<Show>(this.realm, query);
+  override createLocalUpdatingResults() {
+    const feeds = this.realm.objects(MomentumFeed).filtered('artistKey == $0', this.artistKey);
+    return new RealmProjectionValueStream<Show[]>(
+      [feeds],
+      () => feeds[0]?.shows.filter((show) => !show.deletedAt) ?? [],
+      ['shows', ...SHOW_LIST_KEY_PATHS.map((path) => 'shows.' + path)]
+    );
   }
 }
 
 export const useShowsByMomentum = (artistUuids: string[]) => {
   const realm = useRealm();
-  const artistUuidsKey = useMemo(() => {
-    return [...new Set(artistUuids)].sort().join(',');
-  }, [artistUuids]);
-
-  const behavior = useMemo(() => {
-    const normalizedArtistUuids = artistUuidsKey.length > 0 ? artistUuidsKey.split(',') : [];
-
-    return new ShowsByMomentumNetworkBackedBehavior(realm, normalizedArtistUuids, {
-      fetchStrategy: NetworkBackedBehaviorFetchStrategy.StaleWhileRevalidate,
-    });
-  }, [realm, artistUuidsKey]);
-
+  const artistKey = useMemo(() => [...new Set(artistUuids)].sort().join(','), [artistUuids]);
+  const behavior = useMemo(
+    () => new ShowsByMomentumNetworkBackedBehavior(realm, artistKey),
+    [realm, artistKey]
+  );
   return useNetworkBackedBehavior(behavior);
 };
