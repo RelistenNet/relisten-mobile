@@ -119,14 +119,16 @@ export function RecordingText({ text, excerpt = false }: { text: string; excerpt
 
 export function RecordingOverview({
   source,
-  provider,
   indicators,
-  children,
-}: PropsWithChildren<{
+  variant = 'summary',
+}: {
   source: Source;
-  provider: ReturnType<typeof recordingProvider>;
   indicators?: ReactNode;
-}>) {
+  variant?: 'summary' | 'details';
+}) {
+  const groupSegment = useGroupSegment();
+  const provider = recordingProvider(source.links(), source.upstreamIdentifier);
+  const excerpt = variant === 'summary' && recordingExcerpt(source, provider.isArchive);
   const trackCount = source.sourceSets.reduce((total, set) => total + set.sourceTracks.length, 0);
   const fields = [
     ['Taper', source.taper],
@@ -168,64 +170,44 @@ export function RecordingOverview({
           </RecordingField>
         ) : null
       )}
-      {children}
-      <View className="flex-row flex-wrap items-center justify-between" style={{ columnGap: 12 }}>
-        <SourceLink {...provider} />
-        <RelistenText className="text-xs text-gray-400">
-          Updated {dayjs(source.updatedAt).format('YYYY-MM-DD')}
-        </RelistenText>
-      </View>
-    </View>
-  );
-}
-
-export function SourceSummary({
-  source,
-  indicators,
-  children,
-}: PropsWithChildren<{ source: Source; indicators?: ReactNode }>) {
-  const groupSegment = useGroupSegment();
-  const provider = recordingProvider(source.links(), source.upstreamIdentifier);
-  const excerpt = recordingExcerpt(source, provider.isArchive);
-
-  return (
-    <View className="w-full pb-1">
-      <RecordingOverview source={source} indicators={indicators} provider={provider}>
-        {!!excerpt &&
-          (source.source || source.lineage ? (
-            <RecordingField label="Notes">
-              <RecordingText excerpt text={excerpt} />
-            </RecordingField>
-          ) : (
+      {!!excerpt &&
+        (source.source || source.lineage ? (
+          <RecordingField label="Notes">
             <RecordingText excerpt text={excerpt} />
-          ))}
-      </RecordingOverview>
-      <View className="flex-row flex-wrap items-center justify-between" style={{ columnGap: 16 }}>
-        <Link
-          href={{
-            pathname: `/relisten/tabs/${groupSegment}/[artistUuid]/show/[showUuid]/source/[sourceUuid]/source_details`,
-            params: {
-              artistUuid: source.artistUuid,
-              showUuid: source.showUuid,
-              sourceUuid: source.uuid,
-            },
-          }}
-          asChild
-        >
-          <TouchableOpacity
-            accessibilityRole="link"
-            accessibilityLabel={['Recording details', provider.identifier || provider.name]
-              .filter(Boolean)
-              .join(', ')}
-            className="min-h-[44px] justify-center"
+          </RecordingField>
+        ) : (
+          <RecordingText excerpt text={excerpt} />
+        ))}
+      <View className="flex-row items-center py-2" style={{ columnGap: 12 }}>
+        <View className="flex-1">
+          <SourceLink {...provider} updatedAt={source.updatedAt} />
+        </View>
+        {variant === 'summary' && (
+          <Link
+            href={{
+              pathname: `/relisten/tabs/${groupSegment}/[artistUuid]/show/[showUuid]/source/[sourceUuid]/source_details`,
+              params: {
+                artistUuid: source.artistUuid,
+                showUuid: source.showUuid,
+                sourceUuid: source.uuid,
+              },
+            }}
+            asChild
           >
-            <RelistenText className="font-semibold text-relisten-blue-200">
-              Recording details
-              <DisclosureIndicator />
-            </RelistenText>
-          </TouchableOpacity>
-        </Link>
-        {children}
+            <TouchableOpacity
+              accessibilityRole="link"
+              accessibilityLabel={['Recording details', provider.identifier || provider.name]
+                .filter(Boolean)
+                .join(', ')}
+              className="min-h-[44px] max-w-[48%] justify-center"
+            >
+              <RelistenText className="text-right font-semibold text-relisten-blue-200">
+                Recording details
+                <DisclosureIndicator />
+              </RelistenText>
+            </TouchableOpacity>
+          </Link>
+        )}
       </View>
     </View>
   );
@@ -236,18 +218,33 @@ export function SourceLink({
   name,
   identifier,
   label,
+  updatedAt,
 }: {
   url?: string;
   name?: string;
   identifier?: string;
   label?: string;
+  updatedAt?: Date;
 }) {
-  if (!url) return identifier ? <RelistenText selectable>{identifier}</RelistenText> : null;
+  const updated = updatedAt && `Updated ${dayjs(updatedAt).format('YYYY-MM-DD')}`;
+  const date = updated && (
+    <RelistenText className="pt-1 text-xs text-gray-400">{updated}</RelistenText>
+  );
+  if (!url) {
+    return (
+      <>
+        {!!identifier && <RelistenText selectable>{identifier}</RelistenText>}
+        {date}
+      </>
+    );
+  }
 
   return (
     <TouchableOpacity
       accessibilityRole="link"
-      accessibilityLabel={name ? [`View on ${name}`, identifier].filter(Boolean).join(', ') : label}
+      accessibilityLabel={[name ? `View on ${name}` : label, identifier, updated]
+        .filter(Boolean)
+        .join(', ')}
       accessibilityHint={identifier ? 'Long press to copy the identifier' : undefined}
       onPress={() => openBrowserAsync(url)}
       onLongPress={
@@ -265,9 +262,11 @@ export function SourceLink({
           identifier ? 'text-sm text-relisten-blue-200' : 'font-semibold text-relisten-blue-200'
         }
       >
-        {label}
+        {/* Wrap long Archive IDs between segments. Copy and announce the original. */}
+        {identifier ? identifier.replace(/\./g, '.\u200b') : label}
         {'\u00a0\u2197'}
       </RelistenText>
+      {date}
     </TouchableOpacity>
   );
 }
@@ -276,10 +275,7 @@ export const SourceFooter: React.FC<{ source: Source }> = ({ source }) => {
   const provider = recordingProvider(source.links(), source.upstreamIdentifier);
   return (
     <View className="px-4 py-4">
-      <RelistenText className="py-1 text-gray-400">
-        Source last updated: {dayjs(source.updatedAt).format('YYYY-MM-DD')}
-      </RelistenText>
-      <SourceLink {...provider} />
+      <SourceLink {...provider} updatedAt={source.updatedAt} />
       {source
         .links()
         .filter((link) => link.url !== provider.url)

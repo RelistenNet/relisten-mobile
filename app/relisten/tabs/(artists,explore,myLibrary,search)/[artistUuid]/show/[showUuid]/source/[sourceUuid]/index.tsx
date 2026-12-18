@@ -41,7 +41,7 @@ import { DownloadManager } from '@/relisten/offline/download_manager';
 import Flex from '@/relisten/components/flex';
 import { log } from '@/relisten/util/logging';
 import { RelistenErrors } from '@/relisten/components/relisten_errors';
-import { SourceFooter, SourceSummary } from '@/relisten/components/source/source_components';
+import { RecordingOverview, SourceFooter } from '@/relisten/components/source/source_components';
 import { usePlayerBottomScrollViewProps } from '@/relisten/player/ui/player_bar_layout';
 import { Artist } from '@/relisten/realm/models/artist';
 import {
@@ -487,7 +487,7 @@ export const SourceHeader = ({
           {artist.name}
         </RelistenText>
       </View>
-      <SourceSummary source={source} />
+      <RecordingOverview source={source} />
       <View className="w-full flex-row pb-4" style={{ gap: 16 }}>
         <RelistenButton
           className="shrink basis-1/4"

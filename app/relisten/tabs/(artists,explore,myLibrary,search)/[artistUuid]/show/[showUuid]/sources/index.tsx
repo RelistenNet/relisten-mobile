@@ -11,10 +11,11 @@ import { MaterialCommunityIcons } from '@expo/vector-icons';
 import { useLocalSearchParams, useNavigation } from 'expo-router';
 import { useEffect, type FC } from 'react';
 import { List as ListContentLoader } from 'react-content-loader/native';
-import { Animated, ScrollViewProps, TouchableOpacity, View } from 'react-native';
+import { Animated, ScrollViewProps, View } from 'react-native';
 import Plur from '@/relisten/components/plur';
 import { recordingProvider } from '@/relisten/components/source/recording_notes';
-import { SourceSummary } from '@/relisten/components/source/source_components';
+import { RelistenButton } from '@/relisten/components/relisten_button';
+import { RecordingOverview } from '@/relisten/components/source/source_components';
 import colors from 'tailwindcss/colors';
 import { SourceTrackSucceededIndicator } from '@/relisten/components/source/source_track_offline_indicator';
 import { ShowLink, ShowRedirect } from '@/relisten/util/push_show';
@@ -157,7 +158,7 @@ export const SourceDetail: FC<{
             : 'px-4'
         }
       >
-        <SourceSummary
+        <RecordingOverview
           source={source}
           indicators={
             <>
@@ -172,22 +173,18 @@ export const SourceDetail: FC<{
               {hasOfflineTracks && <SourceTrackSucceededIndicator size={16} />}
             </>
           }
-        >
-          <ShowLink show={{ artist, showUuid: show.uuid, sourceUuid: source.uuid }} asChild>
-            <TouchableOpacity
-              className="ml-auto min-h-[44px] justify-center"
-              accessibilityRole="link"
-              accessibilityState={{ selected }}
-              accessibilityLabel={tapeLabel}
-            >
-              <RelistenText
-                className={selected ? 'font-semibold' : 'font-semibold text-relisten-blue-200'}
-              >
-                {selected ? '\u2713 Selected' : 'Select tape'}
-              </RelistenText>
-            </TouchableOpacity>
-          </ShowLink>
-        </SourceSummary>
+        />
+        <ShowLink show={{ artist, showUuid: show.uuid, sourceUuid: source.uuid }} asChild>
+          <RelistenButton
+            className="mb-3 min-h-[44px]"
+            intent={selected ? 'outline' : 'none'}
+            accessibilityRole="link"
+            accessibilityState={{ selected }}
+            accessibilityLabel={tapeLabel}
+          >
+            {selected ? '\u2713 Selected' : 'Select tape'}
+          </RelistenButton>
+        </ShowLink>
       </View>
       <ItemSeparator />
     </View>
