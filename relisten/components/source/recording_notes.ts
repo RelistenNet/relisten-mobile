@@ -16,14 +16,14 @@ export function recordingProvider(
       provider === 'phish.in'
         ? 'Phish.in'
         : provider === 'archive.org'
-          ? 'Internet Archive'
+          ? 'Archive.org'
           : provider,
     isArchive: provider === 'archive.org',
     identifier,
   };
 }
 
-// Archive descriptions mix HTML, literal newlines and plain-text signal chains.
+// Archive.org descriptions mix HTML, literal newlines and plain-text signal chains.
 function plainText(input: string) {
   let text = '';
   let hidden = false;

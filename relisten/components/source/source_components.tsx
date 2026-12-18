@@ -262,7 +262,7 @@ export function SourceLink({
           identifier ? 'text-sm text-relisten-blue-200' : 'font-semibold text-relisten-blue-200'
         }
       >
-        {/* Wrap long Archive IDs between segments. Copy and announce the original. */}
+        {/* Wrap long Archive.org IDs between segments. Copy and announce the original. */}
         {identifier ? identifier.replace(/\./g, '.\u200b') : label}
         {'\u00a0\u2197'}
       </RelistenText>
