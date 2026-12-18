@@ -80,8 +80,9 @@ describe('recording notes', () => {
     );
   });
 
-  it('keeps the credit before a disc heading and hides the email only in the preview', () => {
-    const taperNotes = 'Taped by Alex (alex@example.org)\nDisc I / Set 1\n01. Intro';
+  it('keeps named credits before a disc heading without leaving empty contact lines', () => {
+    const taperNotes =
+      'Taped by Alex (alex@example.org)\nemail: alex@example.org\n- Mixed by pat@example.org\nDisc I / Set 1\n01. Intro';
     expect(recordingExcerpt({ taperNotes }, false)).toBe('Taped by Alex');
   });
 
