@@ -51,7 +51,7 @@ function recordingLine(line: string) {
     line.includes('>') &&
     /\d/.test(line) &&
     !/^(set|disc|encore)\s/i.test(line) &&
-    /\b(ots|fob|dfc|dat|wav|sbd|flac|microphones?)\b|\d+\/\d+|\d\w*\s*>/i.test(line)
+    /\b(ots|fob|dfc|dat|wav|sbd|flac|microphones?)\b|\d+\/\d+|[a-z]\d\w*\s*>/i.test(line)
   );
 }
 
