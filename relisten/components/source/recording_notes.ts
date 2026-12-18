@@ -87,6 +87,16 @@ export function recordingDescription({
   return description;
 }
 
+function previewLine(line: string) {
+  const text = line.trim();
+  if (/^(?:tech(?:nical)? )?notes:?$/i.test(text)) return '';
+  if (!text.includes('@')) return text;
+
+  // A contact address can be the entire credit. Keep names, skip empty labels.
+  const cleaned = text.replace(/[<(]?[\w.+%-]+@[\w.-]+\.[a-z]{2,}[>)]?/gi, '').trim();
+  return /(?:^e-?mail|\bby):?$/i.test(cleaned) ? '' : cleaned;
+}
+
 /** Only choose where to start reading. A note never replaces supplied metadata. */
 export function recordingExcerpt(source: NoteFields, isArchive: boolean) {
   const seeNotes = /\bsee (?:notes|info file)\b/i;
@@ -99,27 +109,23 @@ export function recordingExcerpt(source: NoteFields, isArchive: boolean) {
   const raw = notes || (isArchive && source.description);
   if (!raw) return;
 
-  // Remove contact addresses from the preview only. Details preserves the original.
-  const text = plainText(raw)
-    .replace(/[<(]?[\w.+%-]+@[\w.-]+\.[a-z]{2,}[>)]?/gi, '')
-    .replace(/^[ \t]*(?:tech(?:nical)? )?notes:?[ \t]*$/gim, '')
-    .trim();
-  if (!text) return;
-
+  const lines = plainText(raw)
+    .split(/\r\n?|\n/)
+    .map(previewLine);
   // "See notes" usually points to a short summary before the technical history.
   const summary = referenced && !!notes;
-  const block = summary ? text.split(/\r?\n\s*\r?\n/, 1)[0] : text;
-  const lines = block
-    .split(/[\r\n]+/)
-    .map((line) => line.trim())
-    .filter(Boolean);
   const start = summary ? 0 : lines.findIndex(recordingLine);
   if (start < 0 && !notes) return;
 
   const preview: string[] = [];
   for (let i = Math.max(start, 0); i < lines.length && preview.length < excerptLineLimit; i++) {
-    if (startsSetlist(lines[i])) break;
-    preview.push(lines[i]);
+    const line = lines[i];
+    if (!line) {
+      if (summary && preview.length) break;
+      continue;
+    }
+    if (startsSetlist(line)) break;
+    preview.push(line);
   }
   return preview.join(summary ? ' ' : '\n') || undefined;
 }
