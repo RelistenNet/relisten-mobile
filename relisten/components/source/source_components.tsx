@@ -1,13 +1,13 @@
 import { Clipboard, TouchableOpacity, View, Text } from 'react-native';
 import { RelistenText } from '@/relisten/components/relisten_text';
 import { Link } from 'expo-router';
-import React, { PropsWithChildren, ReactNode, useState } from 'react';
+import React, { PropsWithChildren, ReactNode } from 'react';
 import { Source } from '@/relisten/realm/models/source';
 import { useGroupSegment } from '@/relisten/util/routes';
 import dayjs from 'dayjs';
 import { openBrowserAsync } from 'expo-web-browser';
 import { MaterialIcons } from '@expo/vector-icons';
-import { RelistenBlue } from '@/relisten/relisten_blue';
+import { DisclosureIndicator } from '@/relisten/components/disclosure_indicator';
 import { showToast } from '@/relisten/components/toast';
 import { recordingNotes, recordingProvider } from './recording_notes';
 import { trackDuration } from '@/relisten/util/duration';
@@ -147,28 +147,10 @@ export function SourceSummary({
   indicators,
   children,
 }: PropsWithChildren<{ source: Source; indicators?: ReactNode }>) {
-  const [expanded, setExpanded] = useState(false);
+  const groupSegment = useGroupSegment();
   const provider = recordingProvider(source.links(), source.upstreamIdentifier);
   const notes = recordingNotes(source, provider.isArchive);
 
-  const toggleNotes = notes && (
-    <TouchableOpacity
-      accessibilityRole="button"
-      accessibilityLabel={`${expanded ? 'Collapse' : 'Read full'} ${notes.label.toLowerCase()} for ${provider.identifier || provider.name || 'this tape'}`}
-      accessibilityState={{ expanded }}
-      className="min-h-[44px] flex-row items-center"
-      onPress={() => setExpanded(!expanded)}
-    >
-      <RelistenText className="font-semibold text-relisten-blue-200">
-        {expanded ? 'Show less' : notes.label}
-      </RelistenText>
-      <MaterialIcons
-        name={expanded ? 'expand-less' : 'expand-more'}
-        color={RelistenBlue[200]}
-        size={20}
-      />
-    </TouchableOpacity>
-  );
   const trackCount = source.sourceSets.reduce((total, set) => total + set.sourceTracks.length, 0);
   const fields = [
     ['Taper', source.taper],
@@ -210,17 +192,7 @@ export function SourceSummary({
           </RecordingField>
         ) : null
       )}
-      {expanded && notes && (
-        <View>
-          <View className="flex-row flex-wrap items-center justify-between">
-            <RelistenText className="font-semibold">{notes.label}</RelistenText>
-            {toggleNotes}
-          </View>
-          <RelistenText selectable>{notes.text}</RelistenText>
-        </View>
-      )}
-      {!expanded &&
-        !!notes?.preview &&
+      {!!notes?.preview &&
         (source.source || source.lineage ? (
           <RecordingField label="Notes">
             <Excerpt text={notes.preview} />
@@ -235,7 +207,30 @@ export function SourceSummary({
         </RelistenText>
       </View>
       <View className="flex-row flex-wrap items-center justify-between" style={{ columnGap: 16 }}>
-        {toggleNotes}
+        <Link
+          href={{
+            pathname: `/relisten/tabs/${groupSegment}/[artistUuid]/show/[showUuid]/source/[sourceUuid]/source_details`,
+            params: {
+              artistUuid: source.artistUuid,
+              showUuid: source.showUuid,
+              sourceUuid: source.uuid,
+            },
+          }}
+          asChild
+        >
+          <TouchableOpacity
+            accessibilityRole="link"
+            accessibilityLabel={['Recording details', provider.identifier || provider.name]
+              .filter(Boolean)
+              .join(', ')}
+            className="min-h-[44px] justify-center"
+          >
+            <RelistenText className="font-semibold text-relisten-blue-200">
+              Recording details
+              <DisclosureIndicator />
+            </RelistenText>
+          </TouchableOpacity>
+        </Link>
         {children}
       </View>
     </View>

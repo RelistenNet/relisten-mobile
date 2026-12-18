@@ -49,7 +49,6 @@ import {
 } from '@/relisten/components/source/source_components';
 import { usePlayerBottomScrollViewProps } from '@/relisten/player/ui/player_bar_layout';
 import { Artist } from '@/relisten/realm/models/artist';
-import { DisclosureIndicator } from '@/relisten/components/disclosure_indicator';
 import {
   SourceTrackOfflineInfoStatus,
   SourceTrackOfflineInfoType,
@@ -487,18 +486,6 @@ export const SourceHeader = ({
     }
   };
 
-  const pushSourceDetails = () => {
-    router.push({
-      pathname:
-        `/relisten/tabs/${groupSegment}/[artistUuid]/show/[showUuid]/source/[sourceUuid]/source_details` as const,
-      params: {
-        artistUuid: source.artistUuid,
-        showUuid: source.showUuid,
-        sourceUuid: source.uuid,
-      },
-    });
-  };
-
   // If all tracks on this show have offlineInfo and it is Succeeded, then the show is fully downloaded
   const isFullyDownloaded = source.sourceTracks.every(
     (st) =>
@@ -525,17 +512,7 @@ export const SourceHeader = ({
           {artist.name}
         </RelistenText>
       </View>
-      <SourceSummary source={source} key={source.uuid}>
-        <TouchableOpacity
-          onPress={pushSourceDetails}
-          accessibilityRole="button"
-          className="ml-auto min-h-[44px] justify-center"
-        >
-          <RelistenText className="font-semibold text-relisten-blue-200">
-            Recording details <DisclosureIndicator />
-          </RelistenText>
-        </TouchableOpacity>
-      </SourceSummary>
+      <SourceSummary source={source} />
       <View className="w-full flex-row pb-4" style={{ gap: 16 }}>
         <RelistenButton
           className="shrink basis-1/4"
