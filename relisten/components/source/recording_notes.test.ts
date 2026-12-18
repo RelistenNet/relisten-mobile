@@ -33,7 +33,8 @@ describe('recording notes', () => {
   it('keeps the rig, position and credit together, without including the setlist in the excerpt', () => {
     const rig =
       'Source: Schoeps mk41v > MixPre6\nLocation: OTS, DFC\nRecorded and Transferred by phishrabbi';
-    const taperNotes = 'Phish\nMadison Square Garden\n\n' + rig + '\nSet One:\nFree';
+    const taperNotes =
+      'Phish\nMadison Square Garden\n\n' + rig + '\nSet One (91:17):\n01. Crowd/Intro';
     const recording = { taperNotes, description: '<p>Show notes</p>' };
     expect(recordingExcerpt(recording, false)).toBe(rig);
     expect(recordingDescription(recording)).toBe(recording.description);
@@ -66,10 +67,27 @@ describe('recording notes', () => {
   });
 
   it('keeps a short excerpt when the structured source refers to the notes', () => {
-    const taperNotes = 'Betty Board with AUD splices\n\nBoard transfer details';
+    const taperNotes = 'Tech Notes\n\nBetty Board with\nAUD splices\n\nBoard transfer details';
     expect(recordingExcerpt({ source: 'Matrix (see notes)', taperNotes }, true)).toBe(
       'Betty Board with AUD splices'
     );
+  });
+
+  it('keeps a change of mics between sets and stops before the first track', () => {
+    const changes = 'Set I Source: Neumann U89 > DAT\nSet II: Schoeps MK4 > Lunatec V2';
+    expect(recordingExcerpt({ taperNotes: changes + '\n01 Set 1 Intro\n02 Free' }, false)).toBe(
+      changes
+    );
+  });
+
+  it('keeps the credit before a disc heading and hides the email only in the preview', () => {
+    const taperNotes = 'Taped by Alex (alex@example.org)\nDisc I / Set 1\n01. Intro';
+    expect(recordingExcerpt({ taperNotes }, false)).toBe('Taped by Alex');
+  });
+
+  it('keeps numbered inputs in a matrix recording', () => {
+    const taperNotes = 'Source: DSBD/DAUD Matrix\n1) DSBD\n2) Neumann U87 > Sonosax SX-M2 > DAP1';
+    expect(recordingExcerpt({ taperNotes }, false)).toBe(taperNotes);
   });
 
   it('omits duplicate notes but keeps a description with additional credits', () => {

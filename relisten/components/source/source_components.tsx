@@ -9,7 +9,7 @@ import { openBrowserAsync } from 'expo-web-browser';
 import { MaterialIcons } from '@expo/vector-icons';
 import { DisclosureIndicator } from '@/relisten/components/disclosure_indicator';
 import { showToast } from '@/relisten/components/toast';
-import { recordingExcerpt, recordingProvider } from './recording_notes';
+import { excerptLineLimit, recordingExcerpt, recordingProvider } from './recording_notes';
 import { trackDuration } from '@/relisten/util/duration';
 import Plur from '@/relisten/components/plur';
 
@@ -98,7 +98,7 @@ export function RecordingText({ text, excerpt = false }: { text: string; excerpt
     <RelistenText
       className={excerpt ? 'text-base' : 'text-lg'}
       selectable={!excerpt}
-      numberOfLines={excerpt ? 7 : undefined}
+      numberOfLines={excerpt ? excerptLineLimit : undefined}
       style={{ lineHeight: excerpt ? 20 : 23 }}
     >
       {text.split(/\r\n?|\n/).map((line, index) => {

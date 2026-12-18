@@ -43,21 +43,33 @@ function plainText(input: string) {
   return text.replace(/\u00a0/g, ' ').trim();
 }
 
+export const excerptLineLimit = 7;
+
 const recordingLabel =
   /^[-* ]*(?:set (?:\d+|[ivx]+) )?(?:source|location|taper|transfer|lineage|recording info|equipment|mic(?:s| location)?)(?:\s*[:>-]|$)/i;
 const credit =
   /^(?:taped|recorded|transferred|transfer|audience recording)(?: and transferred)? by\b/i;
-const setHeading = /^(?:set (?:one|two|three|\d+|i{1,3})|disc (?:one|1)|encore)\s*[:/-]?$/i;
+const setHeading =
+  /^[~*# -]*(?:set\s*list|(?:set|dis[ck])\s+(?:one|two|three|\d+|[ivx]+)|(?:afternoon|midnight) set|encore)\b/i;
+// A matrix may list inputs as "1) DSBD", "2) Neumann U87 ...".
+const firstTrack = /^(?:0?1\.|01)\s+/;
 
-function recordingLine(line: string) {
-  if (recordingLabel.test(line) || credit.test(line)) return true;
-  // A chain without a label needs some equipment evidence. Setlists use '>' too.
+function signalChain(line: string) {
+  // Setlists use '>' too. Look for a model number, format or recording position.
   return (
     line.includes('>') &&
     /\d/.test(line) &&
-    !/^(set|disc|encore)\s/i.test(line) &&
     /\b(ots|fob|dfc|dat|wav|sbd|flac|microphones?)\b|\d+\/\d+|[a-z]\d\w*\s*>/i.test(line)
   );
+}
+
+function recordingLine(line: string) {
+  return recordingLabel.test(line) || credit.test(line) || signalChain(line);
+}
+
+function startsSetlist(line: string) {
+  // Keep "Set II Source: ..." and "Set II: Schoeps MK4 > DAT" with the first rig.
+  return (firstTrack.test(line) || setHeading.test(line)) && !recordingLine(line);
 }
 
 type NoteFields = Pick<Source, 'source' | 'lineage' | 'taperNotes' | 'description'>;
@@ -87,17 +99,27 @@ export function recordingExcerpt(source: NoteFields, isArchive: boolean) {
   const raw = notes || (isArchive && source.description);
   if (!raw) return;
 
-  const lines = plainText(raw)
+  // Remove contact addresses from the preview only. Details preserves the original.
+  const text = plainText(raw)
+    .replace(/[<(]?[\w.+%-]+@[\w.-]+\.[a-z]{2,}[>)]?/gi, '')
+    .replace(/^[ \t]*(?:tech(?:nical)? )?notes:?[ \t]*$/gim, '')
+    .trim();
+  if (!text) return;
+
+  // "See notes" usually points to a short summary before the technical history.
+  const summary = referenced && !!notes;
+  const block = summary ? text.split(/\r?\n\s*\r?\n/, 1)[0] : text;
+  const lines = block
     .split(/[\r\n]+/)
     .map((line) => line.trim())
     .filter(Boolean);
-  const start = lines.findIndex(recordingLine);
-  if (!notes && start < 0) return;
+  const start = summary ? 0 : lines.findIndex(recordingLine);
+  if (start < 0 && !notes) return;
 
-  const first = referenced && notes ? 0 : Math.max(start, 0);
-  const block = lines.slice(first, first + (referenced && notes ? 1 : 7));
-  const end = block.findIndex((line, i) => i > 0 && setHeading.test(line));
-  const preview = block.slice(0, end < 0 ? undefined : end).join('\n');
-  // Keep contact details out of the compact list. The original is available in Details.
-  return preview.replace(/[<(]?[\w.+%-]+@[\w.-]+\.[a-z]{2,}[>)]?/gi, '').trim();
+  const preview: string[] = [];
+  for (let i = Math.max(start, 0); i < lines.length && preview.length < excerptLineLimit; i++) {
+    if (startsSetlist(lines[i])) break;
+    preview.push(lines[i]);
+  }
+  return preview.join(summary ? ' ' : '\n') || undefined;
 }
