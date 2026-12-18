@@ -1,15 +1,14 @@
-import { TouchableOpacity, TouchableOpacityProps, View, ViewProps } from 'react-native';
+import { TouchableOpacity, TouchableOpacityProps, View, Text } from 'react-native';
 import { RelistenText } from '@/relisten/components/relisten_text';
 import { Link } from 'expo-router';
-import React, { PropsWithChildren, ReactNode } from 'react';
+import React, { PropsWithChildren, ReactNode, useState } from 'react';
 import { Source, type Link as SLink } from '@/relisten/realm/models/source';
 import { useGroupSegment } from '@/relisten/util/routes';
 import dayjs from 'dayjs';
 import { openBrowserAsync } from 'expo-web-browser';
 import { RelistenLink } from '@/relisten/components/relisten_link';
-import { tw } from '@/relisten/util/tw';
-import { Show } from '@/relisten/realm/models/show';
-import { RelistenButton } from '@/relisten/components/relisten_button';
+import { recordingNotes, recordingProvider } from './recording_notes';
+import { trackDuration } from '@/relisten/util/duration';
 import Plur from '@/relisten/components/plur';
 
 export const SourceProperty: React.FC<
@@ -42,77 +41,165 @@ export const SourceProperty: React.FC<
   );
 };
 
-function SourceDetailsLine({
-  title,
-  children,
-  ...props
-}: PropsWithChildren<{ title: ReactNode } & ViewProps>) {
-  return (
-    <View className="w-full" {...props}>
-      <RelistenText>
-        <RelistenText className="font-bold">{title}:</RelistenText> {children}
-      </RelistenText>
-    </View>
-  );
-}
-
-export function SourceReviewsButton({ show, source }: { show: Show; source: Source }) {
+function RecordingReviews({ source }: { source: Source }) {
   const groupSegment = useGroupSegment();
+  if (!source.reviewCount && !source.avgRating) return null;
+
+  const isPhishNet = source
+    .links()
+    .some((link) => link.for_reviews && link.provider === 'phish.net');
+  const rating = (
+    <RelistenText className="text-gray-300">
+      {isPhishNet && 'Phish.net show \u00b7 '}
+      {source.avgRating ? source.humanizedAvgRating() + '\u2605' : null}
+      {source.reviewCount > 0 && (
+        <RelistenText className="text-relisten-blue-200">
+          {source.avgRating ? ' \u00b7 ' : ''}
+          <Plur word="review" count={source.reviewCount} /> {'\u203a'}
+        </RelistenText>
+      )}
+    </RelistenText>
+  );
+  if (!source.reviewCount) return rating;
 
   return (
     <Link
       href={{
         pathname: `/relisten/tabs/${groupSegment}/[artistUuid]/show/[showUuid]/source/[sourceUuid]/reviews`,
         params: {
-          artistUuid: show.artistUuid,
-          showUuid: show.uuid,
+          artistUuid: source.artistUuid,
+          showUuid: source.showUuid,
           sourceUuid: source.uuid,
         },
       }}
       asChild
-      className="flex-1"
     >
-      <RelistenButton textClassName="text-l" icon={null} disabled={source.reviewCount < 1}>
-        <Plur word={'Review'} count={source.reviewCount} />
-        {source.avgRating ? `\u00A0•\u00A0${source.avgRating.toFixed(1)}★` : ''}
-      </RelistenButton>
+      <TouchableOpacity accessibilityRole="link" className="min-h-[44px] justify-center self-start">
+        {rating}
+      </TouchableOpacity>
     </Link>
+  );
+}
+
+function Excerpt({ text }: { text: string }) {
+  return (
+    <RelistenText numberOfLines={7} style={{ lineHeight: 20 }}>
+      {text.split('\n').map((line, index) => {
+        const label = line.match(
+          /^(source:|location:|transfer:|lineage:|taper:|recorded by|recorded and transferred by|transferred by)/i
+        )?.[0];
+        return (
+          <Text key={index}>
+            {index > 0 && '\n'}
+            {label && <Text style={{ fontWeight: '600' }}>{label}</Text>}
+            {line.slice(label?.length ?? 0)}
+          </Text>
+        );
+      })}
+    </RelistenText>
   );
 }
 
 export function SourceSummary({
   source,
+  indicators,
   children,
-  className,
-  ...props
-}: PropsWithChildren<
-  {
-    source: Source;
-  } & ViewProps
->) {
+}: PropsWithChildren<{ source: Source; indicators?: ReactNode }>) {
+  const [expanded, setExpanded] = useState(false);
+  const { url, name, isArchive, isPhishIn } = recordingProvider(source.links());
+  const notes = recordingNotes(source, isArchive);
+  const noteText = expanded ? notes?.text : notes?.preview;
+  const identifier = !isPhishIn && source.upstreamIdentifier;
+  const toggleNotes = notes && (
+    <TouchableOpacity
+      accessibilityRole="button"
+      accessibilityLabel={`${expanded ? 'Collapse' : 'Read full'} ${notes.label.toLowerCase()} for ${identifier || name || 'this tape'}`}
+      accessibilityState={{ expanded }}
+      className="min-h-[44px] justify-center"
+      onPress={() => setExpanded(!expanded)}
+    >
+      <RelistenText className="font-semibold text-relisten-blue-200">
+        {expanded ? 'Show less \u2212' : notes.preview ? 'Full text +' : 'View notes +'}
+      </RelistenText>
+    </TouchableOpacity>
+  );
+  const trackCount = source.sourceSets.reduce((total, set) => total + set.sourceTracks.length, 0);
+  const fields = [
+    ['Taper', source.taper],
+    ['Transfer', source.transferrer],
+    ['Source', source.source],
+    ['Lineage', source.lineage],
+  ] as const;
+
   return (
-    <View className={tw('flex w-full flex-col py-4 pb-3', className)} {...props}>
-      {source.taper && (
-        <SourceDetailsLine title="Taper" className="mb-1">
-          {source.taper}
-        </SourceDetailsLine>
+    <View className="w-full py-1">
+      <View className="flex-row flex-wrap items-center justify-between" style={{ columnGap: 8 }}>
+        <View className="flex-row flex-wrap items-center" style={{ columnGap: 8 }}>
+          {url ? (
+            <TouchableOpacity
+              accessibilityRole="link"
+              accessibilityLabel={`View on ${name}`}
+              onPress={() => openBrowserAsync(url)}
+              className="min-h-[44px] justify-center"
+            >
+              <RelistenText className="text-xl font-bold text-relisten-blue-200">
+                {name} {'\u2197'}
+              </RelistenText>
+            </TouchableOpacity>
+          ) : (
+            <RelistenText className="py-3 text-lg font-semibold">Recording</RelistenText>
+          )}
+          {source.isSoundboard && (
+            <RelistenText accessibilityLabel="Soundboard" className="font-bold text-amber-200">
+              SBD
+            </RelistenText>
+          )}
+          {indicators}
+        </View>
+        <RelistenText className="text-gray-300">
+          {source.duration ? trackDuration(source.duration) + ' \u00b7 ' : null}
+          <Plur word="track" count={trackCount} />
+        </RelistenText>
+      </View>
+      {!!identifier && (
+        <RelistenText selectable className="pb-2 font-ui-monospace text-sm text-gray-300">
+          {identifier}
+        </RelistenText>
       )}
-      {source.transferrer && (
-        <SourceDetailsLine title="Transferrer" className="mb-1">
-          {source.transferrer}
-        </SourceDetailsLine>
+      {fields.map(([label, value]) =>
+        value ? (
+          <RelistenText key={label} className="pb-1" selectable>
+            <RelistenText className="font-bold">{label} </RelistenText>
+            {value}
+          </RelistenText>
+        ) : null
       )}
-      {source.source && (
-        <SourceDetailsLine title="Source" className="mb-1">
-          {source.source}
-        </SourceDetailsLine>
+      {notes && !!noteText && (
+        <View className="py-1">
+          <View className="flex-row flex-wrap items-center justify-between">
+            <RelistenText className="pb-1 font-semibold text-gray-300">
+              {notes.label}
+              {!expanded && notes.preview !== notes.text ? ' \u00b7 excerpt' : ''}
+            </RelistenText>
+            {expanded && toggleNotes}
+          </View>
+          {expanded ? (
+            <RelistenText selectable>{noteText}</RelistenText>
+          ) : (
+            <Excerpt text={noteText} />
+          )}
+        </View>
       )}
-      {source.lineage && (
-        <SourceDetailsLine title="Lineage" className="mb-1">
-          {source.lineage}
-        </SourceDetailsLine>
-      )}
-      {children}
+      <View className="flex-row flex-wrap items-center justify-between" style={{ columnGap: 12 }}>
+        <RecordingReviews source={source} />
+        <RelistenText className="py-1 text-xs text-gray-400">
+          Updated {dayjs(source.updatedAt).format('YYYY-MM-DD')}
+        </RelistenText>
+      </View>
+      <View className="flex-row flex-wrap items-center justify-between" style={{ columnGap: 16 }}>
+        {toggleNotes}
+        {children}
+      </View>
     </View>
   );
 }
@@ -123,9 +210,11 @@ export const SourceFooter: React.FC<{ source: Source }> = ({ source }) => {
       <RelistenText className="text-l py-1 text-gray-400">
         Source last updated: {dayjs(source.updatedAt).format('YYYY-MM-DD')}
       </RelistenText>
-      <RelistenText className="text-l py-1 text-gray-400" selectable>
-        Identifier: {source.upstreamIdentifier}
-      </RelistenText>
+      {!recordingProvider(source.links()).isPhishIn && (
+        <RelistenText className="text-l py-1 text-gray-400" selectable>
+          Identifier: {source.upstreamIdentifier}
+        </RelistenText>
+      )}
       {source.links().map((l) => (
         <SourceLink
           key={`${l.upstream_source_id ?? l.provider ?? 'source'}:${l.url}`}
