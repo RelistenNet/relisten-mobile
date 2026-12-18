@@ -62,37 +62,42 @@ function recordingLine(line: string) {
 
 type NoteFields = Pick<Source, 'source' | 'lineage' | 'taperNotes' | 'description'>;
 
+/** Preserve the original HTML for rendering, but skip a second copy of the taper notes. */
+export function recordingDescription({
+  taperNotes,
+  description,
+}: Pick<NoteFields, 'taperNotes' | 'description'>) {
+  if (!description?.trim()) return;
+  // Matching visible text can still contain a link to a contributor or another tape.
+  if (/<a\b[^>]*\bhref\s*=/i.test(description)) return description;
+  const text = plainText(description).replace(/\s+/g, ' ');
+  if (!text || text === taperNotes?.trim().replace(/\s+/g, ' ')) return;
+  return description;
+}
+
 /** Only choose where to start reading. A note never replaces supplied metadata. */
-export function recordingNotes(source: NoteFields, isArchive: boolean) {
+export function recordingExcerpt(source: NoteFields, isArchive: boolean) {
+  const seeNotes = /\bsee (?:notes|info file)\b/i;
+  const referenced = seeNotes.test(source.source ?? '') || seeNotes.test(source.lineage ?? '');
+  const hasDetails = source.source?.trim() || source.lineage?.trim();
+  if (hasDetails && !referenced) return;
+
   const notes = source.taperNotes?.trim();
   // Phish.in's description can be Phish.net setlist commentary.
   const raw = notes || (isArchive && source.description);
   if (!raw) return;
 
-  const text = plainText(raw);
-  if (!text) return;
-
-  const label = notes ? 'Taper notes' : 'Archive description';
-  const seeNotes = /\bsee (?:notes|info file)\b/i;
-  const referenced = seeNotes.test(source.source ?? '') || seeNotes.test(source.lineage ?? '');
-  const hasDetails = source.source?.trim() || source.lineage?.trim();
-  if (hasDetails && !referenced) return { label, text };
-
-  const lines = text
+  const lines = plainText(raw)
     .split(/[\r\n]+/)
     .map((line) => line.trim())
     .filter(Boolean);
   const start = lines.findIndex(recordingLine);
-  if (!notes && start < 0) return { label, text };
+  if (!notes && start < 0) return;
 
   const first = referenced && notes ? 0 : Math.max(start, 0);
   const block = lines.slice(first, first + (referenced && notes ? 1 : 7));
   const end = block.findIndex((line, i) => i > 0 && setHeading.test(line));
   const preview = block.slice(0, end < 0 ? undefined : end).join('\n');
   // Keep contact details out of the compact list. The original is available in Details.
-  return {
-    label,
-    text,
-    preview: preview.replace(/[<(]?[\w.+%-]+@[\w.-]+\.[a-z]{2,}[>)]?/gi, '').trim(),
-  };
+  return preview.replace(/[<(]?[\w.+%-]+@[\w.-]+\.[a-z]{2,}[>)]?/gi, '').trim();
 }

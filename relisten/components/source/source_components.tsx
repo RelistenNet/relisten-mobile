@@ -9,39 +9,9 @@ import { openBrowserAsync } from 'expo-web-browser';
 import { MaterialIcons } from '@expo/vector-icons';
 import { DisclosureIndicator } from '@/relisten/components/disclosure_indicator';
 import { showToast } from '@/relisten/components/toast';
-import { recordingNotes, recordingProvider } from './recording_notes';
+import { recordingExcerpt, recordingProvider } from './recording_notes';
 import { trackDuration } from '@/relisten/util/duration';
 import Plur from '@/relisten/components/plur';
-
-export const SourceProperty: React.FC<
-  PropsWithChildren<{ title: string; value?: string; onTitlePress?: () => void }>
-> = ({ title, value, children, onTitlePress }) => {
-  const titleComponent = (
-    <RelistenText className="pb-1 text-sm font-bold text-gray-400">
-      {title}
-      {onTitlePress && <>&nbsp;›</>}
-    </RelistenText>
-  );
-
-  return (
-    <View className="w-full flex-1 flex-col py-1">
-      {onTitlePress ? (
-        <TouchableOpacity onPress={onTitlePress} hitSlop={16}>
-          {titleComponent}
-        </TouchableOpacity>
-      ) : (
-        titleComponent
-      )}
-      {value ? (
-        <RelistenText className="bg w-full grow" selectable>
-          {value}
-        </RelistenText>
-      ) : (
-        <View className="bg w-full grow">{children}</View>
-      )}
-    </View>
-  );
-};
 
 function RecordingReviews({ source }: { source: Source }) {
   const groupSegment = useGroupSegment();
@@ -123,10 +93,15 @@ function RecordingField({ label, children }: PropsWithChildren<{ label: string }
   );
 }
 
-function Excerpt({ text }: { text: string }) {
+export function RecordingText({ text, excerpt = false }: { text: string; excerpt?: boolean }) {
   return (
-    <RelistenText numberOfLines={7} style={{ lineHeight: 20 }}>
-      {text.split('\n').map((line, index) => {
+    <RelistenText
+      className={excerpt ? 'text-base' : 'text-lg'}
+      selectable={!excerpt}
+      numberOfLines={excerpt ? 7 : undefined}
+      style={{ lineHeight: excerpt ? 20 : 23 }}
+    >
+      {text.split(/\r\n?|\n/).map((line, index) => {
         const label = line.match(
           /^(source:|location:|transfer:|lineage:|taper:|recorded by|recorded and transferred by|transferred by)/i
         )?.[0];
@@ -142,15 +117,16 @@ function Excerpt({ text }: { text: string }) {
   );
 }
 
-export function SourceSummary({
+export function RecordingOverview({
   source,
+  provider,
   indicators,
   children,
-}: PropsWithChildren<{ source: Source; indicators?: ReactNode }>) {
-  const groupSegment = useGroupSegment();
-  const provider = recordingProvider(source.links(), source.upstreamIdentifier);
-  const notes = recordingNotes(source, provider.isArchive);
-
+}: PropsWithChildren<{
+  source: Source;
+  provider: ReturnType<typeof recordingProvider>;
+  indicators?: ReactNode;
+}>) {
   const trackCount = source.sourceSets.reduce((total, set) => total + set.sourceTracks.length, 0);
   const fields = [
     ['Taper', source.taper],
@@ -160,7 +136,7 @@ export function SourceSummary({
   ] as const;
 
   return (
-    <View className="w-full pb-1 pt-3">
+    <View className="w-full pt-3">
       <View className="flex-row flex-wrap items-center justify-between pb-3" style={{ gap: 8 }}>
         <View>
           <View className="flex-row flex-wrap items-center" style={{ columnGap: 8 }}>
@@ -192,20 +168,38 @@ export function SourceSummary({
           </RecordingField>
         ) : null
       )}
-      {!!notes?.preview &&
-        (source.source || source.lineage ? (
-          <RecordingField label="Notes">
-            <Excerpt text={notes.preview} />
-          </RecordingField>
-        ) : (
-          <Excerpt text={notes.preview} />
-        ))}
+      {children}
       <View className="flex-row flex-wrap items-center justify-between" style={{ columnGap: 12 }}>
         <SourceLink {...provider} />
         <RelistenText className="text-xs text-gray-400">
           Updated {dayjs(source.updatedAt).format('YYYY-MM-DD')}
         </RelistenText>
       </View>
+    </View>
+  );
+}
+
+export function SourceSummary({
+  source,
+  indicators,
+  children,
+}: PropsWithChildren<{ source: Source; indicators?: ReactNode }>) {
+  const groupSegment = useGroupSegment();
+  const provider = recordingProvider(source.links(), source.upstreamIdentifier);
+  const excerpt = recordingExcerpt(source, provider.isArchive);
+
+  return (
+    <View className="w-full pb-1">
+      <RecordingOverview source={source} indicators={indicators} provider={provider}>
+        {!!excerpt &&
+          (source.source || source.lineage ? (
+            <RecordingField label="Notes">
+              <RecordingText excerpt text={excerpt} />
+            </RecordingField>
+          ) : (
+            <RecordingText excerpt text={excerpt} />
+          ))}
+      </RecordingOverview>
       <View className="flex-row flex-wrap items-center justify-between" style={{ columnGap: 16 }}>
         <Link
           href={{
@@ -237,7 +231,7 @@ export function SourceSummary({
   );
 }
 
-function SourceLink({
+export function SourceLink({
   url,
   name,
   identifier,
