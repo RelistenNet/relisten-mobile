@@ -1,7 +1,84 @@
 import { describe, expect, it } from 'vitest';
-import { recordingDescription, recordingExcerpt, recordingProvider } from './recording_notes';
+import { recordingDescription, recordingPreview, recordingProvider } from './recording_notes';
 
 describe('recording notes', () => {
+  const recordingExcerpt = (source: Parameters<typeof recordingPreview>[0], isArchive: boolean) =>
+    recordingPreview(source, isArchive).excerpt;
+
+  it.each([
+    ['60%-SBD/40%-AUD', '60% SBD / 40% AUD'],
+    ['60%-AUD/40%-SBD', '40% SBD / 60% AUD'],
+  ])('keeps both Rochester inputs across a setlist and identifies %s', (ratio, mix) => {
+    const heading = 'SBD + AUD Matrix Mix (' + ratio + ')';
+    const inputs =
+      'SBD: DSBD > Sony MD > CD >\nPeak > AIFF > FLAC\nTaper: Dan Haugh\nAUD: FOB > Schoeps Mk4 > TCD-D8\nLocation: 25th row left';
+    const blocks = [heading, inputs];
+    if (ratio.startsWith('60%-AUD')) blocks.reverse();
+    const description =
+      blocks.join('<br>Set 1<br>01 [09:36] Punch You in the Eye<br>---------<br>') +
+      '<br>------<br>Tech Notes<br>FLAC files decoded';
+    expect(recordingPreview({ description }, true)).toMatchObject({
+      kind: 'MATRIX',
+      mix,
+      excerpt: inputs.replace('>\n', '> '),
+    });
+  });
+
+  it('keeps the audience tape distinct from a mix or a soundboard patch', () => {
+    const description =
+      'Taper: Dan Haugh\nAUD: FOB > Schoeps Mk4 > TCD-D8\nLocation: 25th row left\nSBD patch from a matrix';
+    expect(recordingPreview({ description }, true)).toMatchObject({
+      kind: 'AUD',
+      excerpt: description,
+    });
+    expect(
+      recordingPreview({ source: 'SBD > DAT', taperNotes: 'AUD splice from a matrix' }, true).kind
+    ).toBe('SBD');
+    expect(recordingPreview({ description: 'Set 1: Reba > Ghost' }, true).kind).toBeUndefined();
+  });
+
+  it('keeps the matrix ratio in the notes alongside a structured source', () => {
+    const source = 'Matrix 3 Source Mix - SBD1 > DAT';
+    const taperNotes = 'SBD + AUD Matrix 3 Source Mix(48%-SBD/52%-AUD)';
+    expect(recordingPreview({ source, taperNotes, isSoundboard: true }, true)).toMatchObject({
+      kind: 'MATRIX',
+      mix: '48% SBD / 52% AUD',
+      excerpt: undefined,
+    });
+  });
+
+  it.each([
+    ['2 Source Matrix by Dusborne; Audience 1; Audience 2', 'MATRIX'],
+    ['Nakamichi CM304 > Sony D5M *OTS at SBD', 'AUD'],
+    ['5.1 Surround Sound - SBD + AUD (FOB)', undefined],
+    ['Audience (matrix??)', undefined],
+    ['', 'SBD'],
+  ])('checks the source alongside the soundboard flag for "%s"', (source, expected) => {
+    expect(recordingPreview({ source, isSoundboard: true }, true).kind).toBe(expected);
+  });
+
+  it('keeps the mic position with the correct input and ignores references to other mixes', () => {
+    const description = [
+      'SBD + AUD Matrix Mix (40%-SBD/60%-AUD)',
+      'SBD: DSBD > DAT',
+      'Set 1',
+      '01. Intro',
+      '02. Reba',
+      'Taper: Dan Haugh',
+      'AUD: FOB > Schoeps Mk4',
+      'Location: 25th row',
+    ].join('\n');
+    expect(recordingPreview({ description }, true).excerpt).toBe(
+      'SBD: DSBD > DAT\nTaper: Dan Haugh\nAUD: FOB > Schoeps Mk4\nLocation: 25th row'
+    );
+    expect(
+      recordingPreview(
+        { source: 'Audience recording', taperNotes: 'Matrix patch for the encore' },
+        true
+      ).kind
+    ).toBe('AUD');
+  });
+
   it('uses the recording link and keeps show commentary out of the preview', () => {
     const provider = recordingProvider(
       [

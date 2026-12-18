@@ -9,7 +9,7 @@ import { openBrowserAsync } from 'expo-web-browser';
 import { MaterialIcons } from '@expo/vector-icons';
 import { DisclosureIndicator } from '@/relisten/components/disclosure_indicator';
 import { showToast } from '@/relisten/components/toast';
-import { excerptLineLimit, recordingExcerpt, recordingProvider } from './recording_notes';
+import { recordingPreview, recordingProvider, type RecordingKind } from './recording_notes';
 import { trackDuration } from '@/relisten/util/duration';
 import Plur from '@/relisten/components/plur';
 
@@ -93,17 +93,35 @@ function RecordingField({ label, children }: PropsWithChildren<{ label: string }
   );
 }
 
-export function RecordingText({ text, excerpt = false }: { text: string; excerpt?: boolean }) {
+const badges = {
+  MATRIX: { label: 'Matrix', color: 'bg-violet-400/20', text: 'text-violet-200' },
+  AUD: { label: 'Audience recording', color: 'bg-teal-400/20', text: 'text-teal-200' },
+  SBD: { label: 'Soundboard', color: 'bg-amber-400/20', text: 'text-amber-200' },
+};
+
+function RecordingBadge({ kind }: { kind: RecordingKind }) {
+  const badge = badges[kind];
+  return (
+    <View className={badge.color + ' rounded-full px-2 py-0.5'}>
+      <RelistenText accessibilityLabel={badge.label} className={badge.text + ' text-xs font-bold'}>
+        {kind}
+      </RelistenText>
+    </View>
+  );
+}
+
+export function RecordingText({ text, lineLimit }: { text: string; lineLimit?: number }) {
+  const excerpt = !!lineLimit;
   return (
     <RelistenText
       className={excerpt ? 'text-base' : 'text-lg'}
       selectable={!excerpt}
-      numberOfLines={excerpt ? excerptLineLimit : undefined}
+      numberOfLines={lineLimit}
       style={{ lineHeight: excerpt ? 20 : 23 }}
     >
       {text.split(/\r\n?|\n/).map((line, index) => {
         const label = line.match(
-          /^(source:|location:|transfer:|lineage:|taper:|recorded by|recorded and transferred by|transferred by)/i
+          /^(d?sbd:|d?aud\d*:|source:|location:|transfer(?:red)?:|lineage:|taper:|recorded by|recorded and transferred by|transferred by)/i
         )?.[0];
         return (
           <Text key={index}>
@@ -128,7 +146,7 @@ export function RecordingOverview({
 }) {
   const groupSegment = useGroupSegment();
   const provider = recordingProvider(source.links(), source.upstreamIdentifier);
-  const excerpt = variant === 'summary' && recordingExcerpt(source, provider.isArchive);
+  const { kind, mix, excerpt, lineLimit } = recordingPreview(source, provider.isArchive);
   const trackCount = source.sourceSets.reduce((total, set) => total + set.sourceTracks.length, 0);
   const fields = [
     ['Taper', source.taper],
@@ -147,14 +165,7 @@ export function RecordingOverview({
                 {trackDuration(source.duration)}
               </RelistenText>
             )}
-            {source.isSoundboard && (
-              <RelistenText
-                accessibilityLabel="Soundboard"
-                className="text-sm font-bold text-amber-200"
-              >
-                SBD
-              </RelistenText>
-            )}
+            {kind && <RecordingBadge kind={kind} />}
             {indicators}
           </View>
           <RelistenText className="text-sm text-gray-300">
@@ -170,13 +181,15 @@ export function RecordingOverview({
           </RecordingField>
         ) : null
       )}
-      {!!excerpt &&
+      {mix && <RelistenText className="pb-1 font-semibold text-violet-200">{mix}</RelistenText>}
+      {variant === 'summary' &&
+        !!excerpt &&
         (source.source || source.lineage ? (
           <RecordingField label="Notes">
-            <RecordingText excerpt text={excerpt} />
+            <RecordingText lineLimit={lineLimit} text={excerpt} />
           </RecordingField>
         ) : (
-          <RecordingText excerpt text={excerpt} />
+          <RecordingText lineLimit={lineLimit} text={excerpt} />
         ))}
       <View className="flex-row items-center py-2" style={{ columnGap: 12 }}>
         <View className="flex-1">
