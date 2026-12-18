@@ -1,7 +1,10 @@
 import { Parser } from 'htmlparser2';
 import type { Link, Source } from '@/relisten/realm/models/source';
 
-export function recordingProvider(links: Pick<Link, 'for_source' | 'provider' | 'url'>[]) {
+export function recordingProvider(
+  links: Pick<Link, 'for_source' | 'provider' | 'url'>[],
+  upstreamIdentifier: string
+) {
   // Older cached links have a numeric upstream ID instead of a provider name.
   const link = links.find((l) => l.for_source);
   const provider = link?.provider ?? link?.url.match(/^https?:\/\/(?:www\.)?([^/]+)/i)?.[1];
@@ -14,7 +17,7 @@ export function recordingProvider(links: Pick<Link, 'for_source' | 'provider' | 
           ? 'Internet Archive'
           : provider,
     isArchive: provider === 'archive.org',
-    isPhishIn: provider === 'phish.in',
+    identifier: provider === 'phish.in' ? undefined : upstreamIdentifier,
   };
 }
 
