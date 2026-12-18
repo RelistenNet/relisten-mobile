@@ -1,6 +1,5 @@
 import { ItemSeparator } from '@/relisten/components/item_separator';
 import { RefreshContextProvider, useRefreshContext } from '@/relisten/components/refresh_context';
-import { RelistenButton } from '@/relisten/components/relisten_button';
 import { RelistenText } from '@/relisten/components/relisten_text';
 import { DisappearingHeaderScreen } from '@/relisten/components/screens/disappearing_title_screen';
 import { Show } from '@/relisten/realm/models/show';
@@ -8,32 +7,31 @@ import { useFullShowWithSelectedSource } from '@/relisten/realm/models/show_repo
 import { Source } from '@/relisten/realm/models/source';
 import { RelistenBlue } from '@/relisten/relisten_blue';
 import { memo } from '@/relisten/util/memo';
-import { MaterialCommunityIcons, MaterialIcons } from '@expo/vector-icons';
+import { MaterialCommunityIcons } from '@expo/vector-icons';
 import { useLocalSearchParams, useNavigation } from 'expo-router';
 import { useEffect, type FC } from 'react';
 import { List as ListContentLoader } from 'react-content-loader/native';
-import { Animated, ScrollViewProps, View } from 'react-native';
-import Flex from '@/relisten/components/flex';
+import { Animated, ScrollViewProps, TouchableOpacity, View } from 'react-native';
 import Plur from '@/relisten/components/plur';
-import { SourceReviewsButton, SourceSummary } from '@/relisten/components/source/source_components';
-import { SectionHeader } from '@/relisten/components/section_header';
+import { SourceSummary } from '@/relisten/components/source/source_components';
 import colors from 'tailwindcss/colors';
 import { SourceTrackSucceededIndicator } from '@/relisten/components/source/source_track_offline_indicator';
 import { ShowLink, ShowRedirect } from '@/relisten/util/push_show';
 import { Artist } from '@/relisten/realm/models/artist';
-import dayjs from 'dayjs';
 import { useSourceHasOfflineTracks } from '@/relisten/realm/root_services';
 import { usePlayerBottomScrollViewProps } from '@/relisten/player/ui/player_bar_layout';
 import { useFavorite } from '@/relisten/library/favorite_hooks';
 
 export default function Page() {
   const navigation = useNavigation();
-  const { showUuid } = useLocalSearchParams();
-  const { sourceUuid } = useLocalSearchParams();
+  const { showUuid, sourceUuid } = useLocalSearchParams<{
+    showUuid: string;
+    sourceUuid?: string;
+  }>();
 
-  const { results, show, artist, sources } = useFullShowWithSelectedSource(
-    String(showUuid),
-    'initial'
+  const { results, show, artist, sources, selectedSource } = useFullShowWithSelectedSource(
+    showUuid,
+    sourceUuid ?? 'initial'
   );
 
   useEffect(() => {
@@ -54,9 +52,6 @@ export default function Page() {
     );
   }
 
-  // default sourceUuid is initial which will just fallback to sortedSources[0]
-  const selectedSource = sources.find((source) => source.uuid === sourceUuid) ?? sources[0];
-
   return (
     <RefreshContextProvider
       networkBackedResults={results}
@@ -66,6 +61,7 @@ export default function Page() {
         ScrollableComponent={SourcesList}
         show={show}
         sources={sources}
+        selectedUuid={sourceUuid}
         artist={artist!}
       />
     </RefreshContextProvider>
@@ -75,12 +71,14 @@ export default function Page() {
 const SourcesList = ({
   show,
   sources,
+  selectedUuid,
   artist,
   ...props
 }: {
   show: Show | undefined;
   artist: Artist;
   sources?: Source[];
+  selectedUuid?: string;
 } & ScrollViewProps) => {
   const { refreshing } = useRefreshContext();
   const playerBottomScrollViewProps = usePlayerBottomScrollViewProps({
@@ -113,9 +111,15 @@ const SourcesList = ({
         </RelistenText>
       </View>
       <ItemSeparator />
-      {sources?.map((source, idx) => {
+      {sources?.map((source) => {
         return (
-          <SourceDetail key={source.uuid} source={source} show={show} artist={artist} idx={idx} />
+          <SourceDetail
+            key={source.uuid}
+            source={source}
+            show={show}
+            artist={artist}
+            selected={source.uuid === selectedUuid}
+          />
         );
       })}
     </Animated.ScrollView>
@@ -125,65 +129,60 @@ const SourcesList = ({
 export const SourceDetail: FC<{
   source: Source;
   show: Show;
-  idx: number;
+  selected: boolean;
   artist: Artist;
-}> = memo(({ show, source, artist, idx }) => {
+}> = memo(({ show, source, artist, selected }) => {
   const hasOfflineTracks = useSourceHasOfflineTracks(source.uuid);
   const favorite = useFavorite('source', source.uuid);
+  const tapeLabel = [
+    selected ? 'Selected tape, open tracklist' : 'Select tape',
+    source.taper,
+    source.humanizedDuration(),
+  ]
+    .filter(Boolean)
+    .join(', ');
   return (
     <View>
-      <View className="w-full">
-        <SectionHeader className="flex-row items-center">
-          <RelistenText className="text-m font-bold">Source #{idx + 1}</RelistenText>
-          {source.isSoundboard && (
-            <RelistenText cn="ml-1 text-xs font-bold text-relisten-blue-600">SBD</RelistenText>
-          )}
-          {favorite.isFavorite && (
-            <View className="ml-1">
-              <MaterialCommunityIcons name="cards-heart" color={colors.blue['200']} />
-            </View>
-          )}
-          {hasOfflineTracks && <SourceTrackSucceededIndicator className="ml-1" />}
-          <View className="flex-grow" />
-          <RelistenText>
-            {source.avgRating != 0 && source.humanizedAvgRating() + '\u00A0★\u00A0•\u00A0'}
-            {source.humanizedDuration()}
-          </RelistenText>
-        </SectionHeader>
-      </View>
-      <View className="flex w-full items-center px-4">
-        <ShowLink show={{ artist, showUuid: show.uuid, sourceUuid: source.uuid }}>
-          <SourceSummary source={source}>
-            <RelistenText className="mt-2 text-sm">{source.upstreamIdentifier}</RelistenText>
-            <View className="mb-1 mt-1 w-full">
-              <RelistenText className="text-sm">
-                Updated on {dayjs(source.updatedAt).format('YYYY-MM-DD')}
-              </RelistenText>
-            </View>
-          </SourceSummary>
-        </ShowLink>
-        <View className="w-full pb-6">
-          <Flex className="w-full flex-row" style={{ gap: 16 }}>
-            <ShowLink
-              show={{
-                artist,
-                showUuid: show.uuid,
-                sourceUuid: source.uuid,
-              }}
-              asChild
-              className="flex-1"
+      <View
+        className={
+          selected
+            ? 'border-l-2 border-relisten-blue-200 bg-relisten-blue-800/40 pl-3.5 pr-4'
+            : 'px-4'
+        }
+      >
+        <SourceSummary
+          source={source}
+          indicators={
+            <>
+              {favorite.isFavorite && (
+                <MaterialCommunityIcons
+                  name="cards-heart"
+                  size={16}
+                  color={colors.blue['200']}
+                  accessibilityLabel="Favorite"
+                />
+              )}
+              {hasOfflineTracks && <SourceTrackSucceededIndicator size={16} />}
+            </>
+          }
+        >
+          <ShowLink show={{ artist, showUuid: show.uuid, sourceUuid: source.uuid }} asChild>
+            <TouchableOpacity
+              className="ml-auto min-h-[44px] justify-center"
+              accessibilityRole="link"
+              accessibilityState={{ selected }}
+              accessibilityLabel={tapeLabel}
             >
-              <RelistenButton
-                textClassName="text-l"
-                icon={<MaterialIcons name="source" size={20} color="white" />}
+              <RelistenText
+                className={selected ? 'font-semibold' : 'font-semibold text-relisten-blue-200'}
               >
-                Select Source
-              </RelistenButton>
-            </ShowLink>
-            {source.reviewCount > 0 && <SourceReviewsButton source={source} show={show} />}
-          </Flex>
-        </View>
+                {selected ? '\u2713 Selected' : 'Select tape'}
+              </RelistenText>
+            </TouchableOpacity>
+          </ShowLink>
+        </SourceSummary>
       </View>
+      <ItemSeparator />
     </View>
   );
 });

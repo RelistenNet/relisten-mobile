@@ -30,7 +30,6 @@ import {
   useWindowDimensions,
   View,
 } from 'react-native';
-import * as R from 'remeda';
 
 import { SourceSets } from '@/relisten/components/source/source_sets_component';
 import { SourceActionsToolbar } from '@/relisten/components/source/source_actions_toolbar';
@@ -46,7 +45,6 @@ import { RelistenErrors } from '@/relisten/components/relisten_errors';
 import {
   SourceFooter,
   SourceProperty,
-  SourceReviewsButton,
   SourceSummary,
 } from '@/relisten/components/source/source_components';
 import { usePlayerBottomScrollViewProps } from '@/relisten/player/ui/player_bar_layout';
@@ -208,6 +206,7 @@ export default function Page() {
       params: {
         artistUuid: show.artistUuid,
         showUuid: show.uuid,
+        sourceUuid: selectedSource?.uuid,
       },
     });
   };
@@ -488,18 +487,6 @@ export const SourceHeader = ({
     }
   };
 
-  const secondLine = R.filter(
-    [
-      source.humanizedDuration(),
-      `${R.sumBy(
-        source.sourceSets.map((s) => s.sourceTracks.length),
-        (l) => l
-      )} tracks`,
-      artist.name,
-    ],
-    R.isTruthy
-  );
-
   const pushSourceDetails = () => {
     router.push({
       pathname:
@@ -534,20 +521,21 @@ export const SourceHeader = ({
             </RelistenText>
           </TouchableOpacity>
         )}
-        {secondLine.length > 0 && (
-          <RelistenText className="text-l w-full pb-2 text-center italic text-gray-400">
-            {secondLine.join('\u00A0•\u00A0')}
-          </RelistenText>
-        )}
+        <RelistenText className="w-full pb-2 text-center italic text-gray-400">
+          {artist.name}
+        </RelistenText>
       </View>
-      <TouchableOpacity onPress={pushSourceDetails} className="w-full">
-        <SourceSummary source={source}>
-          <RelistenText className="pb-3 pt-2 text-center text-sm">
-            See details, taper notes & more
-            <DisclosureIndicator />
+      <SourceSummary source={source} key={source.uuid}>
+        <TouchableOpacity
+          onPress={pushSourceDetails}
+          accessibilityRole="button"
+          className="ml-auto min-h-[44px] justify-center"
+        >
+          <RelistenText className="font-semibold text-relisten-blue-200">
+            Recording details <DisclosureIndicator />
           </RelistenText>
-        </SourceSummary>
-      </TouchableOpacity>
+        </TouchableOpacity>
+      </SourceSummary>
       <View className="w-full flex-row pb-4" style={{ gap: 16 }}>
         <RelistenButton
           className="shrink basis-1/4"
@@ -602,29 +590,27 @@ export const SourceHeader = ({
           <MaterialIcons name="ios-share" size={20 * fontScale} />
         </RelistenButton>
       </View>
-      {(show.sourceCount > 1 || source.reviewCount > 0) && (
+      {show.sourceCount > 1 && (
         <Flex className="w-full flex-row pb-4" style={{ gap: 16 }}>
-          {show.sourceCount > 1 && (
-            <Link
-              href={{
-                pathname: `/relisten/tabs/${groupSegment}/[artistUuid]/show/[showUuid]/sources/`,
-                params: {
-                  artistUuid: show.artistUuid,
-                  showUuid: show.uuid,
-                },
-              }}
-              asChild
-              className="flex-1"
+          <Link
+            href={{
+              pathname: `/relisten/tabs/${groupSegment}/[artistUuid]/show/[showUuid]/sources/`,
+              params: {
+                artistUuid: show.artistUuid,
+                showUuid: show.uuid,
+                sourceUuid: source.uuid,
+              },
+            }}
+            asChild
+            className="flex-1"
+          >
+            <RelistenButton
+              textClassName="text-l"
+              icon={<MaterialIcons name="source" size={20 * fontScale} color="white" />}
             >
-              <RelistenButton
-                textClassName="text-l"
-                icon={<MaterialIcons name="source" size={20 * fontScale} color="white" />}
-              >
-                Switch Source
-              </RelistenButton>
-            </Link>
-          )}
-          {source.reviewCount > 0 && <SourceReviewsButton source={source} show={show} />}
+              Switch Source
+            </RelistenButton>
+          </Link>
         </Flex>
       )}
       {source.sourceSets.length === 1 && <ItemSeparator />}
