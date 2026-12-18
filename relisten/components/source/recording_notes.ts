@@ -13,11 +13,7 @@ export function recordingProvider(
     url: link?.url,
     label: identifier || link?.label || link?.url,
     name:
-      provider === 'phish.in'
-        ? 'Phish.in'
-        : provider === 'archive.org'
-          ? 'Archive.org'
-          : provider,
+      provider === 'phish.in' ? 'Phish.in' : provider === 'archive.org' ? 'Archive.org' : provider,
     isArchive: provider === 'archive.org',
     identifier,
   };
@@ -43,7 +39,40 @@ function plainText(input: string) {
   return text.replace(/\u00a0/g, ' ').trim();
 }
 
-export const excerptLineLimit = 7;
+export type RecordingKind = 'MATRIX' | 'SBD' | 'AUD';
+
+const matrixHeading =
+  /^(?:source:\s*)?(?:(?:\d+ source|ultra|dvd-a [\d/]+|d?sbd(?:\s*[+/]\s*d?aud\d*)+|\d+ channel \w+)\s*)?(?:matrix|mtx)\b(?!\s*(?:\?|patch|splice))/i;
+const inputLabel = /^(?:d?sbd|d?aud\d*|soundboard|audience)(?:\s*[:>]|$)/i;
+
+// Compare mixes in the same order, preserving every named input and its actual share.
+function mixLabel(heading: string) {
+  const ratio = heading.match(/\(([^()]*%[^()]*)\)/)?.[1];
+  if (!ratio) return;
+  const parts = ratio
+    .toUpperCase()
+    .split(/\s*\/\s*/)
+    .map((part) => part.trim().replace(/%\s*-?\s*/, '% '));
+  if (parts.length < 2 || !parts.every((part) => /^\d+% (?:SBD|AUD\d*)$/.test(part))) return;
+  return parts.sort((a, b) => Number(b.endsWith('SBD')) - Number(a.endsWith('SBD'))).join(' / ');
+}
+
+function recordingKind(
+  source: NoteFields,
+  primary: string,
+  hasMatrix: boolean
+): RecordingKind | undefined {
+  const id = source.upstreamIdentifier ?? '';
+  // A matrix can contain a board feed, or just multiple audience recordings.
+  if (/\bmatrix\s*\?/i.test(primary)) return;
+  if (hasMatrix || /[.-](?:mtx|matrix)(?:[.-]|$)/i.test(id)) return 'MATRIX';
+  if (/\b(?:5\.1|surround|dts)\b/i.test(primary)) return;
+  if (/^(?:source:\s*)?(?:d?aud|audience)\b/i.test(primary) || /\.aud[.-]/i.test(id)) return 'AUD';
+  if (/^(?:source:\s*)?(?:d?sbd|soundboard)\b/i.test(primary)) return 'SBD';
+  // Taper positions can mention the board as a landmark ("OTS at SBD").
+  if (/\b(?:d?fob|ots)\b/i.test(primary)) return 'AUD';
+  if (source.isSoundboard) return 'SBD';
+}
 
 const recordingLabel =
   /^[-* ]*(?:set (?:\d+|[ivx]+) )?(?:source|location|taper|transfer|lineage|recording info|equipment|mic(?:s| location)?)(?:\s*[:>-]|$)/i;
@@ -64,7 +93,9 @@ function signalChain(line: string) {
 }
 
 function recordingLine(line: string) {
-  return recordingLabel.test(line) || credit.test(line) || signalChain(line);
+  return (
+    inputLabel.test(line) || recordingLabel.test(line) || credit.test(line) || signalChain(line)
+  );
 }
 
 function startsSetlist(line: string) {
@@ -72,7 +103,8 @@ function startsSetlist(line: string) {
   return (firstTrack.test(line) || setHeading.test(line)) && !recordingLine(line);
 }
 
-type NoteFields = Pick<Source, 'source' | 'lineage' | 'taperNotes' | 'description'>;
+type NoteFields = Pick<Source, 'source' | 'lineage' | 'taperNotes' | 'description'> &
+  Partial<Pick<Source, 'isSoundboard' | 'upstreamIdentifier'>>;
 
 /** Preserve the original HTML for rendering, but skip a second copy of the taper notes. */
 export function recordingDescription({
@@ -97,35 +129,68 @@ function previewLine(line: string) {
   return /(?:^e-?mail|\bby):?$/i.test(cleaned) ? '' : cleaned;
 }
 
-/** Only choose where to start reading. A note never replaces supplied metadata. */
-export function recordingExcerpt(source: NoteFields, isArchive: boolean) {
+// The mix declaration and input chains can occur on opposite sides of a setlist.
+export function recordingPreview(source: NoteFields, isArchive: boolean) {
+  // Phish.in descriptions can be Phish.net show commentary.
+  const notes = source.taperNotes?.trim();
+  const raw = notes || (isArchive ? source.description : undefined);
+  const lines = raw
+    ? plainText(raw)
+        .split(/\r\n?|\n/)
+        .map(previewLine)
+    : [];
+  const field = source.source?.trim() ?? '';
+  const matrix = lines.find((line) => matrixHeading.test(line));
+  const primary =
+    field ||
+    lines.find((line) => inputLabel.test(line) || /^source:/i.test(line) || signalChain(line)) ||
+    '';
+  const kind = recordingKind(source, primary, matrixHeading.test(field) || !!matrix);
+  const isMatrix = kind === 'MATRIX';
+  const lineLimit = isMatrix ? 12 : 7;
+  const excerpt = recordingExcerpt(source, lines, isMatrix, lineLimit);
+  const mix =
+    isMatrix && matrix && !field.includes(matrix) && !excerpt?.includes(matrix)
+      ? mixLabel(matrix)
+      : undefined;
+  return { kind, mix, excerpt, lineLimit };
+}
+
+function recordingExcerpt(source: NoteFields, lines: string[], isMatrix: boolean, limit: number) {
   const seeNotes = /\bsee (?:notes|info file)\b/i;
   const referenced = seeNotes.test(source.source ?? '') || seeNotes.test(source.lineage ?? '');
   const hasDetails = source.source?.trim() || source.lineage?.trim();
   if (hasDetails && !referenced) return;
 
-  const notes = source.taperNotes?.trim();
-  // Phish.in's description can be Phish.net setlist commentary.
-  const raw = notes || (isArchive && source.description);
-  if (!raw) return;
-
-  const lines = plainText(raw)
-    .split(/\r\n?|\n/)
-    .map(previewLine);
   // "See notes" usually points to a short summary before the technical history.
-  const summary = referenced && !!notes;
+  const hasNotes = !!source.taperNotes?.trim();
+  const summary = referenced && hasNotes;
   const start = summary ? 0 : lines.findIndex(recordingLine);
-  if (start < 0 && !notes) return;
+  if (start < 0 && !hasNotes) return;
 
   const preview: string[] = [];
-  for (let i = Math.max(start, 0); i < lines.length && preview.length < excerptLineLimit; i++) {
+  let pastSection = false;
+  for (let i = Math.max(start, 0); i < lines.length && preview.length < limit; i++) {
     const line = lines[i];
     if (!line) {
       if (summary && preview.length) break;
       continue;
     }
-    if (startsSetlist(line)) break;
-    preview.push(line);
+    if (startsSetlist(line) || /^[-=_*]{5,}$/.test(line)) {
+      if (!isMatrix) break;
+      pastSection = true;
+      continue;
+    }
+    // Later sections may repeat the entire source file or describe an additional input.
+    if (pastSection) {
+      if (!/^(?:d?sbd|d?aud\d*|taper|location):/i.test(line) && !credit.test(line)) continue;
+      if (preview.includes(line)) continue;
+    }
+    if (preview.at(-1)?.endsWith('>') && !recordingLabel.test(line) && !inputLabel.test(line)) {
+      preview[preview.length - 1] += ' ' + line;
+    } else {
+      preview.push(line);
+    }
   }
   return preview.join(summary ? ' ' : '\n') || undefined;
 }
