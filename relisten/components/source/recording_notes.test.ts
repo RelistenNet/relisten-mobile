@@ -30,7 +30,7 @@ describe('recording notes', () => {
     ).toBeUndefined();
   });
 
-  it('keeps the rig, position and credit together, with the whole setlist available on expansion', () => {
+  it('keeps the rig, position and credit together, without including the setlist in the excerpt', () => {
     const rig =
       'Source: Schoeps mk41v > MixPre6\nLocation: OTS, DFC\nRecorded and Transferred by phishrabbi';
     const taperNotes = 'Phish\nMadison Square Garden\n\n' + rig + '\nSet One:\nFree';
@@ -56,7 +56,7 @@ describe('recording notes', () => {
     });
   });
 
-  it('leaves a setlist-only Archive description for expansion', () => {
+  it('omits the excerpt for a setlist-only Archive description', () => {
     expect(
       recordingNotes({ description: 'Set 1: Scarlet > Fire\n2001 > Ghost' }, true)?.preview
     ).toBeUndefined();

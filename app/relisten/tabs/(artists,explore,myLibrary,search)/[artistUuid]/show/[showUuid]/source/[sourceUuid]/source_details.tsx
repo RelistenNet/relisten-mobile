@@ -81,7 +81,7 @@ export default function Page() {
     results: { isNetworkLoading },
     show,
     selectedSource: source,
-  } = useFullShowWithSelectedSource(String(showUuid), String(sourceUuid));
+  } = useFullShowWithSelectedSource(String(showUuid), String(sourceUuid), { exactSource: true });
 
   useEffect(() => {
     navigation.setOptions({ title: show ? `${show.displayDate} Details` : 'Details' });
