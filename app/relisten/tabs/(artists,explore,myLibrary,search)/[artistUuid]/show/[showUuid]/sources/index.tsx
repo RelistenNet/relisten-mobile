@@ -13,6 +13,7 @@ import { useEffect, type FC } from 'react';
 import { List as ListContentLoader } from 'react-content-loader/native';
 import { Animated, ScrollViewProps, TouchableOpacity, View } from 'react-native';
 import Plur from '@/relisten/components/plur';
+import { recordingProvider } from '@/relisten/components/source/recording_notes';
 import { SourceSummary } from '@/relisten/components/source/source_components';
 import colors from 'tailwindcss/colors';
 import { SourceTrackSucceededIndicator } from '@/relisten/components/source/source_track_offline_indicator';
@@ -134,10 +135,12 @@ export const SourceDetail: FC<{
 }> = memo(({ show, source, artist, selected }) => {
   const hasOfflineTracks = useSourceHasOfflineTracks(source.uuid);
   const favorite = useFavorite('source', source.uuid);
+  const { identifier, name } = recordingProvider(source.links(), source.upstreamIdentifier);
   const tapeLabel = [
     selected ? 'Selected tape, open tracklist' : 'Select tape',
     source.taper,
     source.humanizedDuration(),
+    identifier || name,
   ]
     .filter(Boolean)
     .join(', ');

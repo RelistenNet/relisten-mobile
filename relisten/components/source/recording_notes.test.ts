@@ -3,10 +3,14 @@ import { recordingNotes, recordingProvider } from './recording_notes';
 
 describe('recording notes', () => {
   it('uses the recording link and keeps show commentary out of the preview', () => {
-    const provider = recordingProvider([
-      { for_source: false, provider: 'phish.net', url: 'https://phish.net/setlists/' },
-      { for_source: true, provider: 'phish.in', url: 'https://phish.in/2025-12-31' },
-    ]);
+    const provider = recordingProvider(
+      [
+        { for_source: false, provider: 'phish.net', url: 'https://phish.net/setlists/' },
+        { for_source: true, provider: 'phish.in', url: 'https://phish.in/2025-12-31' },
+      ],
+      '12345'
+    );
+    expect(provider.identifier).toBeUndefined();
     expect(provider.name).toBe('Phish.in');
     expect(
       recordingNotes({ description: 'Source: show notes' }, provider.isArchive)
@@ -25,9 +29,11 @@ describe('recording notes', () => {
   });
 
   it('finds a recording after an HTML setlist in a cached Archive description', () => {
-    const provider = recordingProvider([
-      { for_source: true, url: 'https://archive.org/details/tape' },
-    ]);
+    const provider = recordingProvider(
+      [{ for_source: true, url: 'https://archive.org/details/tape' }],
+      'tape'
+    );
+    expect(provider.identifier).toBe('tape');
     const description =
       '<p>Set 1: Tweezer &gt; Reba &gt; Ghost</p><b>source:</b>&nbsp;AKG460b&gt;D8 ots by JK<br />transfer: DAT &gt; FLAC';
     expect(recordingNotes({ description }, provider.isArchive)).toEqual({

@@ -106,10 +106,12 @@ export function SourceSummary({
   children,
 }: PropsWithChildren<{ source: Source; indicators?: ReactNode }>) {
   const [expanded, setExpanded] = useState(false);
-  const { url, name, isArchive, isPhishIn } = recordingProvider(source.links());
+  const { url, name, isArchive, identifier } = recordingProvider(
+    source.links(),
+    source.upstreamIdentifier
+  );
   const notes = recordingNotes(source, isArchive);
   const noteText = expanded ? notes?.text : notes?.preview;
-  const identifier = !isPhishIn && source.upstreamIdentifier;
   const toggleNotes = notes && (
     <TouchableOpacity
       accessibilityRole="button"
@@ -138,7 +140,7 @@ export function SourceSummary({
           {url ? (
             <TouchableOpacity
               accessibilityRole="link"
-              accessibilityLabel={`View on ${name}`}
+              accessibilityLabel={[`View on ${name}`, identifier].filter(Boolean).join(', ')}
               onPress={() => openBrowserAsync(url)}
               className="min-h-[44px] justify-center"
             >
@@ -205,14 +207,15 @@ export function SourceSummary({
 }
 
 export const SourceFooter: React.FC<{ source: Source }> = ({ source }) => {
+  const { identifier } = recordingProvider(source.links(), source.upstreamIdentifier);
   return (
     <View className="px-4 py-4">
       <RelistenText className="text-l py-1 text-gray-400">
         Source last updated: {dayjs(source.updatedAt).format('YYYY-MM-DD')}
       </RelistenText>
-      {!recordingProvider(source.links()).isPhishIn && (
+      {!!identifier && (
         <RelistenText className="text-l py-1 text-gray-400" selectable>
-          Identifier: {source.upstreamIdentifier}
+          Identifier: {identifier}
         </RelistenText>
       )}
       {source.links().map((l) => (
