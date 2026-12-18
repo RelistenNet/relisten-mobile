@@ -38,7 +38,9 @@ describe('recording notes', () => {
   });
 
   it('leaves a setlist-only Archive description for expansion', () => {
-    expect(recordingNotes({ description: 'Set 1: Scarlet > Fire' }, true)?.preview).toBeUndefined();
+    expect(
+      recordingNotes({ description: 'Set 1: Scarlet > Fire\n2001 > Ghost' }, true)?.preview
+    ).toBeUndefined();
   });
 
   it('shows an unlabeled signal chain but does not duplicate existing recording details', () => {
