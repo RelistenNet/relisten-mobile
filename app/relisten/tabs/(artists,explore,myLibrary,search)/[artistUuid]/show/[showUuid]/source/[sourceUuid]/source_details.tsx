@@ -86,9 +86,7 @@ export default function Page() {
             </RelistenText>
           </View>
           {!!venue && <RelistenText className="pt-1 text-gray-300">{venue}</RelistenText>}
-          <View className="pb-3">
-            <RecordingOverview source={source} provider={provider} />
-          </View>
+          <RecordingOverview source={source} variant="details" />
           {!!notes && (
             <Section title="Taper notes">
               <RecordingText text={notes} />
