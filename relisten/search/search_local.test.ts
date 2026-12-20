@@ -221,14 +221,14 @@ describe('searchLocal', () => {
     expect(byVenue.shows).toEqual([]);
   });
 
-  it('lists a show’s downloaded tracks once narrowed to it, without a query', () => {
+  it('opens a matching show even when the track title does not contain the date', () => {
     realm.write(() => {
       const seeded = seedShow();
       addTrack(seeded, 'creek', 'Creek', SourceTrackOfflineInfoStatus.Succeeded);
       addTrack(seeded, 'other', 'Other', null);
     });
 
-    const results = searchLocal(realm, '', {
+    const results = searchLocal(realm, '2022', {
       narrowing: { showUuid: 'show-2022' },
       includePlaylists: false,
       libraryUserId: null,

@@ -38,34 +38,40 @@ export const EMPTY_LOCAL_RESULTS: LocalSearchResults = {
   playlists: [],
 };
 
-/**
- * "On this device": what is downloaded and matches the query, used when the
- * app is offline or the server can't search the catalog. Every group is
- * limited to completed downloads, so each row can play, and in Add Tracks be
- * added, without the network.
- */
+/** Search downloaded audio and, on the Search tab, locally visible playlists. */
 export function searchLocal(
   realm: Realm,
   rawQuery: string,
   {
     narrowing = {},
+    artistUuid,
     includePlaylists,
     libraryUserId,
-  }: { narrowing?: LocalNarrowing; includePlaylists: boolean; libraryUserId: string | null }
+  }: {
+    narrowing?: LocalNarrowing;
+    artistUuid?: string;
+    includePlaylists: boolean;
+    libraryUserId: string | null;
+  }
 ): LocalSearchResults {
-  const query = rawQuery.trim();
+  // A tap opens the matching downloads, even when a date or venue isn't
+  // in the track title. An artist supplied by the screen still scopes text searches.
   const narrowed = Boolean(narrowing.artistUuid || narrowing.showUuid);
+  const query = narrowed ? '' : rawQuery.trim();
 
   if (!query && !narrowed) {
     return EMPTY_LOCAL_RESULTS;
   }
 
   return {
-    artists: narrowed || !query ? [] : searchArtists(realm, query),
-    shows: narrowing.showUuid || !query ? [] : searchShows(realm, query, narrowing.artistUuid),
-    tracks: searchTracks(realm, query, narrowing),
+    artists: artistUuid || !query ? [] : searchArtists(realm, query),
+    shows: query ? searchShows(realm, query, artistUuid) : [],
+    tracks: searchTracks(realm, query, {
+      artistUuid: artistUuid ?? narrowing.artistUuid,
+      showUuid: narrowing.showUuid,
+    }),
     playlists:
-      includePlaylists && query && !narrowed ? searchPlaylists(realm, query, libraryUserId) : [],
+      includePlaylists && query && !artistUuid ? searchPlaylists(realm, query, libraryUserId) : [],
   };
 }
 

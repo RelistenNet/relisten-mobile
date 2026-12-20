@@ -10,8 +10,7 @@ import type {
  * What the catalog half of the screen shows:
  * - `recent`: the field is empty, so Recently Played;
  * - `remote`: the server's catalog results, which may be empty;
- * - `local`: On this device, because the app is offline, the request failed
- *   or the server reported the catalog unavailable;
+ * - `local`: On this device, selected explicitly or used when the catalog is unreachable;
  * - `waiting`: no answer yet for the current scope;
  * - `none`: the scope (Playlists) doesn't search the catalog.
  */
@@ -20,7 +19,7 @@ export type CatalogPresentation =
   | { kind: 'waiting' }
   | { kind: 'none' }
   | { kind: 'remote' }
-  | { kind: 'local'; retryable: boolean };
+  | { kind: 'local'; retryable: boolean; hideHeader?: boolean };
 
 /**
  * What the playlists half shows. `unavailable` draws a retry in its place,
@@ -83,11 +82,11 @@ export function presentSearch(
       playlists: { kind: 'none' },
     };
   }
-  // Offline, On this device covers every scope, local playlists included.
-  if (!online) {
+  // The selected chip already labels these results when online.
+  if (!online || inputs.deviceOnly) {
     return {
       rows: [],
-      catalog: { kind: 'local', retryable: false },
+      catalog: { kind: 'local', retryable: false, hideHeader: online },
       playlists: { kind: 'none' },
     };
   }

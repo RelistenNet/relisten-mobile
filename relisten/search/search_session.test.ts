@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { presentSearch } from './search_presentation';
 import { SearchSession, type SearchContext } from './search_session';
 import type { SearchRequest, SearchResponse } from './search_types';
 import { searchResponse } from './search_test_fixtures';
@@ -51,6 +52,28 @@ describe('SearchSession', () => {
   afterEach(() => {
     session.dispose();
     vi.useRealTimers();
+  });
+
+  it('stays on this device through edits and reconnects until a catalog tab is chosen', async () => {
+    session.setQuery('dead');
+    session.submit();
+    session.setScope('device');
+    fetches[0].resolve(response('dead'));
+    session.setQuery('1977');
+    session.setContext(context({ online: false }));
+    session.setContext(context());
+    await vi.runAllTimersAsync();
+
+    expect(fetches).toHaveLength(1);
+    const state = session.getSnapshot();
+    expect(state.response).toBeNull();
+    expect(
+      presentSearch(state, { online: true, mode: 'explore', hasLocalPlaylist: () => false }).catalog
+        .kind
+    ).toBe('local');
+
+    session.setScope('shows');
+    expect(fetches[1].request).toMatchObject({ q: '1977', scope: 'shows' });
   });
 
   it('drops an answer to the old query that lands during the new query’s debounce', async () => {

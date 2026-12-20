@@ -20,8 +20,9 @@ export function useLocalSearchResults(
   {
     enabled,
     narrowing,
+    artistUuid,
     includePlaylists,
-  }: { enabled: boolean; narrowing: LocalNarrowing; includePlaylists: boolean }
+  }: { enabled: boolean; artistUuid?: string; narrowing: LocalNarrowing; includePlaylists: boolean }
 ): LocalSearchResults {
   const realm = useRealm();
   const libraryUserId = useVisibleLibraryUserId();
@@ -32,8 +33,13 @@ export function useLocalSearchResults(
   return useMemo(
     () =>
       enabled
-        ? searchLocal(realm, deferredQuery, { narrowing, includePlaylists, libraryUserId })
+        ? searchLocal(realm, deferredQuery, {
+            narrowing,
+            artistUuid,
+            includePlaylists,
+            libraryUserId,
+          })
         : EMPTY_LOCAL_RESULTS,
-    [deferredQuery, enabled, includePlaylists, libraryUserId, narrowing, realm]
+    [artistUuid, deferredQuery, enabled, includePlaylists, libraryUserId, narrowing, realm]
   );
 }

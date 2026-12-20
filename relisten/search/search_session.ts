@@ -23,6 +23,7 @@ export interface SearchArtistFilter {
 export interface SearchInputs {
   query: string;
   scope: SearchScope;
+  deviceOnly: boolean;
   /** Interpretation chip keys the listener removed; sent in `ignore`. */
   removedChipKeys: readonly string[];
   artistFilter: SearchArtistFilter | null;
@@ -83,6 +84,7 @@ export type SearchFetcher = (
 const EMPTY_INPUTS: SearchInputs = {
   query: '',
   scope: 'all',
+  deviceOnly: false,
   removedChipKeys: [],
   artistFilter: null,
   readingId: null,
@@ -162,7 +164,15 @@ export class SearchSession {
    * belong to the text they were read from, so editing the text brings them back.
    */
   setQuery(query: string) {
-    this.changeInputs({ query, removedChipKeys: [], readingId: null }, { typing: true });
+    this.changeInputs(
+      {
+        query,
+        deviceOnly: this.state.inputs.deviceOnly && !!query.trim(),
+        removedChipKeys: [],
+        readingId: null,
+      },
+      { typing: true }
+    );
   }
 
   /** Return key: full results for the current text, right away. */
@@ -170,8 +180,13 @@ export class SearchSession {
     this.changeInputs({}, { typing: false });
   }
 
-  setScope(scope: SearchScope) {
-    this.changeInputs({ scope }, { typing: false });
+  setScope(scope: SearchScope | 'device') {
+    this.changeInputs(
+      scope === 'device'
+        ? { scope: 'all', deviceOnly: true, readingId: null, removedChipKeys: [] }
+        : { scope, deviceOnly: false },
+      { typing: false }
+    );
   }
 
   selectReading(readingId: string | null) {
@@ -329,7 +344,7 @@ export class SearchSession {
     const context = this.context;
     const hasQuery = this.state.inputs.query.trim() !== '';
 
-    if (!hasQuery) {
+    if (!hasQuery || this.state.inputs.deviceOnly) {
       this.update({ pending: false, response: null, responseInputs: null, tabTotals: null });
       return;
     }

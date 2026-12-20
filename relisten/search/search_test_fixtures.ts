@@ -40,6 +40,7 @@ export function searchResponse(change: Partial<SearchResponse> = {}): SearchResp
 export const SEARCH_INPUTS: SearchInputs = {
   query: 'jam',
   scope: 'all',
+  deviceOnly: false,
   removedChipKeys: [],
   artistFilter: null,
   readingId: null,

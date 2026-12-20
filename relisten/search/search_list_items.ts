@@ -64,7 +64,7 @@ export function buildSearchListItems({
   const localPlaylistIds = new Set(local.playlists.map((playlist) => playlist.playlistId));
   return [
     ...links,
-    ...buildLocalListItems(local, { retryable: presentation.catalog.retryable, query }),
+    ...buildLocalListItems(local, { ...presentation.catalog, query }),
     ...remote.filter((item) => item.type !== 'playlist' || !localPlaylistIds.has(item.card.id)),
   ];
 }
@@ -135,11 +135,11 @@ function isAnswered({ catalog, playlists }: SearchPresentation) {
  */
 export function buildLocalListItems(
   results: LocalSearchResults,
-  { retryable, query }: { retryable: boolean; query: string }
+  { retryable, query, hideHeader }: { retryable: boolean; query: string; hideHeader?: boolean }
 ): SearchListItem[] {
-  const items: SearchListItem[] = [
-    { type: 'header', key: 'header:local', title: 'On This Device' },
-  ];
+  const items: SearchListItem[] = hideHeader
+    ? []
+    : [{ type: 'header', key: 'header:local', title: 'On This Device' }];
 
   if (retryable) {
     items.push({

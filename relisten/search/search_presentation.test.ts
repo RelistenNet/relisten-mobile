@@ -180,6 +180,7 @@ describe('presentSearch', () => {
     expect(presentSearch(playlistsScope, { ...explore, online: false }).catalog).toEqual({
       kind: 'local',
       retryable: false,
+      hideHeader: false,
     });
   });
 

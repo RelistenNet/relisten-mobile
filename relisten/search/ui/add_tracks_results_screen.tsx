@@ -1,3 +1,4 @@
+import { decodeUuidCatalogId } from '@/relisten/api/catalog/identity';
 import { Stack, useRouter } from 'expo-router';
 import { useMemo, useState } from 'react';
 import { Alert, Keyboard, TouchableOpacity, View } from 'react-native';
@@ -45,11 +46,12 @@ export function AddTracksResultsScreen() {
     mode: 'add_tracks',
     hasLocalPlaylist: NO_PLAYLISTS,
   });
-  const { query, scope } = state.inputs;
+  const { query, scope, artistFilter } = state.inputs;
   const isLocal = presentation.catalog.kind === 'local';
   const local = useLocalSearchResults(query, {
     enabled: isLocal,
     narrowing,
+    artistUuid: artistFilter ? decodeUuidCatalogId(artistFilter.artistId, 'artist') : undefined,
     includePlaylists: false,
   });
 
@@ -178,6 +180,7 @@ export function AddTracksResultsScreen() {
       <SearchResultsList
         header={
           <SearchChipsHeader
+            online={online}
             session={session}
             state={state}
             includePlaylists={false}

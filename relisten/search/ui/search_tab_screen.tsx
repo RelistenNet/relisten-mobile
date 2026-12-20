@@ -71,7 +71,8 @@ export function SearchTabScreen({
   const isLocal = presentation.catalog.kind === 'local';
   const local = useLocalSearchResults(query, {
     enabled: isLocal,
-    narrowing: artistFilter ? { ...narrowing, artistUuid } : narrowing,
+    narrowing,
+    artistUuid: artistFilter ? artistUuid : undefined,
     includePlaylists: playlistsEnabled,
   });
 
@@ -150,6 +151,7 @@ export function SearchTabScreen({
       <SearchResultsList
         header={
           <SearchChipsHeader
+            online={online}
             session={session}
             state={state}
             includePlaylists={playlistsEnabled}
