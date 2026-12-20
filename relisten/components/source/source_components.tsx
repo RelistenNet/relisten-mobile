@@ -6,7 +6,6 @@ import { Source } from '@/relisten/realm/models/source';
 import { useGroupSegment } from '@/relisten/util/routes';
 import dayjs from 'dayjs';
 import { openBrowserAsync } from 'expo-web-browser';
-import { MaterialIcons } from '@expo/vector-icons';
 import { DisclosureIndicator } from '@/relisten/components/disclosure_indicator';
 import { showToast } from '@/relisten/components/toast';
 import { recordingPreview, recordingProvider, type RecordingKind } from './recording_notes';
@@ -35,7 +34,7 @@ function RecordingReviews({ source }: { source: Source }) {
       )}
       <View>
         {source.reviewCount > 0 && (
-          <RelistenText className="font-bold">
+          <RelistenText className="font-semibold">
             <Plur word="Review" count={source.reviewCount} />
           </RelistenText>
         )}
@@ -74,11 +73,11 @@ function RecordingReviews({ source }: { source: Source }) {
         ]
           .filter(Boolean)
           .join(', ')}
-        className="min-h-[44px] flex-row flex-wrap content-center items-center rounded-md bg-relisten-blue-800 py-1 pl-3 pr-2"
-        style={{ columnGap: 10 }}
+        className="min-h-[44px] flex-row flex-wrap content-center items-center"
+        style={{ columnGap: 8 }}
       >
         {contents}
-        <MaterialIcons name="chevron-right" size={19} color="white" accessible={false} />
+        <RelistenText className="text-lg text-gray-400">{'\u203a'}</RelistenText>
       </TouchableOpacity>
     </Link>
   );
@@ -93,17 +92,19 @@ function RecordingField({ label, children }: PropsWithChildren<{ label: string }
   );
 }
 
-const badges = {
-  MATRIX: { label: 'Matrix', color: 'bg-violet-400/20', text: 'text-violet-200' },
-  AUD: { label: 'Audience recording', color: 'bg-teal-400/20', text: 'text-teal-200' },
-  SBD: { label: 'Soundboard', color: 'bg-amber-400/20', text: 'text-amber-200' },
+const recordingLabels = {
+  MATRIX: 'Matrix',
+  AUD: 'Audience recording',
+  SBD: 'Soundboard',
 };
 
 function RecordingBadge({ kind }: { kind: RecordingKind }) {
-  const badge = badges[kind];
   return (
-    <View className={badge.color + ' rounded-full px-2 py-0.5'}>
-      <RelistenText accessibilityLabel={badge.label} className={badge.text + ' text-xs font-bold'}>
+    <View className="rounded-full bg-white/10 px-2 py-0.5">
+      <RelistenText
+        accessibilityLabel={recordingLabels[kind]}
+        className="text-xs font-semibold text-gray-100"
+      >
         {kind}
       </RelistenText>
     </View>
@@ -181,7 +182,7 @@ export function RecordingOverview({
           </RecordingField>
         ) : null
       )}
-      {mix && <RelistenText className="pb-1 font-semibold text-violet-200">{mix}</RelistenText>}
+      {mix && <RelistenText className="pb-1 font-semibold text-gray-100">{mix}</RelistenText>}
       {variant === 'summary' &&
         !!excerpt &&
         (source.source || source.lineage ? (
