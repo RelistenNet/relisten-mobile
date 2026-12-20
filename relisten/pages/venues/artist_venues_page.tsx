@@ -1,3 +1,5 @@
+import { sortByName } from '@/relisten/components/filtering/browse_sort';
+import { nameAndShowChoices } from '@/relisten/components/filtering/catalog_sorts';
 import type { VenueItem } from '@/relisten/realm/models/venue_view';
 import { FavoriteTargetButton } from '@/relisten/components/favorite_icon_button';
 import {
@@ -19,11 +21,11 @@ import { SubtitleRow, SubtitleText } from '@/relisten/components/row_subtitle';
 import RowTitle from '@/relisten/components/row_title';
 import { DisappearingHeaderScreen } from '@/relisten/components/screens/disappearing_title_screen';
 import { SectionedListItem } from '@/relisten/components/sectioned_list_item';
-import { useLibraryMembershipRevision, useRootLibraryIndex } from '@/relisten/realm/root_services';
+import { useFavoriteCatalogUuids } from '@/relisten/realm/root_services';
 import { useArtistVenues } from '@/relisten/realm/models/venue_repo';
 import { useGroupSegment } from '@/relisten/util/routes';
 import { Link, useLocalSearchParams, useNavigation } from 'expo-router';
-import { useEffect, useMemo } from 'react';
+import { useEffect } from 'react';
 
 function itemName(item: VenueItem) {
   return item.name || 'Unknown venue';
@@ -103,7 +105,7 @@ function venueFilters(
       sortDirection: SortDirection.Ascending,
       active: false,
       isNumeric: false,
-      sort: (venues) => venues.sort((a, b) => itemName(a).localeCompare(itemName(b))),
+      sort: sortByName(itemName),
     },
     {
       persistenceKey: VenueFilterKey.Shows,
@@ -111,7 +113,7 @@ function venueFilters(
       sortDirection: SortDirection.Descending,
       active: false,
       isNumeric: true,
-      sort: (venues) => venues.sort((a, b) => itemShowCount(a) - itemShowCount(b)),
+      sort: sortByName(itemName, itemShowCount),
     },
     {
       persistenceKey: VenueFilterKey.Search,
@@ -139,18 +141,22 @@ function VenueList({
   filterOptions,
   ...props
 }: VenueListProps & Omit<FilterableListProps<VenueItem>, 'data' | 'renderItem'>) {
-  const libraryIndex = useRootLibraryIndex();
-  const libraryMembershipRevision = useLibraryMembershipRevision();
-  const filters = useMemo(
-    () =>
-      venueFilters((item) =>
-        libraryIndex.isFavorite(item.favorite.targetKind, item.favorite.catalogId)
-      ),
-    [libraryIndex, libraryMembershipRevision]
+  const favorites = useFavoriteCatalogUuids('venue');
+  const imported = useFavoriteCatalogUuids('imported_venue');
+  const filters = venueFilters(({ favorite }) =>
+    (favorite.targetKind === 'venue' ? favorites : imported).has(favorite.catalogId)
   );
 
   return (
-    <FilteringProvider filters={filters} options={filterOptions}>
+    <FilteringProvider
+      browse={{
+        noun: 'venue',
+        searchPlaceholder: 'Search venues or cities',
+        groups: nameAndShowChoices(VenueFilterKey.Name, VenueFilterKey.Shows),
+      }}
+      filters={filters}
+      options={filterOptions}
+    >
       <FilterableList
         {...props}
         ListHeaderComponent={<VenueHeader venues={venues} />}
