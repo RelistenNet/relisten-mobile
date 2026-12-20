@@ -1,3 +1,5 @@
+import { sortByName } from '@/relisten/components/filtering/browse_sort';
+import { nameAndShowChoices } from '@/relisten/components/filtering/catalog_sorts';
 import { RefreshContextProvider } from '@/relisten/components/refresh_context';
 import { FavoriteTargetButton } from '@/relisten/components/favorite_icon_button';
 import {
@@ -45,8 +47,7 @@ const filters: Filter<LibraryVenueFilterKey, LibraryVenueItem>[] = [
     title: 'Name',
     sortDirection: SortDirection.Ascending,
     active: true,
-    sort: (items) =>
-      items.sort((a, b) => (a.venue?.name ?? a.uuid).localeCompare(b.venue?.name ?? b.uuid)),
+    sort: sortByName((item) => item.venue?.name ?? item.uuid),
   },
   {
     persistenceKey: LibraryVenueFilterKey.Shows,
@@ -54,8 +55,10 @@ const filters: Filter<LibraryVenueFilterKey, LibraryVenueItem>[] = [
     sortDirection: SortDirection.Descending,
     active: false,
     isNumeric: true,
-    sort: (items) =>
-      items.sort((a, b) => (a.venue?.globalShowCount ?? -1) - (b.venue?.globalShowCount ?? -1)),
+    sort: sortByName(
+      (item) => item.venue?.name ?? item.uuid,
+      (item) => item.venue?.globalShowCount ?? -1
+    ),
   },
   {
     persistenceKey: LibraryVenueFilterKey.Search,
@@ -118,7 +121,15 @@ function LibraryVenueList({
   'data' | 'renderItem'
 >) {
   return (
-    <FilteringProvider filters={filters} options={{ persistence: { key: 'myLibrary/venues' } }}>
+    <FilteringProvider
+      browse={{
+        noun: 'venue',
+        searchPlaceholder: 'Search venues or cities',
+        groups: nameAndShowChoices(LibraryVenueFilterKey.Name, LibraryVenueFilterKey.Shows),
+      }}
+      filters={filters}
+      options={{ persistence: { key: 'myLibrary/venues' } }}
+    >
       <FilterableList
         {...props}
         data={[{ data: venues }]}
