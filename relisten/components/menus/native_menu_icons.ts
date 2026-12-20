@@ -69,6 +69,18 @@ export const nativeMenuIcons = {
     ios: 'arrow.down.circle.fill',
     android: import('@expo/material-symbols/download_for_offline.xml'),
   }),
+  popular: Icon.select({
+    ios: 'flame',
+    android: import('@expo/material-symbols/local_fire_department.xml'),
+  }),
+  trending: Icon.select({
+    ios: 'chart.line.uptrend.xyaxis',
+    android: import('@expo/material-symbols/trending_up.xml'),
+  }),
+  tapes: Icon.select({
+    ios: 'opticaldisc',
+    android: import('@expo/material-symbols/album.xml'),
+  }),
   recommended: Icon.select({
     ios: 'sparkles',
     android: import('@expo/material-symbols/recommend.xml'),

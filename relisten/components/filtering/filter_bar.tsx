@@ -36,13 +36,19 @@ export function NonSearchFilterBar<K extends string>({
     <TouchableOpacity
       accessibilityRole="button"
       accessibilityLabel="Search"
-      className={pinSearch ? 'min-h-[44px] w-12 items-center justify-center' : 'pr-3 pt-1'}
+      className={pinSearch ? 'min-h-[44px] w-11 items-center justify-center' : 'pr-3 pt-1'}
       onPress={enterSearch}
     >
       <MaterialIcons name="search" color="white" size={24} />
     </TouchableOpacity>
   );
-  const buttons = <FilterBarButtons filters={filters} onFilterButtonPress={onFilterButtonPress} />;
+  const buttons = (
+    <FilterBarButtons
+      compact={pinSearch}
+      filters={filters}
+      onFilterButtonPress={onFilterButtonPress}
+    />
+  );
 
   if (pinSearch) {
     return (
@@ -79,7 +85,7 @@ function FilterStrip({ children }: PropsWithChildren) {
         horizontal
         showsHorizontalScrollIndicator={false}
         keyboardShouldPersistTaps="handled"
-        contentContainerStyle={{ alignItems: 'center', paddingHorizontal: 10, paddingVertical: 6 }}
+        contentContainerStyle={{ alignItems: 'center', paddingHorizontal: 5, paddingVertical: 6 }}
         onContentSizeChange={setContentWidth}
         onScroll={Animated.event([{ nativeEvent: { contentOffset: { x: offset } } }], {
           useNativeDriver: true,
@@ -173,7 +179,7 @@ export function FilterBar<K extends string, T extends RelistenObject>({
     >
       <SortMenu groups={browse.groups} value={sort.title} onChange={onFilterButtonPress} />
       {(children || chips.some((f) => !f.hasSearchFilter)) && (
-        <View className="mr-3 h-6 w-px bg-white/20" />
+        <View className="mr-1.5 h-6 w-px bg-white/20" />
       )}
       {children}
     </ControlledFilterBar>

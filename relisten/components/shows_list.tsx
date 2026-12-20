@@ -12,6 +12,13 @@ import {
   SortDirection,
   useFilters,
 } from './filtering/filters';
+import { type BrowseOptions, chronological } from './filtering/browse_sort';
+import { dateChoices, descending } from './filtering/catalog_sorts';
+import { nativeMenuIcons as icons } from './menus/native_menu_icons';
+import { hasOfflineSoundboard } from './source/offline_soundboard';
+import { Source } from '../realm/models/source';
+import { SourceRecording } from '../realm/models/catalog';
+import { useRealm } from '../realm/schema';
 import Flex from './flex';
 import Plur from './plur';
 import { RelistenText } from './relisten_text';
@@ -25,7 +32,7 @@ import {
 import { SourceTrackSucceededIndicator } from './source/source_track_offline_indicator';
 import { MaterialCommunityIcons } from '@expo/vector-icons';
 import colors from 'tailwindcss/colors';
-import { ShowLink } from '@/relisten/util/push_show';
+import { DownloadedOnlyLinksContext, ShowLink } from '@/relisten/util/push_show';
 import { PopularityIndicator } from '@/relisten/components/popularity_indicator';
 import {
   useLibraryMembershipRevision,
@@ -202,7 +209,6 @@ export const ShowListItem = ({ show, children }: ShowListItemProps) => {
 
 export enum ShowFilterKey {
   Library = 'library',
-  Downloads = 'downloads',
   Soundboard = 'soundboard',
   PlayableOffline = 'playableOffline',
   Date = 'date',
@@ -214,23 +220,56 @@ export enum ShowFilterKey {
   Search = 'search',
 }
 
+const showBrowse: BrowseOptions<ShowFilterKey> = {
+  plural: 'shows',
+  searchPlaceholder: 'Search dates, venues, or cities',
+  groups: [
+    dateChoices(ShowFilterKey.Date),
+    [
+      descending(ShowFilterKey.Popular, 'Popular', icons.popular),
+      descending(ShowFilterKey.Trending, 'Trending', icons.trending),
+      descending(ShowFilterKey.Rating, 'Highest rated', icons.rating),
+    ],
+    [
+      descending(ShowFilterKey.Tapes, 'Most tapes', icons.tapes),
+      descending(ShowFilterKey.Duration, 'Longest', icons.duration),
+    ],
+  ],
+};
+
+const showDate = (show: Show) => show.displayDate;
+
 type ShowPopularity = ReadonlyMap<string, PopularitySnapshot | null>;
 
 function showPopularity(show: Show, byShow?: ShowPopularity) {
   return byShow ? byShow.get(show.uuid) : show.popularity;
 }
 
-export function useShowFilters(byShow?: ShowPopularity): Filter<ShowFilterKey, Show>[] {
+export function useShowFilters(
+  byShow?: ShowPopularity,
+  initiallyOffline = false
+): Filter<ShowFilterKey, Show>[] {
+  const realm = useRealm();
+  const downloadedMode = React.useContext(DownloadedOnlyLinksContext);
   const libraryIndex = useRootLibraryIndex();
   const libraryMembershipRevision = useLibraryMembershipRevision();
 
   return useMemo(() => {
-    return [
+    const filters: Filter<ShowFilterKey, Show>[] = [
       {
         persistenceKey: ShowFilterKey.Soundboard,
         title: 'SBD',
         active: false,
-        filter: (show) => show.hasSoundboardSource,
+        filter: (show, active) => {
+          if (!downloadedMode && !active.has(ShowFilterKey.PlayableOffline))
+            return show.hasSoundboardSource;
+          if (!libraryIndex.showHasOfflineTracks(show.uuid)) return false;
+          return hasOfflineSoundboard(
+            realm.objects(Source).filtered('showUuid == $0', show.uuid),
+            (uuid) => libraryIndex.sourceHasOfflineTracks(uuid),
+            (uuid) => realm.objectForPrimaryKey(SourceRecording, uuid)?.type
+          );
+        },
       },
       {
         persistenceKey: ShowFilterKey.Library,
@@ -240,12 +279,19 @@ export function useShowFilters(byShow?: ShowPopularity): Filter<ShowFilterKey, S
         isGlobal: true,
       },
       {
+        persistenceKey: ShowFilterKey.PlayableOffline,
+        title: 'Offline',
+        sessionOnly: true,
+        active: initiallyOffline,
+        filter: (show) => libraryIndex.showHasOfflineTracks(show.uuid),
+      },
+      {
         persistenceKey: ShowFilterKey.Date,
         title: 'Date',
         sortDirection: SortDirection.Ascending,
         active: true,
         isNumeric: true,
-        sort: (shows) => shows.sort((a, b) => a.displayDate.localeCompare(b.displayDate)),
+        sort: chronological(showDate),
       },
       {
         persistenceKey: ShowFilterKey.Popular,
@@ -253,12 +299,7 @@ export function useShowFilters(byShow?: ShowPopularity): Filter<ShowFilterKey, S
         sortDirection: SortDirection.Descending,
         active: false,
         isNumeric: true,
-        sort: (shows) =>
-          shows.sort(
-            (a, b) =>
-              popularSortValue(showPopularity(a, byShow)) -
-              popularSortValue(showPopularity(b, byShow))
-          ),
+        sort: chronological(showDate, (show) => popularSortValue(showPopularity(show, byShow))),
       },
       {
         persistenceKey: ShowFilterKey.Trending,
@@ -266,12 +307,7 @@ export function useShowFilters(byShow?: ShowPopularity): Filter<ShowFilterKey, S
         sortDirection: SortDirection.Descending,
         active: false,
         isNumeric: true,
-        sort: (shows) =>
-          shows.sort(
-            (a, b) =>
-              (showPopularity(a, byShow)?.momentumScore ?? 0) -
-              (showPopularity(b, byShow)?.momentumScore ?? 0)
-          ),
+        sort: chronological(showDate, (show) => showPopularity(show, byShow)?.momentumScore ?? 0),
       },
       {
         persistenceKey: ShowFilterKey.Rating,
@@ -279,7 +315,7 @@ export function useShowFilters(byShow?: ShowPopularity): Filter<ShowFilterKey, S
         sortDirection: SortDirection.Descending,
         active: false,
         isNumeric: true,
-        sort: (shows) => shows.sort((a, b) => a.avgRating - b.avgRating),
+        sort: chronological(showDate, (show) => show.avgRating),
       },
       {
         persistenceKey: ShowFilterKey.Tapes,
@@ -287,7 +323,7 @@ export function useShowFilters(byShow?: ShowPopularity): Filter<ShowFilterKey, S
         sortDirection: SortDirection.Descending,
         active: false,
         isNumeric: true,
-        sort: (shows) => shows.sort((a, b) => a.sourceCount - b.sourceCount),
+        sort: chronological(showDate, (show) => show.sourceCount),
       },
       {
         persistenceKey: ShowFilterKey.Duration,
@@ -295,7 +331,7 @@ export function useShowFilters(byShow?: ShowPopularity): Filter<ShowFilterKey, S
         sortDirection: SortDirection.Descending,
         active: false,
         isNumeric: true,
-        sort: (shows) => shows.sort((a, b) => (a.avgDuration || 0) - (b.avgDuration || 0)),
+        sort: chronological(showDate, (show) => show.avgDuration ?? 0),
       },
       {
         persistenceKey: ShowFilterKey.Search,
@@ -314,7 +350,10 @@ export function useShowFilters(byShow?: ShowPopularity): Filter<ShowFilterKey, S
         },
       },
     ];
-  }, [byShow, libraryIndex, libraryMembershipRevision]);
+    return downloadedMode
+      ? filters.filter((f) => f.persistenceKey !== ShowFilterKey.PlayableOffline)
+      : filters;
+  }, [byShow, downloadedMode, initiallyOffline, libraryIndex, libraryMembershipRevision, realm]);
 }
 
 const DEFAULT_SHOW_FILTER = {
@@ -324,6 +363,7 @@ const DEFAULT_SHOW_FILTER = {
 };
 
 interface ShowListProps {
+  initiallyOffline?: boolean;
   filterOptions?: FilteringOptions<ShowFilterKey>;
   ListHeaderComponent?: React.ReactElement;
   popularityByShow?: ShowPopularity;
@@ -341,14 +381,16 @@ interface ShowListProps {
 export const ShowListContainer = (
   props: ShowListProps & Omit<FilterableListProps<Show>, 'renderItem'>
 ) => {
-  const filters = useShowFilters(props.popularityByShow);
+  const { initiallyOffline, ...listProps } = props;
+  const filters = useShowFilters(props.popularityByShow, initiallyOffline);
 
   return (
     <FilteringProvider
+      browse={showBrowse}
       filters={props.filters ?? filters}
       options={{ default: DEFAULT_SHOW_FILTER, ...(props.filterOptions || {}) }}
     >
-      <ShowList {...props} />
+      <ShowList {...listProps} />
     </FilteringProvider>
   );
 };

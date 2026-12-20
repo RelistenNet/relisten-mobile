@@ -42,3 +42,17 @@ export function selectedSort<K extends string>(
     choices[0]
   );
 }
+
+// FilteringProvider reverses the entire order for descending choices, including ties.
+export function chronological<T extends { uuid: string }>(
+  date: (row: T) => string,
+  score?: (row: T) => number
+) {
+  return (rows: T[]) =>
+    rows.sort(
+      (a, b) =>
+        (score && score(a) - score(b)) ||
+        date(a).localeCompare(date(b)) ||
+        a.uuid.localeCompare(b.uuid)
+    );
+}

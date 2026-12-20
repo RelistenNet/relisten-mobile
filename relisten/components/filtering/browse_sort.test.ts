@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { selectedSort, SortDirection } from './browse_sort';
+import { chronological, selectedSort, SortDirection } from './browse_sort';
 
 const { Ascending, Descending } = SortDirection;
 const groups = [
@@ -39,4 +39,24 @@ describe('saved sort preferences', () => {
       selectedSort(groups, saved, { persistenceKey: 'rating', sortDirection: Descending }).title
     ).toBe('Highest rated');
   });
+});
+
+it('breaks score ties by date and same-date ties by identity, independent of input order', () => {
+  const rows = [
+    { uuid: 'c', date: '1974-08-06', score: 9 },
+    { uuid: 'a', date: '1974-08-07', score: 9 },
+    { uuid: 'b', date: '1974-08-06', score: 9 },
+    { uuid: 'd', date: '1974-08-08', score: 8 },
+  ];
+  const order = chronological(
+    (row: (typeof rows)[number]) => row.date,
+    (row) => row.score
+  );
+  for (const input of [rows.slice(), rows.slice().reverse()]) {
+    expect(
+      order(input)
+        .reverse()
+        .map((row) => row.uuid)
+    ).toEqual(['a', 'c', 'b', 'd']);
+  }
 });
