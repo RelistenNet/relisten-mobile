@@ -1,3 +1,5 @@
+import { sortByName } from '@/relisten/components/filtering/browse_sort';
+import { nameAndShowChoices } from '@/relisten/components/filtering/catalog_sorts';
 import { useArtistSongs } from '@/relisten/realm/models/song_repo';
 import type { SongItem } from '@/relisten/realm/models/song_view';
 import Flex from '@/relisten/components/flex';
@@ -20,8 +22,8 @@ import {
   SortDirection,
 } from '@/relisten/components/filtering/filters';
 import { useGroupSegment } from '@/relisten/util/routes';
-import { useEffect, useMemo } from 'react';
-import { useLibraryMembershipRevision, useRootLibraryIndex } from '@/relisten/realm/root_services';
+import { useEffect } from 'react';
+import { useFavoriteCatalogUuids } from '@/relisten/realm/root_services';
 import { FavoriteTargetButton } from '@/relisten/components/favorite_icon_button';
 
 export default function Page() {
@@ -127,7 +129,7 @@ const songFilters = (
     sortDirection: SortDirection.Ascending,
     active: true,
     isNumeric: false,
-    sort: (songs) => songs.sort((a, b) => songName(a).localeCompare(songName(b))),
+    sort: sortByName(songName),
   },
   {
     persistenceKey: SongFilterPersistenceKey.Plays,
@@ -135,7 +137,7 @@ const songFilters = (
     sortDirection: SortDirection.Descending,
     active: false,
     isNumeric: true,
-    sort: (songs) => songs.sort((a, b) => songShowCount(a) - songShowCount(b)),
+    sort: sortByName(songName, songShowCount),
   },
   {
     persistenceKey: SongFilterPersistenceKey.Search,
@@ -159,18 +161,22 @@ const SongList = ({
   filterOptions,
   ...props
 }: SongListProps & Omit<FilterableListProps<SongItem>, 'data' | 'renderItem'>) => {
-  const libraryIndex = useRootLibraryIndex();
-  const libraryMembershipRevision = useLibraryMembershipRevision();
-  const filters = useMemo(
-    () =>
-      songFilters((item) =>
-        libraryIndex.isFavorite(item.favorite.targetKind, item.favorite.catalogId)
-      ),
-    [libraryIndex, libraryMembershipRevision]
+  const favorites = useFavoriteCatalogUuids('song');
+  const imported = useFavoriteCatalogUuids('imported_song');
+  const filters = songFilters(({ favorite }) =>
+    (favorite.targetKind === 'song' ? favorites : imported).has(favorite.catalogId)
   );
 
   return (
-    <FilteringProvider filters={filters} options={filterOptions}>
+    <FilteringProvider
+      browse={{
+        noun: 'song',
+        searchPlaceholder: 'Search songs',
+        groups: nameAndShowChoices(SongFilterPersistenceKey.Name, SongFilterPersistenceKey.Plays),
+      }}
+      filters={filters}
+      options={filterOptions}
+    >
       <FilterableList
         {...props}
         ListHeaderComponent={<SongHeader songs={songs} />}
