@@ -35,8 +35,8 @@ import colors from 'tailwindcss/colors';
 import { DownloadedOnlyLinksContext, ShowLink } from '@/relisten/util/push_show';
 import { PopularityIndicator } from '@/relisten/components/popularity_indicator';
 import {
-  useLibraryMembershipRevision,
-  useRootLibraryIndex,
+  useLibraryShowCatalogUuids,
+  useOfflineCatalogUuids,
   useShowHasOfflineTracks,
 } from '@/relisten/realm/root_services';
 import { useFavorite } from '@/relisten/library/favorite_hooks';
@@ -269,8 +269,9 @@ export function useShowFilters(
 ): Filter<ShowFilterKey, Show>[] {
   const realm = useRealm();
   const downloadedMode = React.useContext(DownloadedOnlyLinksContext);
-  const libraryIndex = useRootLibraryIndex();
-  const libraryMembershipRevision = useLibraryMembershipRevision();
+  const libraryShows = useLibraryShowCatalogUuids();
+  const offlineShows = useOfflineCatalogUuids('show');
+  const offlineSources = useOfflineCatalogUuids('source');
 
   return useMemo(() => {
     const filters: Filter<ShowFilterKey, Show>[] = [
@@ -282,10 +283,10 @@ export function useShowFilters(
           // With Offline active, the soundboard itself must be on this device.
           if (!downloadedMode && !active.has(ShowFilterKey.PlayableOffline))
             return show.hasSoundboardSource;
-          if (!libraryIndex.showHasOfflineTracks(show.uuid)) return false;
+          if (!offlineShows.has(show.uuid)) return false;
           return !!offlineSoundboard(
             realm.objects(Source).filtered('showUuid == $0', show.uuid),
-            (uuid) => libraryIndex.sourceHasOfflineTracks(uuid),
+            (uuid) => offlineSources.has(uuid),
             (uuid) => realm.objectForPrimaryKey(SourceRecording, uuid)?.type
           );
         },
@@ -294,7 +295,7 @@ export function useShowFilters(
         persistenceKey: ShowFilterKey.Library,
         title: 'My Library',
         active: false,
-        filter: (show) => libraryIndex.showIsInLibrary(show.uuid),
+        filter: (show) => libraryShows.has(show.uuid),
         isGlobal: true,
       },
       {
@@ -302,7 +303,7 @@ export function useShowFilters(
         title: 'Offline',
         sessionOnly: true,
         active: initiallyOffline,
-        filter: (show) => libraryIndex.showHasOfflineTracks(show.uuid),
+        filter: (show) => offlineShows.has(show.uuid),
       },
       {
         persistenceKey: ShowFilterKey.Date,
@@ -377,7 +378,7 @@ export function useShowFilters(
     return downloadedMode
       ? filters.filter((f) => f.persistenceKey !== ShowFilterKey.PlayableOffline)
       : filters;
-  }, [byShow, downloadedMode, initiallyOffline, libraryIndex, libraryMembershipRevision, realm]);
+  }, [byShow, downloadedMode, initiallyOffline, libraryShows, offlineShows, offlineSources, realm]);
 }
 
 const DEFAULT_SHOW_FILTER = {

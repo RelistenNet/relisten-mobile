@@ -7,7 +7,7 @@ import {
 } from '@/relisten/components/filtering/browse_sort';
 import { dateChoices, descending } from '@/relisten/components/filtering/catalog_sorts';
 import { nativeMenuIcons as icons } from '@/relisten/components/menus/native_menu_icons';
-import { useRootLibraryIndex, useLibraryMembershipRevision } from '@/relisten/realm/root_services';
+import { useLibraryYearCatalogUuids, useOfflineCatalogUuids } from '@/relisten/realm/root_services';
 import { useMemo } from 'react';
 
 export enum YearFilterKey {
@@ -40,8 +40,8 @@ export const yearBrowse: BrowseOptions<YearFilterKey> = {
 const yearDate = (year: Year) => year.year;
 
 export function useYearFilters(): Filter<YearFilterKey, Year>[] {
-  const libraryIndex = useRootLibraryIndex();
-  const libraryMembershipRevision = useLibraryMembershipRevision();
+  const libraryYears = useLibraryYearCatalogUuids();
+  const offlineYears = useOfflineCatalogUuids('year');
 
   return useMemo(() => {
     return [
@@ -49,7 +49,7 @@ export function useYearFilters(): Filter<YearFilterKey, Year>[] {
         persistenceKey: YearFilterKey.Library,
         title: 'My Library',
         active: false,
-        filter: (year) => libraryIndex.yearIsInLibrary(year.uuid),
+        filter: (year) => libraryYears.has(year.uuid),
         isGlobal: true,
       },
       {
@@ -57,7 +57,7 @@ export function useYearFilters(): Filter<YearFilterKey, Year>[] {
         title: 'Offline',
         sessionOnly: true,
         active: false,
-        filter: (year) => libraryIndex.yearHasOfflineTracks(year.uuid),
+        filter: (year) => offlineYears.has(year.uuid),
       },
       {
         persistenceKey: YearFilterKey.Year,
@@ -108,5 +108,5 @@ export function useYearFilters(): Filter<YearFilterKey, Year>[] {
         },
       },
     ];
-  }, [libraryIndex, libraryMembershipRevision]);
+  }, [libraryYears, offlineYears]);
 }

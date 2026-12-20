@@ -175,6 +175,20 @@ export function useLibraryShowCatalogUuids() {
   );
 }
 
+export function useLibraryYearCatalogUuids() {
+  const { libraryIndex } = useRootServices();
+  const snapshot = () => libraryIndex.libraryYearCatalogUuids();
+  return useSyncExternalStore(libraryIndex.subscribeLibraryMembership, snapshot, snapshot);
+}
+
+// Filters need the sets themselves as dependencies. The index keeps its
+// identity when a recording becomes playable or its last track is removed.
+export function useOfflineCatalogUuids(kind: 'year' | 'show' | 'source') {
+  const { libraryIndex } = useRootServices();
+  const snapshot = () => libraryIndex.offlineCatalogUuids(kind);
+  return useSyncExternalStore(libraryIndex.subscribeOfflineAvailability, snapshot, snapshot);
+}
+
 export function useFavoriteRepository() {
   return useRootServices().favoriteRepository;
 }

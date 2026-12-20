@@ -154,6 +154,21 @@ export class LibraryIndex {
     return this.libraryShowUuids;
   }
 
+  libraryYearCatalogUuids(): ReadonlySet<string> {
+    return this.libraryYearUuids;
+  }
+
+  offlineCatalogUuids(kind: 'year' | 'show' | 'source'): ReadonlySet<string> {
+    switch (kind) {
+      case 'year':
+        return this.offlineYearUuids;
+      case 'show':
+        return this.offlineShowUuids;
+      case 'source':
+        return this.offlineSourceUuids;
+    }
+  }
+
   artistHasOfflineTracks(uuid?: string | null) {
     return !!uuid && this.offlineArtistUuids.has(uuid);
   }
