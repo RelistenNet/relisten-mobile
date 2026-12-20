@@ -1,3 +1,6 @@
+import { sortByName } from '@/relisten/components/filtering/browse_sort';
+import { nameChoices, descending } from '@/relisten/components/filtering/catalog_sorts';
+import { nativeMenuIcons as icons } from '@/relisten/components/menus/native_menu_icons';
 import {
   ArtistListeningTime,
   useListeningTimeByArtist,
@@ -108,7 +111,7 @@ const ARTIST_STATS_FILTERS: Filter<ArtistStatsFilterKey, ArtistListeningTime>[] 
     sortDirection: SortDirection.Ascending,
     active: false,
     isNumeric: false,
-    sort: (items) => items.sort((a, b) => a.artistName.localeCompare(b.artistName)),
+    sort: sortByName((row) => row.artistName),
   },
   {
     persistenceKey: ArtistStatsFilterKey.ListeningTime,
@@ -116,7 +119,10 @@ const ARTIST_STATS_FILTERS: Filter<ArtistStatsFilterKey, ArtistListeningTime>[] 
     sortDirection: SortDirection.Descending,
     active: true,
     isNumeric: true,
-    sort: (items) => items.sort((a, b) => a.totalSeconds - b.totalSeconds),
+    sort: sortByName(
+      (row) => row.artistName,
+      (row) => row.totalSeconds
+    ),
   },
   {
     persistenceKey: ArtistStatsFilterKey.Search,
@@ -142,7 +148,18 @@ const ArtistBreakdownList = ({
 }: ArtistBreakdownListProps &
   Omit<FilterableListProps<ArtistListeningTime>, 'data' | 'renderItem'>) => {
   return (
-    <FilteringProvider filters={ARTIST_STATS_FILTERS} options={filterOptions}>
+    <FilteringProvider
+      browse={{
+        noun: 'artist',
+        searchPlaceholder: 'Search artists',
+        groups: [
+          [descending(ArtistStatsFilterKey.ListeningTime, 'Most listened', icons.duration)],
+          nameChoices(ArtistStatsFilterKey.Name),
+        ],
+      }}
+      filters={ARTIST_STATS_FILTERS}
+      options={filterOptions}
+    >
       <FilterableList
         onScroll={onScroll}
         scrollEventThrottle={scrollEventThrottle}
