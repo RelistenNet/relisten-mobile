@@ -188,7 +188,7 @@ export function ControlledFilterBar({
   return (
     <View className="w-full">
       {field}
-      <View className="min-h-[56px] w-full flex-row items-center">
+      <View className="min-h-[56px] w-full flex-row items-center pl-1">
         {!isTextFiltering && (
           <>
             <TouchableOpacity
