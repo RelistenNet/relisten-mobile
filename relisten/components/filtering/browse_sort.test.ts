@@ -1,43 +1,35 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { chronological, selectedSort, SortDirection } from './browse_sort';
+import { dateChoices, descending } from './catalog_sorts';
 
-const { Ascending, Descending } = SortDirection;
-const groups = [
-  [
-    { persistenceKey: 'date', sortDirection: Descending, title: 'Newest', image: undefined },
-    { persistenceKey: 'date', sortDirection: Ascending, title: 'Oldest', image: undefined },
-  ],
-  [
-    {
-      persistenceKey: 'rating',
-      sortDirection: Descending,
-      title: 'Highest rated',
-      image: undefined,
-    },
-  ],
-];
+vi.mock('../menus/native_menu_icons', () => ({ nativeMenuIcons: {} }));
+
 describe('saved sort preferences', () => {
+  const topRated = descending('rating', 'Highest rated', undefined);
+  const groups = [dateChoices('date'), [topRated]];
+  const oldest = { persistenceKey: 'date', sortDirection: SortDirection.Ascending };
+
+  // These are the direction codes already stored in Realm by the old buttons.
   it.each([
-    ['date', Ascending, 'Oldest'],
-    ['date', Descending, 'Newest'],
-    ['rating', Descending, 'Highest rated'],
-    ['rating', Ascending, 'Oldest'],
-    ['removed', Descending, 'Oldest'],
-  ] as const)('opens %s direction %i as %s', (key, direction, title) => {
-    const saved = { [key]: { persistenceKey: key, active: true, sortDirection: direction } };
-    expect(
-      selectedSort(groups, saved, { persistenceKey: 'date', sortDirection: Ascending }).title
-    ).toBe(title);
-  });
+    ['date', 1, topRated, 'Oldest'],
+    ['date', 2, oldest, 'Newest'],
+    ['rating', 2, oldest, 'Highest rated'],
+    ['rating', 1, oldest, 'Oldest'],
+    ['removed', 2, topRated, 'Highest rated'],
+  ] as const)(
+    'opens %s direction %i with the right menu selection',
+    (key, direction, fallback, title) => {
+      const saved = { [key]: { persistenceKey: key, active: true, sortDirection: direction } };
+      expect(selectedSort(groups, saved, fallback).title).toBe(title);
+    }
+  );
 
   it('falls back to the route default even if a supported but inactive choice was saved', () => {
     const saved = {
-      date: { persistenceKey: 'date', active: false, sortDirection: Descending },
-      rating: { persistenceKey: 'rating', active: true, sortDirection: Ascending },
+      date: { persistenceKey: 'date', active: false, sortDirection: SortDirection.Descending },
+      rating: { persistenceKey: 'rating', active: true, sortDirection: SortDirection.Ascending },
     };
-    expect(
-      selectedSort(groups, saved, { persistenceKey: 'rating', sortDirection: Descending }).title
-    ).toBe('Highest rated');
+    expect(selectedSort(groups, saved, topRated).title).toBe('Highest rated');
   });
 });
 
