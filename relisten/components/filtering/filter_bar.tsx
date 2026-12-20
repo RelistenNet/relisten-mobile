@@ -9,7 +9,7 @@ import {
   TouchableOpacity,
   View,
 } from 'react-native';
-import { SortMenu } from './sort_menu';
+import { SortDivider, SortMenu } from './sort_menu';
 import { FilterBarButtons } from '@/relisten/components/filtering/filter_bar_buttons';
 import type { RelistenObject } from '@/relisten/realm/relisten_object';
 import {
@@ -29,10 +29,10 @@ export function NonSearchFilterBar<K extends string>({
 }: PropsWithChildren & {
   filters: ReadonlyArray<FilterControl<K>>;
   onFilterButtonPress: (filter: FilterControl<K>) => void;
-  enterSearch: () => void;
+  enterSearch?: () => void;
   pinSearch?: boolean;
 }) {
-  const searchButton = filters.some((f) => f.hasSearchFilter) && (
+  const searchButton = enterSearch && filters.some((f) => f.hasSearchFilter) && (
     <TouchableOpacity
       accessibilityRole="button"
       accessibilityLabel="Search"
@@ -42,19 +42,13 @@ export function NonSearchFilterBar<K extends string>({
       <MaterialIcons name="search" color="white" size={24} />
     </TouchableOpacity>
   );
-  const buttons = (
-    <FilterBarButtons
-      compact={pinSearch}
-      filters={filters}
-      onFilterButtonPress={onFilterButtonPress}
-    />
-  );
+  const buttons = <FilterBarButtons filters={filters} onFilterButtonPress={onFilterButtonPress} />;
 
   if (pinSearch) {
     return (
       <View className="min-h-[56px] w-full flex-row items-center">
         {searchButton}
-        <View className="h-6 w-px bg-white/15" />
+        {searchButton && <View className="h-6 w-px bg-white/15" />}
         <FilterStrip>
           {children}
           {buttons}
@@ -85,7 +79,7 @@ function FilterStrip({ children }: PropsWithChildren) {
         horizontal
         showsHorizontalScrollIndicator={false}
         keyboardShouldPersistTaps="handled"
-        contentContainerStyle={{ alignItems: 'center', paddingHorizontal: 5, paddingVertical: 6 }}
+        contentContainerStyle={{ alignItems: 'center', paddingHorizontal: 10, paddingVertical: 6 }}
         onContentSizeChange={setContentWidth}
         onScroll={Animated.event([{ nativeEvent: { contentOffset: { x: offset } } }], {
           useNativeDriver: true,
@@ -178,9 +172,7 @@ export function FilterBar<K extends string, T extends RelistenObject>({
       searchPlaceholder={browse.searchPlaceholder}
     >
       <SortMenu groups={browse.groups} value={sort.title} onChange={onFilterButtonPress} />
-      {(children || chips.some((f) => !f.hasSearchFilter)) && (
-        <View className="mr-1.5 h-6 w-px bg-white/20" />
-      )}
+      {(children || chips.some((f) => !f.hasSearchFilter)) && <SortDivider />}
       {children}
     </ControlledFilterBar>
   );
@@ -237,7 +229,7 @@ export function ControlledFilterBar<K extends string>({
       pinSearch={pinSearch}
       filters={filters}
       onFilterButtonPress={onFilterButtonPress}
-      enterSearch={() => setIsTextFiltering(true)}
+      enterSearch={isTextFiltering ? undefined : () => setIsTextFiltering(true)}
     >
       {children}
     </NonSearchFilterBar>

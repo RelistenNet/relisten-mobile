@@ -40,12 +40,16 @@ export function SortMenu<T extends SortOption>({ groups, value, onChange }: Sort
         if (choice) onChange(choice);
       }}
     >
-      <View accessible={false} className="mr-1.5 min-h-[44px] flex-row items-center gap-0.5">
-        <MaterialIcons name="sort" size={16} color="white" />
-        <RelistenText className="text-gray-300">Sort:</RelistenText>
-        <RelistenText className="font-bold">{value}</RelistenText>
-        <MaterialIcons name="keyboard-arrow-down" size={16} color="white" />
+      <View accessible={false} className="mr-3 min-h-[44px] flex-row items-center gap-1">
+        <RelistenText className="text-gray-300">
+          Sort: <RelistenText className="font-bold">{value}</RelistenText>
+        </RelistenText>
+        <MaterialIcons name="keyboard-arrow-down" size={18} color="white" />
       </View>
     </NativeMenuView>
   );
+}
+
+export function SortDivider() {
+  return <View className="mr-3 h-6 w-px bg-white/20" />;
 }

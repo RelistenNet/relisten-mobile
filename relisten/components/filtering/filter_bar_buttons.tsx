@@ -82,30 +82,20 @@ export const FilterBarButton = <K extends string>({
 
 export function FilterBarButtons<K extends string>({
   filters,
-  compact,
   onFilterButtonPress,
 }: {
   filters: ReadonlyArray<FilterControl<K>>;
-  compact?: boolean;
   onFilterButtonPress: (filter: FilterControl<K>) => void;
 }) {
   return (
     <>
       {filters
         .filter((f) => !f.hasSearchFilter)
-        .map((f, index, chips) => {
+        .map((f) => {
           return (
             <FilterBarButton
               key={f.persistenceKey}
               filter={f}
-              className={
-                compact
-                  ? tw(
-                      'min-w-[44px] justify-center px-1.5',
-                      index === chips.length - 1 ? 'mr-0' : 'mr-1.5'
-                    )
-                  : undefined
-              }
               hitSlop={{ top: 9, bottom: 9 }}
               onPress={() => onFilterButtonPress(f)}
             />

@@ -1,7 +1,7 @@
 import { useHeaderHeight } from 'expo-router/react-navigation';
 import { ControlledFilterBar } from '@/relisten/components/filtering/filter_bar';
 import { SectionHeader } from '@/relisten/components/section_header';
-import { SortMenu, type SortOption } from '@/relisten/components/filtering/sort_menu';
+import { SortDivider, SortMenu, type SortOption } from '@/relisten/components/filtering/sort_menu';
 import { nativeMenuIcons } from '@/relisten/components/menus/native_menu_icons';
 import { SourceRecording } from '@/relisten/realm/models/catalog';
 import { useQuery } from '@/relisten/realm/schema';
@@ -195,7 +195,7 @@ const SourcesList = ({
               value={sort}
               onChange={(choice) => setSort(choice.title)}
             />
-            {chips.length > 0 && <View className="mr-3 h-6 w-px bg-white/20" />}
+            {chips.length > 0 && <SortDivider />}
           </ControlledFilterBar>
         </SectionHeader>
       ) : (
