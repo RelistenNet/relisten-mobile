@@ -1,3 +1,5 @@
+import { sortByName } from '@/relisten/components/filtering/browse_sort';
+import { dateChoices, nameAndShowChoices } from '@/relisten/components/filtering/catalog_sorts';
 import { useArtistTours } from '@/relisten/realm/models/tour_repo';
 import Flex from '@/relisten/components/flex';
 import { RefreshContextProvider } from '@/relisten/components/refresh_context';
@@ -20,9 +22,9 @@ import {
 } from '@/relisten/components/filtering/filters';
 import { Tour } from '@/relisten/realm/models/tour';
 import dayjs from 'dayjs';
-import { useEffect, useMemo } from 'react';
+import { useEffect } from 'react';
 import { useGroupSegment } from '@/relisten/util/routes';
-import { useLibraryMembershipRevision, useRootLibraryIndex } from '@/relisten/realm/root_services';
+import { useFavoriteCatalogUuids } from '@/relisten/realm/root_services';
 import { FavoriteObjectButton } from '@/relisten/components/favorite_icon_button';
 
 export default function Page() {
@@ -108,6 +110,16 @@ const TourHeader = ({ tours }: TourHeaderProps) => {
 export enum TourFilterKey {
   Library = 'library',
   Name = 'name',
+  Date = 'date',
+  Shows = 'shows',
+  Search = 'search',
+}
+
+function byStartDate(a: Tour, b: Tour) {
+  return (
+    (a.startDate?.getTime() ?? -Infinity) - (b.startDate?.getTime() ?? -Infinity) ||
+    a.uuid.localeCompare(b.uuid)
+  );
 }
 
 const tourFilters = (isFavorite: (uuid: string) => boolean): Filter<TourFilterKey, Tour>[] => [
@@ -123,7 +135,27 @@ const tourFilters = (isFavorite: (uuid: string) => boolean): Filter<TourFilterKe
     sortDirection: SortDirection.Ascending,
     active: true,
     isNumeric: false,
-    sort: (tours) => tours.sort((a, b) => a.name.localeCompare(b.name)),
+    sort: sortByName((tour) => tour.name),
+  },
+  {
+    persistenceKey: TourFilterKey.Date,
+    title: 'Date',
+    active: false,
+    sortDirection: SortDirection.Descending,
+    sort: (tours) => tours.sort(byStartDate),
+  },
+  {
+    persistenceKey: TourFilterKey.Shows,
+    title: 'Shows',
+    active: false,
+    sortDirection: SortDirection.Descending,
+    sort: (tours) => tours.sort((a, b) => a.showCount - b.showCount || byStartDate(a, b)),
+  },
+  {
+    persistenceKey: TourFilterKey.Search,
+    title: 'Search',
+    active: false,
+    searchFilter: (tour, text) => tour.name.toLowerCase().includes(text.trim().toLowerCase()),
   },
 ];
 
@@ -136,15 +168,22 @@ const TourList = ({
   tours,
   filterOptions,
 }: TourListProps & Omit<FilterableListProps<Tour>, 'data' | 'renderItem'>) => {
-  const libraryIndex = useRootLibraryIndex();
-  const libraryMembershipRevision = useLibraryMembershipRevision();
-  const filters = useMemo(
-    () => tourFilters((uuid) => libraryIndex.isFavorite('tour', uuid)),
-    [libraryIndex, libraryMembershipRevision]
-  );
+  const favorites = useFavoriteCatalogUuids('tour');
+  const filters = tourFilters((uuid) => favorites.has(uuid));
 
   return (
-    <FilteringProvider filters={filters} options={filterOptions}>
+    <FilteringProvider
+      browse={{
+        noun: 'tour',
+        searchPlaceholder: 'Search tours',
+        groups: [
+          ...nameAndShowChoices(TourFilterKey.Name, TourFilterKey.Shows),
+          dateChoices(TourFilterKey.Date),
+        ],
+      }}
+      filters={filters}
+      options={filterOptions}
+    >
       <FilterableList
         ListHeaderComponent={<TourHeader tours={tours} />}
         data={[{ data: tours }]}
