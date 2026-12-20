@@ -15,27 +15,52 @@ export function NonSearchFilterBar<K extends string>({
   filters,
   onFilterButtonPress,
   enterSearch,
+  pinSearch,
 }: PropsWithChildren & {
   filters: ReadonlyArray<FilterControl<K>>;
   onFilterButtonPress: (filter: FilterControl<K>) => void;
   enterSearch: () => void;
+  pinSearch?: boolean;
 }) {
-  const hasSearch = filters.filter((f) => !!f.hasSearchFilter).length > 0;
+  const searchButton = filters.some((f) => f.hasSearchFilter) && (
+    <TouchableOpacity
+      accessibilityRole="button"
+      accessibilityLabel="Search"
+      className={pinSearch ? 'min-h-[44px] w-12 items-center justify-center' : 'pr-3 pt-1'}
+      onPress={enterSearch}
+    >
+      <MaterialIcons name="search" color="white" size={24} />
+    </TouchableOpacity>
+  );
+  const buttons = <FilterBarButtons filters={filters} onFilterButtonPress={onFilterButtonPress} />;
+
+  if (pinSearch) {
+    return (
+      <View className="min-h-[56px] w-full flex-row items-center">
+        {searchButton}
+        <View className="h-6 w-px bg-white/15" />
+        <ScrollView
+          horizontal
+          showsHorizontalScrollIndicator={false}
+          keyboardShouldPersistTaps="handled"
+          contentContainerStyle={{
+            alignItems: 'center',
+            paddingHorizontal: 10,
+            paddingVertical: 6,
+          }}
+        >
+          {children}
+          {buttons}
+        </ScrollView>
+      </View>
+    );
+  }
 
   return (
     <View className="flex min-h-[56px] w-full flex-row items-center space-x-3 px-4 py-3">
-      {hasSearch && (
-        <TouchableOpacity
-          accessibilityRole="button"
-          accessibilityLabel="Search"
-          className="pr-3 pt-1"
-          onPress={enterSearch}
-        >
-          <MaterialIcons name="search" color="white" size={24} />
-        </TouchableOpacity>
-      )}
+      {searchButton}
       {children}
-      <FilterBarButtons filters={filters} onFilterButtonPress={onFilterButtonPress} />
+      {buttons}
     </View>
   );
 }
@@ -76,6 +101,7 @@ export function SearchFilterBar({
       <TouchableOpacity
         accessibilityRole="button"
         accessibilityLabel="Close search"
+        hitSlop={{ top: 6, bottom: 6, right: 12 }}
         className="flex-shrink py-1 pl-2"
         onPress={exitSearch}
       >
@@ -98,12 +124,14 @@ export function ControlledFilterBar<K extends string>({
   filters,
   onFilterButtonPress,
   onSearchTextChanged,
+  pinSearch,
+  searchPlaceholder,
   searchText,
 }: PropsWithChildren<
   Pick<
     FilteringContextProps<K, RelistenObject>,
     'filters' | 'onFilterButtonPress' | 'onSearchTextChanged' | 'searchText'
-  >
+  > & { pinSearch?: boolean; searchPlaceholder?: string }
 >) {
   const [isTextFiltering, setIsTextFiltering] = useState(false);
   const searchInputRef = useRef<TextInputInstance>(null);
@@ -123,29 +151,45 @@ export function ControlledFilterBar<K extends string>({
     }, [])
   );
 
+  const field = isTextFiltering && (
+    <SearchFilterBar
+      placeholder={searchPlaceholder}
+      search={onSearchTextChanged}
+      exitSearch={() => {
+        onSearchTextChanged(undefined);
+        setIsTextFiltering(false);
+      }}
+      searchText={searchText}
+      innerRef={searchInputRef}
+    />
+  );
+
+  const bar = (
+    <NonSearchFilterBar
+      pinSearch={pinSearch}
+      filters={filters}
+      onFilterButtonPress={onFilterButtonPress}
+      enterSearch={() => setIsTextFiltering(true)}
+    >
+      {children}
+    </NonSearchFilterBar>
+  );
+
+  if (pinSearch) {
+    // Keep the scroll position so closing search reveals the selected type.
+    return (
+      <View className="w-full">
+        <View style={{ display: isTextFiltering ? 'none' : 'flex' }}>{bar}</View>
+        {field}
+      </View>
+    );
+  }
+
   return (
-    <>
-      {isTextFiltering ? (
-        <SearchFilterBar
-          search={onSearchTextChanged}
-          exitSearch={() => {
-            onSearchTextChanged(undefined);
-            setIsTextFiltering(false);
-          }}
-          searchText={searchText}
-          innerRef={searchInputRef}
-        />
-      ) : (
-        <ScrollView horizontal className="w-full" keyboardShouldPersistTaps="handled">
-          <NonSearchFilterBar
-            filters={filters}
-            onFilterButtonPress={onFilterButtonPress}
-            enterSearch={() => setIsTextFiltering(true)}
-          >
-            {children}
-          </NonSearchFilterBar>
-        </ScrollView>
-      )}
-    </>
+    field || (
+      <ScrollView horizontal className="w-full" keyboardShouldPersistTaps="handled">
+        {bar}
+      </ScrollView>
+    )
   );
 }

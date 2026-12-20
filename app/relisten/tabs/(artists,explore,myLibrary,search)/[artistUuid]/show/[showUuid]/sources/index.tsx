@@ -7,6 +7,7 @@ import { useQuery } from '@/relisten/realm/schema';
 import {
   tapeList,
   tapeSorts,
+  tapeTypes,
   type TapeFilter,
   type TapeSort,
 } from '@/relisten/components/source/tape_list';
@@ -162,6 +163,8 @@ const SourcesList = ({
       {showSort ? (
         <SectionHeader className="p-0">
           <ControlledFilterBar<TapeFilter | 'search'>
+            pinSearch
+            searchPlaceholder={`Search ${active === 'FM' ? 'FM' : tapeTypes[active].toLowerCase()} tapes`}
             filters={[
               { persistenceKey: 'search', title: 'Search', active: false, hasSearchFilter: true },
               ...chips.map(({ key, label }) => ({
@@ -189,12 +192,14 @@ const SourcesList = ({
                 if (choice) setSort(choice);
               }}
             >
-              <View
-                accessible={false}
-                className="mr-3 flex-row items-center rounded-lg border border-relisten-blue-600/30 px-2 py-1"
-              >
-                <RelistenText className="font-bold">Sort: {sort}</RelistenText>
-                <MaterialIcons name="keyboard-arrow-down" size={18} color="white" />
+              <View className="mr-3 min-h-[44px] justify-center">
+                <View
+                  accessible={false}
+                  className="flex-row items-center rounded-lg border border-relisten-blue-600/30 px-2 py-1"
+                >
+                  <RelistenText className="font-bold">Sort: {sort}</RelistenText>
+                  <MaterialIcons name="keyboard-arrow-down" size={18} color="white" />
+                </View>
               </View>
             </NativeMenuView>
           </ControlledFilterBar>

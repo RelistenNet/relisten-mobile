@@ -10,7 +10,7 @@ export const tapeSorts = [
   'Longest',
 ] as const;
 export type TapeSort = (typeof tapeSorts)[number];
-const tapeTypes = {
+export const tapeTypes = {
   All: 'All',
   SBD: 'Soundboard',
   MATRIX: 'Matrix',

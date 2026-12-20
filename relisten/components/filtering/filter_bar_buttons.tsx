@@ -96,6 +96,7 @@ export function FilterBarButtons<K extends string>({
             <FilterBarButton
               key={f.persistenceKey}
               filter={f}
+              hitSlop={{ top: 9, bottom: 9 }}
               onPress={() => onFilterButtonPress(f)}
             />
           );
