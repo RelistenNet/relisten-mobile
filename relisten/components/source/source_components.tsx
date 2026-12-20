@@ -10,6 +10,15 @@ import { showToast } from '@/relisten/components/toast';
 import { recordingPreview, recordingProvider, type RecordingKind } from './recording_notes';
 import { trackDuration } from '@/relisten/util/duration';
 import Plur from '@/relisten/components/plur';
+import { DisclosureIndicator } from '@/relisten/components/disclosure_indicator';
+
+function RecordingDisclosure() {
+  return (
+    <Text className="text-gray-400">
+      <DisclosureIndicator />
+    </Text>
+  );
+}
 
 function RecordingReviews({ source }: { source: Source }) {
   const groupSegment = useGroupSegment();
@@ -35,6 +44,7 @@ function RecordingReviews({ source }: { source: Source }) {
         {source.reviewCount > 0 && (
           <RelistenText className="font-semibold">
             <Plur word="Review" count={source.reviewCount} />
+            <RecordingDisclosure />
           </RelistenText>
         )}
         {isPhishNet && (
@@ -76,7 +86,6 @@ function RecordingReviews({ source }: { source: Source }) {
         style={{ columnGap: 8 }}
       >
         {contents}
-        <RelistenText className="text-lg text-gray-400">{'\u203a'}</RelistenText>
       </TouchableOpacity>
     </Link>
   );
@@ -228,7 +237,7 @@ export function RecordingOverview({
               >
                 <RelistenText className="font-medium text-gray-100">
                   Recording details
-                  <Text className="text-gray-400">{'\u00a0\u203a'}</Text>
+                  <RecordingDisclosure />
                 </RelistenText>
               </TouchableOpacity>
             </Link>
