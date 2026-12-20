@@ -1,17 +1,16 @@
 import { useHeaderHeight } from 'expo-router/react-navigation';
 import { ControlledFilterBar } from '@/relisten/components/filtering/filter_bar';
 import { SectionHeader } from '@/relisten/components/section_header';
-import { NativeMenuView } from '@/relisten/components/menus/native_menu_view';
+import { SortMenu } from '@/relisten/components/filtering/sort_menu';
+import { nativeMenuIcons } from '@/relisten/components/menus/native_menu_icons';
 import { SourceRecording } from '@/relisten/realm/models/catalog';
 import { useQuery } from '@/relisten/realm/schema';
 import {
   tapeList,
-  tapeSorts,
   tapeTypes,
   type TapeFilter,
   type TapeSort,
 } from '@/relisten/components/source/tape_list';
-import { MaterialIcons } from '@expo/vector-icons';
 import { ItemSeparator } from '@/relisten/components/item_separator';
 import { RefreshContextProvider, useRefreshContext } from '@/relisten/components/refresh_context';
 import { RelistenText } from '@/relisten/components/relisten_text';
@@ -37,6 +36,18 @@ import { Artist } from '@/relisten/realm/models/artist';
 import { useSourceHasOfflineTracks } from '@/relisten/realm/root_services';
 import { usePlayerBottomScrollViewProps } from '@/relisten/player/ui/player_bar_layout';
 import { useFavorite } from '@/relisten/library/favorite_hooks';
+
+const tapeSortGroups = [
+  [{ title: 'Recommended', image: nativeMenuIcons.recommended }],
+  [
+    { title: 'Rating', image: nativeMenuIcons.rating },
+    { title: 'Most reviews', image: nativeMenuIcons.reviews },
+  ],
+  [
+    { title: 'Recently updated', image: nativeMenuIcons.updated },
+    { title: 'Longest', image: nativeMenuIcons.duration },
+  ],
+] as const;
 
 export default function Page() {
   const navigation = useNavigation();
@@ -179,25 +190,8 @@ const SourcesList = ({
             searchText={search}
             onSearchTextChanged={setSearch}
           >
-            <NativeMenuView
-              accessibilityRole="button"
-              accessibilityLabel={`Sort: ${sort}`}
-              actions={tapeSorts.map((title) => ({
-                id: title,
-                title,
-                state: title === sort ? 'on' : 'off',
-              }))}
-              onPressAction={({ nativeEvent }) => {
-                const choice = tapeSorts.find((title) => title === nativeEvent.event);
-                if (choice) setSort(choice);
-              }}
-            >
-              <View accessible={false} className="mr-3 min-h-[44px] flex-row items-center gap-1">
-                <MaterialIcons name="sort" size={19} color="white" />
-                <RelistenText className="font-bold">Sort: {sort}</RelistenText>
-                <MaterialIcons name="keyboard-arrow-down" size={18} color="white" />
-              </View>
-            </NativeMenuView>
+            <SortMenu groups={tapeSortGroups} value={sort} onChange={setSort} />
+            {chips.length > 0 && <View className="mr-3 h-6 w-px bg-white/20" />}
           </ControlledFilterBar>
         </SectionHeader>
       ) : (

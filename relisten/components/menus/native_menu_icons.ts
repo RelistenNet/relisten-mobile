@@ -69,6 +69,26 @@ export const nativeMenuIcons = {
     ios: 'arrow.down.circle.fill',
     android: import('@expo/material-symbols/download_for_offline.xml'),
   }),
+  recommended: Icon.select({
+    ios: 'sparkles',
+    android: import('@expo/material-symbols/recommend.xml'),
+  }),
+  rating: Icon.select({
+    ios: 'star',
+    android: import('@expo/material-symbols/star.xml'),
+  }),
+  reviews: Icon.select({
+    ios: 'bubble.left.and.bubble.right',
+    android: import('@expo/material-symbols/forum.xml'),
+  }),
+  updated: Icon.select({
+    ios: 'arrow.clockwise',
+    android: import('@expo/material-symbols/update.xml'),
+  }),
+  duration: Icon.select({
+    ios: 'clock',
+    android: import('@expo/material-symbols/schedule.xml'),
+  }),
   randomShow: Icon.select({
     ios: 'dice',
     android: import('@expo/material-symbols/casino.xml'),

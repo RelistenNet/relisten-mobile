@@ -2,14 +2,7 @@ import type { Source } from '@/relisten/realm/models/source';
 import type { SourceRecording } from '@/relisten/realm/models/catalog';
 import { recordingKind, recordingProvider } from './recording_notes';
 
-export const tapeSorts = [
-  'Recommended',
-  'Rating',
-  'Most reviews',
-  'Recently updated',
-  'Longest',
-] as const;
-export type TapeSort = (typeof tapeSorts)[number];
+export type TapeSort = 'Recommended' | 'Rating' | 'Most reviews' | 'Recently updated' | 'Longest';
 export const tapeTypes = {
   All: 'All',
   SBD: 'Soundboard',
