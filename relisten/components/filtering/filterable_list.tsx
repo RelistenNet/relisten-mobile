@@ -31,11 +31,6 @@ export type FilterableListProps<T extends RelistenObject> = {
   };
   filtering?: boolean;
   nonIdealState?: {
-    filtered?: {
-      title?: React.ReactNode;
-      description?: React.ReactNode;
-      actionText?: string;
-    };
     noData?: {
       title?: React.ReactNode;
       description?: React.ReactNode;
@@ -136,14 +131,10 @@ export const FilterableList = <K extends string, T extends RelistenObject>(
         }
 
         const empty = sectionTitle === EMPTY_SECTION_SENTINEL;
-        if (
-          browse &&
-          hiddenCount > 0 &&
-          (empty || sectionTitle === FILTER_WARNING_SECTION_SENTINEL)
-        ) {
+        if (hiddenCount > 0 && (empty || sectionTitle === FILTER_WARNING_SECTION_SENTINEL)) {
           return (
             <FilterMessage
-              noun={browse.noun}
+              noun={browse?.noun ?? 'item'}
               hiddenCount={empty ? 0 : hiddenCount}
               onClear={resetFilters}
             />
@@ -151,53 +142,14 @@ export const FilterableList = <K extends string, T extends RelistenObject>(
         }
 
         if (empty) {
-          if (hiddenCount > 0) {
-            return (
-              <NonIdealState
-                title={nonIdealState?.filtered?.title ?? 'No Results'}
-                description={
-                  nonIdealState?.filtered?.description ?? (
-                    <>
-                      Your filters are hiding <Plur count={hiddenCount} word="item" />, tap below to
-                      clear them
-                    </>
-                  )
-                }
-                actionText="Remove Filters"
-                onAction={resetFilters}
-              />
-            );
-          } else {
-            return (
-              <NonIdealState
-                title={nonIdealState?.noData?.title ?? 'No Results'}
-                description={
-                  nonIdealState?.noData?.description ??
-                  'No data loaded, please refresh or adjust your filters.'
-                }
-              />
-            );
-          }
-        }
-
-        if (sectionTitle === FILTER_WARNING_SECTION_SENTINEL) {
           return (
-            <>
-              <RelistenText cn="py-2 italic text-sm px-4 text-gray-400 text-center">
-                (<Plur count={hiddenCount} word="item" /> hidden due to filters)
-              </RelistenText>
-
-              <View className="mx-auto min-w-[33%]">
-                <RelistenButton
-                  onPress={resetFilters}
-                  textClassName="text-sm"
-                  intent="outline"
-                  size="thin"
-                >
-                  Clear Filters
-                </RelistenButton>
-              </View>
-            </>
+            <NonIdealState
+              title={nonIdealState?.noData?.title ?? 'No Results'}
+              description={
+                nonIdealState?.noData?.description ??
+                'No data loaded, please refresh or adjust your filters.'
+              }
+            />
           );
         }
 

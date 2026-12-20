@@ -1,5 +1,5 @@
 import { useHeaderHeight } from 'expo-router/react-navigation';
-import { FilterBarButton } from '@/relisten/components/filtering/filter_bar_buttons';
+import { FilterChip } from '@/relisten/components/filtering/filter_chip';
 import { FilterMessage } from '@/relisten/components/filtering/filterable_list';
 import { ControlledFilterBar } from '@/relisten/components/filtering/filter_bar';
 import { SectionHeader } from '@/relisten/components/section_header';
@@ -195,20 +195,8 @@ const SourcesList = ({
       </View>
       {showSort ? (
         <SectionHeader className="p-0">
-          <ControlledFilterBar<TapeFilter | 'search'>
-            pinSearch
+          <ControlledFilterBar
             searchPlaceholder={`Search ${active === 'FM' ? 'FM' : tapeTypes[active].toLowerCase()} tapes`}
-            filters={[
-              { persistenceKey: 'search', title: 'Search', active: false, hasSearchFilter: true },
-              ...chips.map(({ key, label }) => ({
-                persistenceKey: key,
-                title: label,
-                active: key === active,
-              })),
-            ]}
-            onFilterButtonPress={({ persistenceKey }) => {
-              if (persistenceKey !== 'search') setFilter(persistenceKey);
-            }}
             searchText={search}
             onSearchTextChanged={setSearch}
           >
@@ -219,20 +207,21 @@ const SourcesList = ({
             />
             {(chips.length > 0 || showOffline || showFavorites) && <SortDivider />}
             {showOffline && (
-              <FilterBarButton
-                filter={{ persistenceKey: 'offline', title: 'Offline', active: offlineOnly }}
-                hitSlop={{ top: 9, bottom: 9 }}
-                onPress={() => setOfflineOnly((active) => !active)}
-              />
+              <FilterChip selected={offlineOnly} onPress={() => setOfflineOnly(!offlineOnly)}>
+                Offline
+              </FilterChip>
             )}
             {showFavorites && (
-              <FilterBarButton
-                filter={{ persistenceKey: 'favorites', title: 'Favorites', active: favoritesOnly }}
-                hitSlop={{ top: 9, bottom: 9 }}
-                onPress={() => setFavoritesOnly((active) => !active)}
-              />
+              <FilterChip selected={favoritesOnly} onPress={() => setFavoritesOnly(!favoritesOnly)}>
+                Favorites
+              </FilterChip>
             )}
             {(showOffline || showFavorites) && chips.length > 0 && <SortDivider />}
+            {chips.map(({ key, label }) => (
+              <FilterChip key={key} selected={key === active} onPress={() => setFilter(key)}>
+                {label}
+              </FilterChip>
+            ))}
           </ControlledFilterBar>
         </SectionHeader>
       ) : (

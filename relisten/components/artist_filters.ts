@@ -44,7 +44,6 @@ export const ARTIST_SORT_FILTERS: Filter<ArtistSortKey, ArtistSortFields>[] = [
     title: 'Name',
     sortDirection: SortDirection.Ascending,
     active: true,
-    isNumeric: false,
     sort: sortByName(name),
   },
   {
@@ -52,7 +51,6 @@ export const ARTIST_SORT_FILTERS: Filter<ArtistSortKey, ArtistSortFields>[] = [
     title: 'Popular',
     sortDirection: SortDirection.Descending,
     active: false,
-    isNumeric: true,
     sort: sortByName(name, (a) => popularSortValue(a.popularity)),
   },
   {
@@ -60,7 +58,6 @@ export const ARTIST_SORT_FILTERS: Filter<ArtistSortKey, ArtistSortFields>[] = [
     title: 'Trending',
     sortDirection: SortDirection.Descending,
     active: false,
-    isNumeric: true,
     sort: sortByName(name, (a) => a.popularity?.momentumScore ?? 0),
   },
   {
@@ -68,7 +65,6 @@ export const ARTIST_SORT_FILTERS: Filter<ArtistSortKey, ArtistSortFields>[] = [
     title: 'Shows',
     sortDirection: SortDirection.Descending,
     active: false,
-    isNumeric: true,
     sort: sortByName(name, (a) => a.showCount ?? 0),
   },
   {
@@ -76,7 +72,6 @@ export const ARTIST_SORT_FILTERS: Filter<ArtistSortKey, ArtistSortFields>[] = [
     title: 'Tapes',
     sortDirection: SortDirection.Descending,
     active: false,
-    isNumeric: true,
     sort: sortByName(name, (a) => a.sourceCount ?? 0),
   },
   {

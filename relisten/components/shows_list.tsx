@@ -310,7 +310,6 @@ export function useShowFilters(
         title: 'Date',
         sortDirection: SortDirection.Ascending,
         active: true,
-        isNumeric: true,
         sort: sortByScoreThenDate(showDate),
       },
       {
@@ -318,7 +317,6 @@ export function useShowFilters(
         title: 'Popular',
         sortDirection: SortDirection.Descending,
         active: false,
-        isNumeric: true,
         sort: sortByScoreThenDate(showDate, (show) =>
           popularSortValue(showPopularity(show, byShow))
         ),
@@ -328,7 +326,6 @@ export function useShowFilters(
         title: 'Trending',
         sortDirection: SortDirection.Descending,
         active: false,
-        isNumeric: true,
         sort: sortByScoreThenDate(
           showDate,
           (show) => showPopularity(show, byShow)?.momentumScore ?? 0
@@ -339,7 +336,6 @@ export function useShowFilters(
         title: 'Rating',
         sortDirection: SortDirection.Descending,
         active: false,
-        isNumeric: true,
         sort: sortByScoreThenDate(showDate, (show) => show.avgRating),
       },
       {
@@ -347,7 +343,6 @@ export function useShowFilters(
         title: 'Tapes',
         sortDirection: SortDirection.Descending,
         active: false,
-        isNumeric: true,
         sort: sortByScoreThenDate(showDate, (show) => show.sourceCount),
       },
       {
@@ -355,7 +350,6 @@ export function useShowFilters(
         title: 'Duration',
         sortDirection: SortDirection.Descending,
         active: false,
-        isNumeric: true,
         sort: sortByScoreThenDate(showDate, (show) => show.avgDuration ?? 0),
       },
       {

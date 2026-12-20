@@ -87,7 +87,6 @@ const filters: Filter<PlaylistFilterKey, PlaylistListItem>[] = [
     title: 'Tracks',
     sortDirection: SortDirection.Descending,
     active: false,
-    isNumeric: true,
     sort: (items) =>
       items.sort((a, b) => a.playlist.entryCount - b.playlist.entryCount || byUpdated(a, b)),
   },
@@ -96,7 +95,6 @@ const filters: Filter<PlaylistFilterKey, PlaylistListItem>[] = [
     title: 'Duration',
     sortDirection: SortDirection.Descending,
     active: false,
-    isNumeric: true,
     sort: (items) =>
       items.sort(
         (a, b) => a.summary.durationSeconds - b.summary.durationSeconds || byUpdated(a, b)

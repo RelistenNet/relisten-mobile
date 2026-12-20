@@ -15,7 +15,6 @@ export interface PersistedFilter<K extends string> {
 }
 
 export interface Filter<K extends string, T> extends PersistedFilter<K> {
-  isNumeric?: boolean;
   title: string;
 
   sessionOnly?: boolean;
@@ -25,7 +24,6 @@ export interface Filter<K extends string, T> extends PersistedFilter<K> {
 }
 
 export interface FilterControl<K extends string> extends PersistedFilter<K> {
-  isNumeric?: boolean;
   title: string;
   hasSearchFilter?: boolean;
 }
@@ -175,19 +173,11 @@ export const FilteringProvider = <K extends string, T extends RelistenObject>({
             return current.sort && f.sort ? { ...f, active: false } : f;
           }
           if (!f.sort) return { ...f, active: !f.active };
-          // Legacy sort buttons reverse on a second press. Menu choices are explicit.
-          let direction = choice.sortDirection;
-          if (!browse && f.active) {
-            direction =
-              f.sortDirection === SortDirection.Ascending
-                ? SortDirection.Descending
-                : SortDirection.Ascending;
-          }
-          return { ...f, active: true, sortDirection: direction };
+          return { ...f, active: true, sortDirection: choice.sortDirection };
         })
       );
     },
-    [browse, preparedFilters, save]
+    [preparedFilters, save]
   );
 
   const clearFilters = useCallback(() => {
@@ -202,7 +192,6 @@ export const FilteringProvider = <K extends string, T extends RelistenObject>({
       active: f.active,
       sortDirection: f.sortDirection,
       isGlobal: f.isGlobal,
-      isNumeric: f.isNumeric,
       title: f.title,
       hasSearchFilter: !!f.searchFilter,
     }));

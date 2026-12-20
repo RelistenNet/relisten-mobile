@@ -54,7 +54,6 @@ const filters: Filter<LibraryVenueFilterKey, LibraryVenueItem>[] = [
     title: '# of Shows',
     sortDirection: SortDirection.Descending,
     active: false,
-    isNumeric: true,
     sort: sortByName(
       (item) => item.venue?.name ?? item.uuid,
       (item) => item.venue?.globalShowCount ?? -1

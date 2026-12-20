@@ -104,7 +104,6 @@ function venueFilters(
       title: 'Name',
       sortDirection: SortDirection.Ascending,
       active: false,
-      isNumeric: false,
       sort: sortByName(itemName),
     },
     {
@@ -112,7 +111,6 @@ function venueFilters(
       title: '# of Shows',
       sortDirection: SortDirection.Descending,
       active: false,
-      isNumeric: true,
       sort: sortByName(itemName, itemShowCount),
     },
     {

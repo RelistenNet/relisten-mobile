@@ -134,7 +134,6 @@ const tourFilters = (isFavorite: (uuid: string) => boolean): Filter<TourFilterKe
     title: 'Name',
     sortDirection: SortDirection.Ascending,
     active: true,
-    isNumeric: false,
     sort: sortByName((tour) => tour.name),
   },
   {

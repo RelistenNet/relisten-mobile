@@ -128,7 +128,6 @@ const songFilters = (
     title: 'Name',
     sortDirection: SortDirection.Ascending,
     active: true,
-    isNumeric: false,
     sort: sortByName(songName),
   },
   {
@@ -136,7 +135,6 @@ const songFilters = (
     title: '# of Shows',
     sortDirection: SortDirection.Descending,
     active: false,
-    isNumeric: true,
     sort: sortByName(songName, songShowCount),
   },
   {

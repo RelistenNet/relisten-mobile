@@ -110,7 +110,6 @@ const ARTIST_STATS_FILTERS: Filter<ArtistStatsFilterKey, ArtistListeningTime>[] 
     title: 'Name',
     sortDirection: SortDirection.Ascending,
     active: false,
-    isNumeric: false,
     sort: sortByName((row) => row.artistName),
   },
   {
@@ -118,7 +117,6 @@ const ARTIST_STATS_FILTERS: Filter<ArtistStatsFilterKey, ArtistListeningTime>[] 
     title: 'Listen Time',
     sortDirection: SortDirection.Descending,
     active: true,
-    isNumeric: true,
     sort: sortByName(
       (row) => row.artistName,
       (row) => row.totalSeconds
