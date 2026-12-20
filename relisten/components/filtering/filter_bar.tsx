@@ -1,6 +1,14 @@
 import { useFocusEffect } from 'expo-router';
 import { PropsWithChildren, Ref, useCallback, useEffect, useRef, useState } from 'react';
-import { ScrollView, TextInput, TextInputInstance, TouchableOpacity, View } from 'react-native';
+import {
+  Animated,
+  useAnimatedValue,
+  ScrollView,
+  TextInput,
+  TextInputInstance,
+  TouchableOpacity,
+  View,
+} from 'react-native';
 import { FilterBarButtons } from '@/relisten/components/filtering/filter_bar_buttons';
 import type { RelistenObject } from '@/relisten/realm/relisten_object';
 import {
@@ -8,6 +16,7 @@ import {
   type FilteringContextProps,
   useFilters,
 } from '@/relisten/components/filtering/filters';
+import { RelistenBlue } from '@/relisten/relisten_blue';
 import { MaterialIcons } from '@expo/vector-icons';
 
 export function NonSearchFilterBar<K extends string>({
@@ -39,19 +48,10 @@ export function NonSearchFilterBar<K extends string>({
       <View className="min-h-[56px] w-full flex-row items-center">
         {searchButton}
         <View className="h-6 w-px bg-white/15" />
-        <ScrollView
-          horizontal
-          showsHorizontalScrollIndicator={false}
-          keyboardShouldPersistTaps="handled"
-          contentContainerStyle={{
-            alignItems: 'center',
-            paddingHorizontal: 10,
-            paddingVertical: 6,
-          }}
-        >
+        <FilterStrip>
           {children}
           {buttons}
-        </ScrollView>
+        </FilterStrip>
       </View>
     );
   }
@@ -61,6 +61,50 @@ export function NonSearchFilterBar<K extends string>({
       {searchButton}
       {children}
       {buttons}
+    </View>
+  );
+}
+
+function FilterStrip({ children }: PropsWithChildren) {
+  const offset = useAnimatedValue(0);
+  const [width, setWidth] = useState(0);
+  const [contentWidth, setContentWidth] = useState(0);
+  const overflow = contentWidth - width;
+  const fadeWidth = Math.min(24, overflow);
+
+  return (
+    <View className="flex-1" onLayout={(event) => setWidth(event.nativeEvent.layout.width)}>
+      <Animated.ScrollView
+        horizontal
+        showsHorizontalScrollIndicator={false}
+        keyboardShouldPersistTaps="handled"
+        contentContainerStyle={{ alignItems: 'center', paddingHorizontal: 10, paddingVertical: 6 }}
+        onContentSizeChange={setContentWidth}
+        onScroll={Animated.event([{ nativeEvent: { contentOffset: { x: offset } } }], {
+          useNativeDriver: true,
+        })}
+        scrollEventThrottle={16}
+      >
+        {children}
+      </Animated.ScrollView>
+      {width > 0 &&
+        overflow > 0 &&
+        (['left', 'right'] as const).map((edge) => (
+          <Animated.View
+            key={edge}
+            pointerEvents="none"
+            className="absolute inset-y-0 w-6"
+            style={{
+              [edge]: 0,
+              backgroundImage: `linear-gradient(to ${edge}, ${RelistenBlue[800]}00, ${RelistenBlue[800]})`,
+              opacity: offset.interpolate({
+                inputRange: edge === 'left' ? [0, fadeWidth] : [overflow - fadeWidth, overflow],
+                outputRange: edge === 'left' ? [0, 1] : [1, 0],
+                extrapolate: 'clamp',
+              }),
+            }}
+          />
+        ))}
     </View>
   );
 }

@@ -192,14 +192,10 @@ const SourcesList = ({
                 if (choice) setSort(choice);
               }}
             >
-              <View className="mr-3 min-h-[44px] justify-center">
-                <View
-                  accessible={false}
-                  className="flex-row items-center rounded-lg border border-relisten-blue-600/30 px-2 py-1"
-                >
-                  <RelistenText className="font-bold">Sort: {sort}</RelistenText>
-                  <MaterialIcons name="keyboard-arrow-down" size={18} color="white" />
-                </View>
+              <View accessible={false} className="mr-3 min-h-[44px] flex-row items-center gap-1">
+                <MaterialIcons name="sort" size={19} color="white" />
+                <RelistenText className="font-bold">Sort: {sort}</RelistenText>
+                <MaterialIcons name="keyboard-arrow-down" size={18} color="white" />
               </View>
             </NativeMenuView>
           </ControlledFilterBar>
