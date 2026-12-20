@@ -9,6 +9,7 @@ import {
   TouchableOpacity,
   View,
 } from 'react-native';
+import { SortMenu } from './sort_menu';
 import { FilterBarButtons } from '@/relisten/components/filtering/filter_bar_buttons';
 import type { RelistenObject } from '@/relisten/realm/relisten_object';
 import {
@@ -159,7 +160,24 @@ export function FilterBar<K extends string, T extends RelistenObject>({
   children,
 }: PropsWithChildren) {
   const controls = useFilters<K, T>();
-  return <ControlledFilterBar {...controls}>{children}</ControlledFilterBar>;
+  const { browse, sort, filters, onFilterButtonPress } = controls;
+  if (!browse || !sort) return <ControlledFilterBar {...controls}>{children}</ControlledFilterBar>;
+
+  const chips = filters.filter((f) => f.sortDirection === undefined);
+  return (
+    <ControlledFilterBar
+      {...controls}
+      filters={chips}
+      pinSearch
+      searchPlaceholder={browse.searchPlaceholder}
+    >
+      <SortMenu groups={browse.groups} value={sort.title} onChange={onFilterButtonPress} />
+      {(children || chips.some((f) => !f.hasSearchFilter)) && (
+        <View className="mr-3 h-6 w-px bg-white/20" />
+      )}
+      {children}
+    </ControlledFilterBar>
+  );
 }
 
 // Lists with mutually exclusive, screen-local filters own their selection.
@@ -220,11 +238,10 @@ export function ControlledFilterBar<K extends string>({
   );
 
   if (pinSearch) {
-    // Keep the scroll position so closing search reveals the selected type.
     return (
       <View className="w-full">
-        <View style={{ display: isTextFiltering ? 'none' : 'flex' }}>{bar}</View>
         {field}
+        {bar}
       </View>
     );
   }

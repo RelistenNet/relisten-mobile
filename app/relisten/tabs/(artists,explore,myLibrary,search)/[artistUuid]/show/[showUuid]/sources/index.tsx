@@ -1,7 +1,7 @@
 import { useHeaderHeight } from 'expo-router/react-navigation';
 import { ControlledFilterBar } from '@/relisten/components/filtering/filter_bar';
 import { SectionHeader } from '@/relisten/components/section_header';
-import { SortMenu } from '@/relisten/components/filtering/sort_menu';
+import { SortMenu, type SortOption } from '@/relisten/components/filtering/sort_menu';
 import { nativeMenuIcons } from '@/relisten/components/menus/native_menu_icons';
 import { SourceRecording } from '@/relisten/realm/models/catalog';
 import { useQuery } from '@/relisten/realm/schema';
@@ -37,7 +37,7 @@ import { useSourceHasOfflineTracks } from '@/relisten/realm/root_services';
 import { usePlayerBottomScrollViewProps } from '@/relisten/player/ui/player_bar_layout';
 import { useFavorite } from '@/relisten/library/favorite_hooks';
 
-const tapeSortGroups = [
+const tapeSortGroups: SortOption<TapeSort>[][] = [
   [{ title: 'Recommended', image: nativeMenuIcons.recommended }],
   [
     { title: 'Rating', image: nativeMenuIcons.rating },
@@ -47,7 +47,7 @@ const tapeSortGroups = [
     { title: 'Recently updated', image: nativeMenuIcons.updated },
     { title: 'Longest', image: nativeMenuIcons.duration },
   ],
-] as const;
+];
 
 export default function Page() {
   const navigation = useNavigation();
@@ -190,7 +190,11 @@ const SourcesList = ({
             searchText={search}
             onSearchTextChanged={setSearch}
           >
-            <SortMenu groups={tapeSortGroups} value={sort} onChange={setSort} />
+            <SortMenu
+              groups={tapeSortGroups}
+              value={sort}
+              onChange={(choice) => setSort(choice.title)}
+            />
             {chips.length > 0 && <View className="mr-3 h-6 w-px bg-white/20" />}
           </ControlledFilterBar>
         </SectionHeader>

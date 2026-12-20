@@ -4,11 +4,9 @@ import React, { PropsWithChildren, useCallback, useContext, useMemo, useState } 
 import Realm from 'realm';
 import type { RelistenObject } from '../../realm/relisten_object';
 
-export enum SortDirection {
-  UNKNOWN = 0,
-  Ascending,
-  Descending,
-}
+import { type BrowseOptions, type SortChoice, selectedSort, SortDirection } from './browse_sort';
+
+export { SortDirection };
 
 export interface PersistedFilter<K extends string> {
   persistenceKey: K;
@@ -21,9 +19,9 @@ export interface Filter<K extends string, T> extends PersistedFilter<K> {
   isNumeric?: boolean;
   title: string;
 
-  // You must provide one of the two
+  sessionOnly?: boolean;
   sort?(data: T[]): void;
-  filter?(data: T): boolean;
+  filter?(data: T, active: ReadonlySet<K>): boolean;
   searchFilter?(data: T, searchText: string): boolean;
 
   realmFilter?(data: Realm.Results<T>): Realm.Results<T>;
@@ -42,7 +40,9 @@ export interface FilteringOptions<K extends string> {
 
 export interface FilteringContextProps<K extends string, T extends RelistenObject> {
   filters: ReadonlyArray<FilterControl<K>>;
-  onFilterButtonPress(filter: FilterControl<K>): void;
+  browse?: BrowseOptions<K>;
+  sort?: SortChoice<K>;
+  onFilterButtonPress(filter: FilterControl<K> | SortChoice<K>): void;
   filter(allData: ReadonlyArray<T>, textFilter?: string): ReadonlyArray<T>;
   onSearchTextChanged(text?: string): void;
   clearFilters(): void;
@@ -57,10 +57,18 @@ export const FilteringProvider = <K extends string, T extends RelistenObject>({
   children,
   filters,
   options,
-}: PropsWithChildren<{ filters: ReadonlyArray<Filter<K, T>>; options?: FilteringOptions<K> }>) => {
+  browse,
+}: PropsWithChildren<{
+  filters: ReadonlyArray<Filter<K, T>>;
+  options?: FilteringOptions<K>;
+  browse?: BrowseOptions<K>;
+}>) => {
   const realm = useRealm();
   const [textFilter, setTextFilter] = useState<string | undefined>(undefined);
 
+  const [sessionFilters, setSessionFilters] = useState(
+    () => new Set(filters.filter((f) => f.sessionOnly && f.active).map((f) => f.persistenceKey))
+  );
   const filterPersistenceKey = options?.persistence?.key;
   const defaultFilter = options?.default;
 
@@ -70,43 +78,33 @@ export const FilteringProvider = <K extends string, T extends RelistenObject>({
   const routePersistedFilters = routeFilterConfig ? routeFilterConfig.filters() : undefined;
   const globalPersistedFilters = globalFilterConfig ? globalFilterConfig.filters() : undefined;
 
-  const preparedFilters = useMemo(() => {
-    const internalFilters = filters.map((f) => {
-      if (!defaultFilter) {
-        return { ...f };
-      }
+  const sort = browse && selectedSort(browse.groups, routePersistedFilters, defaultFilter);
 
-      if (defaultFilter.persistenceKey === f.persistenceKey) {
-        return {
-          ...f,
-          active: defaultFilter.active,
-          sortDirection: defaultFilter.sortDirection,
-        };
-      }
-
-      return {
-        ...f,
-        active: false,
-      };
-    });
-
-    // this runs on every render pass (assuming filters/data changes)
-    for (const internalFilter of internalFilters) {
-      if (internalFilter) {
-        const key = internalFilter.persistenceKey;
-        const persistedFilter =
-          internalFilter.isGlobal && globalPersistedFilters
-            ? globalPersistedFilters[key]
-            : routePersistedFilters?.[key];
-        if (persistedFilter) {
-          internalFilter.active = persistedFilter.active;
-          internalFilter.sortDirection = persistedFilter.sortDirection;
+  const preparedFilters = useMemo(
+    () =>
+      filters.map((f) => {
+        if (f.sessionOnly) return { ...f, active: sessionFilters.has(f.persistenceKey) };
+        if (sort && f.sort) {
+          const active = sort.persistenceKey === f.persistenceKey;
+          return { ...f, active, sortDirection: active ? sort.sortDirection : f.sortDirection };
         }
-      }
-    }
+        const saved =
+          f.isGlobal && globalPersistedFilters
+            ? globalPersistedFilters[f.persistenceKey]
+            : routePersistedFilters?.[f.persistenceKey];
+        if (saved) return { ...f, active: saved.active, sortDirection: saved.sortDirection };
+        if (!defaultFilter) return f;
+        return defaultFilter.persistenceKey === f.persistenceKey
+          ? { ...f, ...defaultFilter }
+          : { ...f, active: false };
+      }),
+    [defaultFilter, filters, globalPersistedFilters, routePersistedFilters, sessionFilters, sort]
+  );
 
-    return [...internalFilters];
-  }, [defaultFilter, filters, globalPersistedFilters, routePersistedFilters]);
+  const active = useMemo(
+    () => new Set(preparedFilters.filter((f) => f.active).map((f) => f.persistenceKey)),
+    [preparedFilters]
+  );
 
   const filter = useCallback(
     (allData: ReadonlyArray<T>, textFilter?: string) => {
@@ -116,7 +114,7 @@ export const FilteringProvider = <K extends string, T extends RelistenObject>({
         let allowed = true;
 
         for (const filter of preparedFilters) {
-          if (filter.active && filter.filter && !filter.filter(row)) {
+          if (filter.active && filter.filter && !filter.filter(row, active)) {
             allowed = false;
             break;
           } else if (filter.searchFilter && textFilter && !filter.searchFilter(row, textFilter)) {
@@ -144,66 +142,62 @@ export const FilteringProvider = <K extends string, T extends RelistenObject>({
 
       return filteredData;
     },
-    [preparedFilters]
+    [active, preparedFilters]
+  );
+
+  const save = useCallback(
+    (next: Filter<K, T>[]) => {
+      if (!filterPersistenceKey) return;
+      realm.write(() =>
+        RouteFilterConfig.save(
+          realm,
+          filterPersistenceKey,
+          next.filter((f) => !f.sessionOnly)
+        )
+      );
+    },
+    [filterPersistenceKey, realm]
   );
 
   const onFilterButtonPress = useCallback(
-    (thisFilter: FilterControl<K>) => {
-      /*
-    - multiple thisFilters can be active at the same time
-    - thisFilters can be active at the same time as sorting
-    - only 1 thing can sort at a time
-    - there's always 1 sort active at any time
-     */
-
-      const intermediateFilters = preparedFilters.map((f) => {
-        return { ...f };
-      });
-      const changingFilter = intermediateFilters.find(
-        (f) => f.persistenceKey === thisFilter.persistenceKey
+    (choice: FilterControl<K> | SortChoice<K>) => {
+      const key = choice.persistenceKey;
+      const current = preparedFilters.find((f) => f.persistenceKey === key);
+      if (!current) return;
+      if (current.sessionOnly) {
+        setSessionFilters((previous) => {
+          const next = new Set(previous);
+          if (!next.delete(key)) next.add(key);
+          return next;
+        });
+        return;
+      }
+      save(
+        preparedFilters.map((f) => {
+          if (f.persistenceKey !== key) {
+            return current.sort && f.sort ? { ...f, active: false } : f;
+          }
+          if (!f.sort) return { ...f, active: !f.active };
+          // Legacy sort buttons reverse on a second press. Menu choices are explicit.
+          let direction = choice.sortDirection;
+          if (!browse && f.active) {
+            direction =
+              f.sortDirection === SortDirection.Ascending
+                ? SortDirection.Descending
+                : SortDirection.Ascending;
+          }
+          return { ...f, active: true, sortDirection: direction };
+        })
       );
-
-      if (changingFilter) {
-        if (changingFilter.sortDirection !== undefined) {
-          // disable other sorts
-          for (const f of intermediateFilters) {
-            if (f !== changingFilter && f.sortDirection !== undefined) {
-              f.active = false;
-            }
-          }
-
-          if (changingFilter.active) {
-            // if already active, flip the direction
-            if (changingFilter.sortDirection === SortDirection.Ascending) {
-              changingFilter.sortDirection = SortDirection.Descending;
-            } else if (changingFilter.sortDirection === SortDirection.Descending) {
-              changingFilter.sortDirection = SortDirection.Ascending;
-            }
-          } else {
-            // otherwise, just activate the changingFilter
-            changingFilter.active = true;
-          }
-        } else {
-          changingFilter.active = !changingFilter.active;
-        }
-      }
-
-      if (filterPersistenceKey) {
-        realm.write(() => RouteFilterConfig.save(realm, filterPersistenceKey, intermediateFilters));
-      }
     },
-    [filterPersistenceKey, preparedFilters, realm]
+    [browse, preparedFilters, save]
   );
 
   const clearFilters = useCallback(() => {
     setTextFilter('');
-    if (!filterPersistenceKey) return;
-
-    const cleared = preparedFilters.map((f) =>
-      f.sortDirection === undefined ? { ...f, active: false } : f
-    );
-    realm.write(() => RouteFilterConfig.save(realm, filterPersistenceKey, cleared));
-  }, [filterPersistenceKey, preparedFilters, realm]);
+    setSessionFilters(new Set());
+    save(preparedFilters.map((f) => (f.sort ? f : { ...f, active: false })));
+  }, [preparedFilters, save]);
 
   const filterControls = useMemo<ReadonlyArray<FilterControl<K>>>(() => {
     return preparedFilters.map((f) => ({
@@ -220,13 +214,15 @@ export const FilteringProvider = <K extends string, T extends RelistenObject>({
   const contextValue = useMemo(
     () => ({
       filters: filterControls,
+      browse,
+      sort,
       onFilterButtonPress,
       filter,
       clearFilters,
       onSearchTextChanged: setTextFilter,
       searchText: textFilter,
     }),
-    [clearFilters, filter, filterControls, onFilterButtonPress, textFilter]
+    [browse, sort, clearFilters, filter, filterControls, onFilterButtonPress, textFilter]
   );
   const typedContextValue = contextValue as FilteringContextProps<string, RelistenObject> &
     FilteringContextProps<K, T>;

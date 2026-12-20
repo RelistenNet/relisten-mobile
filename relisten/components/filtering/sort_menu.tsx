@@ -3,18 +3,18 @@ import { View } from 'react-native';
 import { NativeMenuView, type MenuAction } from '@/relisten/components/menus/native_menu_view';
 import { RelistenText } from '@/relisten/components/relisten_text';
 
-type SortOption<T extends string> = {
+export type SortOption<T extends string = string> = {
   title: T;
   image: MenuAction['image'];
 };
 
-type SortMenuProps<T extends string> = {
-  groups: readonly (readonly SortOption<T>[])[];
-  value: T;
+type SortMenuProps<T extends SortOption> = {
+  groups: readonly (readonly T[])[];
+  value: T['title'];
   onChange: (value: T) => void;
 };
 
-export function SortMenu<T extends string>({ groups, value, onChange }: SortMenuProps<T>) {
+export function SortMenu<T extends SortOption>({ groups, value, onChange }: SortMenuProps<T>) {
   const actions = groups.flatMap((group, index): MenuAction[] => {
     const items = group.map(
       ({ title, image }): MenuAction => ({
@@ -37,7 +37,7 @@ export function SortMenu<T extends string>({ groups, value, onChange }: SortMenu
       actions={actions}
       onPressAction={({ nativeEvent }) => {
         const choice = groups.flat().find(({ title }) => title === nativeEvent.event);
-        if (choice) onChange(choice.title);
+        if (choice) onChange(choice);
       }}
     >
       <View accessible={false} className="mr-3 min-h-[44px] flex-row items-center gap-1">

@@ -54,7 +54,7 @@ export const FilterableList = <K extends string, T extends RelistenObject>(
 ) => {
   const { data, isLoading, hideFilterBar, extraFilter, filtering, nonIdealState, ...props } =
     filterableListProps;
-  const { filters, filter, clearFilters, searchText } = useFilters<K, T>();
+  const { filters, filter, clearFilters, searchText, browse } = useFilters<K, T>();
   const filteringEnabled = filtering !== undefined ? filtering : true;
   const shouldHideFilterBar = !filteringEnabled || hideFilterBar;
 
@@ -127,6 +127,18 @@ export const FilterableList = <K extends string, T extends RelistenObject>(
 
         if (sectionTitle === EMPTY_SECTION_SENTINEL) {
           if (headerProps.metadata && headerProps.metadata > 0) {
+            if (browse) {
+              return (
+                <View className="items-center gap-3 px-4 py-6">
+                  <RelistenText className="text-center text-lg font-semibold">
+                    No {browse.plural} match these filters
+                  </RelistenText>
+                  <RelistenButton className="min-h-[44px]" intent="outline" onPress={resetFilters}>
+                    Clear filters
+                  </RelistenButton>
+                </View>
+              );
+            }
             return (
               <NonIdealState
                 title={nonIdealState?.filtered?.title ?? 'No Results'}
