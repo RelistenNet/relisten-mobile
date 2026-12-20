@@ -1,7 +1,10 @@
-import { Clipboard, TouchableOpacity, View, Text } from 'react-native';
+import { MaterialCommunityIcons } from '@expo/vector-icons';
+import colors from 'tailwindcss/colors';
+import { SourceTrackSucceededIndicator } from '@/relisten/components/source/source_track_offline_indicator';
+import { Clipboard, TouchableOpacity, View, Text, useWindowDimensions } from 'react-native';
 import { RelistenText } from '@/relisten/components/relisten_text';
 import { Link } from 'expo-router';
-import React, { PropsWithChildren, ReactNode } from 'react';
+import React, { PropsWithChildren } from 'react';
 import { useObject } from '@/relisten/realm/schema';
 import { SourceRecording } from '@/relisten/realm/models/catalog';
 import { Source } from '@/relisten/realm/models/source';
@@ -84,7 +87,7 @@ function RecordingReviews({ source }: { source: Source }) {
         ]
           .filter(Boolean)
           .join(', ')}
-        className="min-h-[44px] flex-row flex-wrap content-center items-center"
+        className="min-h-[44px] flex-row flex-wrap items-center"
         style={{ columnGap: 8 }}
       >
         {contents}
@@ -117,6 +120,18 @@ const recordingLabels = {
   SBD: 'Soundboard',
 };
 
+function spokenDuration(seconds: number) {
+  const hours = Math.floor(seconds / 3600);
+  const minutes = Math.floor(seconds / 60) % 60;
+  return [
+    hours && `${hours} hour${hours === 1 ? '' : 's'}`,
+    minutes && `${minutes} minute${minutes === 1 ? '' : 's'}`,
+    seconds < 60 && `${Math.floor(seconds)} seconds`,
+  ]
+    .filter(Boolean)
+    .join(' ');
+}
+
 function RecordingBadge({ kind }: { kind: RecordingKind }) {
   return (
     <View className="rounded-full bg-white/10 px-2 py-0.5">
@@ -137,7 +152,6 @@ export function RecordingText({ text, lineLimit }: { text: string; lineLimit?: n
       className={excerpt ? 'text-base' : 'text-lg'}
       selectable={!excerpt}
       numberOfLines={lineLimit}
-      style={{ lineHeight: excerpt ? 20 : 23 }}
     >
       {text.split(/\r\n?|\n/).map((line, index) => {
         const label = line.match(
@@ -157,11 +171,15 @@ export function RecordingText({ text, lineLimit }: { text: string; lineLimit?: n
 
 export function RecordingOverview({
   source,
-  indicators,
+  favorite,
+  downloaded,
+  selected,
   variant = 'summary',
 }: {
   source: Source;
-  indicators?: ReactNode;
+  favorite?: boolean;
+  downloaded?: boolean;
+  selected?: boolean;
   variant?: 'summary' | 'details';
 }) {
   const groupSegment = useGroupSegment();
@@ -169,20 +187,35 @@ export function RecordingOverview({
   const recording = useObject(SourceRecording, source.uuid);
   const { kind, fields, excerpt } = recordingPreview(source, provider.isArchive, recording);
   const trackCount = source.sourceSets.reduce((total, set) => total + set.sourceTracks.length, 0);
+  const { fontScale, width } = useWindowDimensions();
+  const summary = [
+    kind ? recordingLabels[kind] : 'Recording',
+    source.duration && spokenDuration(source.duration),
+    source.avgRating && `rated ${source.humanizedAvgRating()}`,
+    source.reviewCount && `${source.reviewCount} review${source.reviewCount === 1 ? '' : 's'}`,
+    selected && 'selected',
+    favorite && 'favorite',
+    downloaded && 'downloaded',
+    `${trackCount} track${trackCount === 1 ? '' : 's'}`,
+  ]
+    .filter(Boolean)
+    .join(', ');
   return (
     <View className="w-full pt-3">
-      <View className="flex-row flex-wrap items-center justify-between pb-3" style={{ gap: 8 }}>
-        <View>
+      <View
+        className="flex-row flex-wrap items-start justify-between pb-2"
+        style={{ columnGap: 8 }}
+      >
+        <View accessible accessibilityRole="header" accessibilityLabel={summary}>
           <View className="flex-row flex-wrap items-center" style={{ columnGap: 8 }}>
-            {!!source.duration && (
-              <RelistenText className="text-xl font-semibold">
-                {trackDuration(source.duration)}
-              </RelistenText>
-            )}
             {kind && <RecordingBadge kind={kind} />}
-            {indicators}
+            {favorite && (
+              <MaterialCommunityIcons name="cards-heart" size={16} color={colors.blue['200']} />
+            )}
+            {downloaded && <SourceTrackSucceededIndicator size={16} />}
           </View>
-          <RelistenText className="text-sm text-gray-300">
+          <RelistenText className="pt-1 text-sm text-gray-300">
+            {!!source.duration && `${trackDuration(source.duration)}, `}
             <Plur word="track" count={trackCount} />
           </RelistenText>
         </View>
@@ -192,7 +225,7 @@ export function RecordingOverview({
         <RecordingField
           key={label}
           label={label}
-          stacked={value.length > 100 || value.includes('\n')}
+          stacked={width / fontScale < 350 || value.length > 100 || value.includes('\n')}
         >
           <RelistenText selectable>{value}</RelistenText>
         </RecordingField>

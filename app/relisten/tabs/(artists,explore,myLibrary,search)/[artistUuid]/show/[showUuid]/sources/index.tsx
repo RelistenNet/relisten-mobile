@@ -7,7 +7,6 @@ import { useFullShowWithSelectedSource } from '@/relisten/realm/models/show_repo
 import { Source } from '@/relisten/realm/models/source';
 import { RelistenBlue } from '@/relisten/relisten_blue';
 import { memo } from '@/relisten/util/memo';
-import { MaterialCommunityIcons } from '@expo/vector-icons';
 import { useLocalSearchParams, useNavigation } from 'expo-router';
 import { useEffect, type FC } from 'react';
 import { List as ListContentLoader } from 'react-content-loader/native';
@@ -16,8 +15,6 @@ import Plur from '@/relisten/components/plur';
 import { recordingProvider } from '@/relisten/components/source/recording_notes';
 import { RelistenButton } from '@/relisten/components/relisten_button';
 import { RecordingOverview } from '@/relisten/components/source/source_components';
-import colors from 'tailwindcss/colors';
-import { SourceTrackSucceededIndicator } from '@/relisten/components/source/source_track_offline_indicator';
 import { ShowLink, ShowRedirect } from '@/relisten/util/push_show';
 import { Artist } from '@/relisten/realm/models/artist';
 import { useSourceHasOfflineTracks } from '@/relisten/realm/root_services';
@@ -160,19 +157,9 @@ export const SourceDetail: FC<{
       >
         <RecordingOverview
           source={source}
-          indicators={
-            <>
-              {favorite.isFavorite && (
-                <MaterialCommunityIcons
-                  name="cards-heart"
-                  size={16}
-                  color={colors.blue['200']}
-                  accessibilityLabel="Favorite"
-                />
-              )}
-              {hasOfflineTracks && <SourceTrackSucceededIndicator size={16} />}
-            </>
-          }
+          selected={selected}
+          favorite={favorite.isFavorite}
+          downloaded={hasOfflineTracks}
         />
         <ShowLink show={{ artist, showUuid: show.uuid, sourceUuid: source.uuid }} asChild>
           <RelistenButton
