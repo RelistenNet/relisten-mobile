@@ -1,3 +1,4 @@
+import colors from 'tailwindcss/colors';
 import { Stack, useLocalSearchParams } from 'expo-router';
 import { PropsWithChildren } from 'react';
 import { ScrollView, useWindowDimensions, View } from 'react-native';
@@ -100,7 +101,10 @@ export default function Page() {
                 enableCSSInlineProcessing={false}
                 defaultTextProps={{ selectable: true }}
                 baseStyle={{ color: 'white', fontSize: 16, lineHeight: 23, whiteSpace: 'pre' }}
-                tagsStyles={{ a: { color: RelistenBlue[200] }, p: { marginTop: 0 } }}
+                tagsStyles={{
+                  a: { color: colors.gray[300], textDecorationLine: 'underline' },
+                  p: { marginTop: 0 },
+                }}
               />
             </Section>
           )}
