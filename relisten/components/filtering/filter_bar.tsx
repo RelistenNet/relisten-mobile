@@ -158,7 +158,9 @@ export function SearchFilterBar({
 
 export function FilterBar<K extends string, T extends RelistenObject>({
   children,
-}: PropsWithChildren) {
+  openSearch,
+  initiallySearching,
+}: PropsWithChildren<{ openSearch?: () => void; initiallySearching?: boolean }>) {
   const controls = useFilters<K, T>();
   const { browse, sort, filters, onFilterButtonPress } = controls;
   if (!browse || !sort) return <ControlledFilterBar {...controls}>{children}</ControlledFilterBar>;
@@ -167,6 +169,8 @@ export function FilterBar<K extends string, T extends RelistenObject>({
   return (
     <ControlledFilterBar
       {...controls}
+      openSearch={openSearch}
+      initiallySearching={initiallySearching}
       filters={chips}
       pinSearch
       searchPlaceholder={browse.searchPlaceholder}
@@ -185,15 +189,22 @@ export function ControlledFilterBar<K extends string>({
   onFilterButtonPress,
   onSearchTextChanged,
   pinSearch,
+  openSearch,
+  initiallySearching = false,
   searchPlaceholder,
   searchText,
 }: PropsWithChildren<
   Pick<
     FilteringContextProps<K, RelistenObject>,
     'filters' | 'onFilterButtonPress' | 'onSearchTextChanged' | 'searchText'
-  > & { pinSearch?: boolean; searchPlaceholder?: string }
+  > & {
+    pinSearch?: boolean;
+    openSearch?: () => void;
+    initiallySearching?: boolean;
+    searchPlaceholder?: string;
+  }
 >) {
-  const [isTextFiltering, setIsTextFiltering] = useState(false);
+  const [isTextFiltering, setIsTextFiltering] = useState(initiallySearching);
   const searchInputRef = useRef<TextInputInstance>(null);
 
   useEffect(() => {
@@ -229,7 +240,7 @@ export function ControlledFilterBar<K extends string>({
       pinSearch={pinSearch}
       filters={filters}
       onFilterButtonPress={onFilterButtonPress}
-      enterSearch={isTextFiltering ? undefined : () => setIsTextFiltering(true)}
+      enterSearch={isTextFiltering ? undefined : (openSearch ?? (() => setIsTextFiltering(true)))}
     >
       {children}
     </NonSearchFilterBar>

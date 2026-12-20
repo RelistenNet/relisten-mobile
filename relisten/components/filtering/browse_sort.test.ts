@@ -1,10 +1,18 @@
 import { describe, expect, it, vi } from 'vitest';
 import { sortByScoreThenDate, selectedSort, SortDirection } from './browse_sort';
-import { dateChoices, descending } from './catalog_sorts';
+import { dateChoices, descending, nameChoices } from './catalog_sorts';
 
 vi.mock('../menus/native_menu_icons', () => ({ nativeMenuIcons: {} }));
 
 describe('saved sort preferences', () => {
+  it.each([
+    [1, 'A–Z'],
+    [2, 'Z–A'],
+  ] as const)('restores name direction %i as %s', (sortDirection, title) => {
+    const name = { persistenceKey: 'name', sortDirection, active: true };
+    expect(selectedSort([nameChoices('name')], { name }).title).toBe(title);
+  });
+
   const topRated = descending('rating', 'Highest rated', undefined);
   const groups = [dateChoices('date'), [topRated]];
   const oldest = { persistenceKey: 'date', sortDirection: SortDirection.Ascending };

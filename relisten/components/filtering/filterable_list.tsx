@@ -22,6 +22,7 @@ export type FilterableListProps<T extends RelistenObject> = {
   data: RelistenSectionData<T>;
   isLoading?: boolean;
   hideFilterBar?: boolean;
+  initiallySearching?: boolean;
   /** A menu selection participates in the same hidden counts and reset as the filter buttons. */
   extraFilter?: {
     control: React.ReactElement;
@@ -53,8 +54,16 @@ type SectionHeaderProps<T extends RelistenObject> = Parameters<
 export const FilterableList = <K extends string, T extends RelistenObject>(
   filterableListProps: FilterableListProps<T>
 ) => {
-  const { data, isLoading, hideFilterBar, extraFilter, filtering, nonIdealState, ...props } =
-    filterableListProps;
+  const {
+    data,
+    isLoading,
+    hideFilterBar,
+    initiallySearching,
+    extraFilter,
+    filtering,
+    nonIdealState,
+    ...props
+  } = filterableListProps;
   const { filters, filter, clearFilters, searchText, browse } = useFilters<K, T>();
   const filteringEnabled = filtering !== undefined ? filtering : true;
   const shouldHideFilterBar = !filteringEnabled || hideFilterBar;
@@ -121,7 +130,7 @@ export const FilterableList = <K extends string, T extends RelistenObject>(
 
           return (
             <SectionHeader className="p-0">
-              <FilterBar>{extraFilter?.control}</FilterBar>
+              <FilterBar initiallySearching={initiallySearching}>{extraFilter?.control}</FilterBar>
             </SectionHeader>
           );
         }

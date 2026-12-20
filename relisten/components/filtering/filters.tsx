@@ -70,7 +70,7 @@ export const FilteringProvider = <K extends string, T extends RelistenObject>({
     () => new Set(filters.filter((f) => f.sessionOnly && f.active).map((f) => f.persistenceKey))
   );
   const filterPersistenceKey = options?.persistence?.key;
-  const defaultFilter = options?.default;
+  const defaultFilter = options?.default ?? filters.find((f) => f.sort && f.active);
 
   const routeFilterConfig = useObject(RouteFilterConfig, filterPersistenceKey || '__no_object__');
   const globalFilterConfig = useObject(RouteFilterConfig, GLOBAL_FILTER_KEY);

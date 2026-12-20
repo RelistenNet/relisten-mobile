@@ -56,3 +56,13 @@ export function sortByScoreThenDate<T extends { uuid: string }>(
         a.uuid.localeCompare(b.uuid)
     );
 }
+
+// Numeric menu choices run descending. Reverse their tie break here so the
+// final list reads A to Z among equally ranked entries.
+export function sortByName<T extends { uuid: string }>(
+  name: (row: T) => string,
+  score?: (row: T) => number
+) {
+  const byName = (a: T, b: T) => name(a).localeCompare(name(b)) || a.uuid.localeCompare(b.uuid);
+  return (rows: T[]) => rows.sort(score ? (a, b) => score(a) - score(b) || byName(b, a) : byName);
+}

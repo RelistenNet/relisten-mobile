@@ -20,3 +20,19 @@ export function dateChoices<K extends string>(key: K): SortChoice<K>[] {
     },
   ];
 }
+
+export function nameChoices<K extends string>(key: K): SortChoice<K>[] {
+  return [
+    {
+      persistenceKey: key,
+      title: 'A–Z',
+      image: icons.moveUp,
+      sortDirection: SortDirection.Ascending,
+    },
+    descending(key, 'Z–A', icons.moveDown),
+  ];
+}
+
+export function nameAndShowChoices<K extends string>(name: K, shows: K) {
+  return [nameChoices(name), [descending(shows, 'Most shows', icons.show)]];
+}
