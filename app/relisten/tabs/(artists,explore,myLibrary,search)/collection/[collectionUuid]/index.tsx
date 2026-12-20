@@ -1,3 +1,5 @@
+import { dateChoices, descending } from '@/relisten/components/filtering/catalog_sorts';
+import { nativeMenuIcons as icons } from '@/relisten/components/menus/native_menu_icons';
 import { Link, Stack, useLocalSearchParams } from 'expo-router';
 import { openBrowserAsync } from 'expo-web-browser';
 import { Fragment } from 'react';
@@ -44,7 +46,7 @@ const filters: Filter<'year' | 'shows' | 'artists' | 'search', YearRow>[] = [
     active: false,
     isNumeric: true,
     sortDirection: SortDirection.Descending,
-    sort: (rows) => rows.sort((a, b) => a.show_count - b.show_count),
+    sort: (rows) => rows.sort((a, b) => a.show_count - b.show_count || a.year - b.year),
   },
   {
     persistenceKey: 'artists',
@@ -52,7 +54,7 @@ const filters: Filter<'year' | 'shows' | 'artists' | 'search', YearRow>[] = [
     active: false,
     isNumeric: true,
     sortDirection: SortDirection.Descending,
-    sort: (rows) => rows.sort((a, b) => a.artist_count - b.artist_count),
+    sort: (rows) => rows.sort((a, b) => a.artist_count - b.artist_count || a.year - b.year),
   },
   {
     persistenceKey: 'search',
@@ -74,6 +76,17 @@ export default function CollectionPage() {
     <RefreshContextProvider networkBackedResults={results}>
       <Stack.Screen options={{ title: collectionTitle(summary) }} />
       <FilteringProvider
+        browse={{
+          noun: 'year',
+          searchPlaceholder: 'Search years',
+          groups: [
+            dateChoices('year'),
+            [
+              descending('shows', 'Most shows', icons.show),
+              descending('artists', 'Most artists', icons.artist),
+            ],
+          ],
+        }}
         filters={filters}
         options={{ persistence: { key: `collections/${collectionUuid}/years` } }}
       >
