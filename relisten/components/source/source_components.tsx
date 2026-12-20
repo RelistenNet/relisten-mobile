@@ -236,7 +236,7 @@ export function RecordingOverview({
       {variant === 'summary' && !!excerpt && <RecordingText lineLimit={5} text={excerpt} />}
       <View className={variant === 'details' ? 'pb-4' : undefined}>
         <SourceLink {...provider} />
-        <View className="flex-row flex-wrap items-start justify-between" style={{ columnGap: 12 }}>
+        <View className="flex-row flex-wrap items-center justify-between" style={{ columnGap: 12 }}>
           <UpdatedDate updatedAt={source.updatedAt} />
           {variant === 'summary' && (
             <Link
@@ -255,7 +255,7 @@ export function RecordingOverview({
                 accessibilityLabel={['Recording details', provider.identifier || provider.name]
                   .filter(Boolean)
                   .join(', ')}
-                className="min-h-[44px] pt-1"
+                className="min-h-[44px] justify-center"
               >
                 <RelistenText className="font-medium text-gray-100">
                   Recording details
@@ -272,7 +272,7 @@ export function RecordingOverview({
 
 function UpdatedDate({ updatedAt }: { updatedAt: Date }) {
   return (
-    <RelistenText className="pt-1.5 text-xs text-gray-400">
+    <RelistenText className="text-xs text-gray-400">
       Updated {dayjs(updatedAt).format('YYYY-MM-DD')}
     </RelistenText>
   );
@@ -311,7 +311,7 @@ export function SourceLink({
             }
           : undefined
       }
-      className="min-h-[44px] justify-end pb-2"
+      className="min-h-[44px] justify-end pb-1"
     >
       <RelistenText className={identifier ? 'text-sm text-gray-300' : 'font-medium text-gray-300'}>
         {/* Keep the last two segments together so the file format does not wrap alone. */}

@@ -257,7 +257,7 @@ export const SourceDetail: FC<{
         />
         <ShowLink show={{ artist, showUuid: show.uuid, sourceUuid: source.uuid }} asChild>
           <RelistenButton
-            className="mt-[3px] mb-3 min-h-[38px]"
+            className="mt-[3px] mb-4 min-h-[38px]"
             hitSlop={sourceActionHitSlop}
             intent={selected ? 'outline' : 'none'}
             accessibilityRole="link"
