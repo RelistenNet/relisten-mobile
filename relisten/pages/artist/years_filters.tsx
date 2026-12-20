@@ -1,12 +1,15 @@
 import { popularSortValue } from '@/relisten/realm/models/popularity';
 import { Filter, SortDirection } from '@/relisten/components/filtering/filters';
 import { Year } from '@/relisten/realm/models/year';
-import { useLibraryMembershipIndex } from '@/relisten/realm/root_services';
+import { type BrowseOptions, chronological } from '@/relisten/components/filtering/browse_sort';
+import { dateChoices, descending } from '@/relisten/components/filtering/catalog_sorts';
+import { nativeMenuIcons as icons } from '@/relisten/components/menus/native_menu_icons';
+import { useRootLibraryIndex, useLibraryMembershipRevision } from '@/relisten/realm/root_services';
 import { useMemo } from 'react';
 
 export enum YearFilterKey {
   Library = 'library',
-  Downloads = 'downloads',
+  PlayableOffline = 'playableOffline',
   Year = 'year',
   Popular = 'popular',
   Trending = 'trending',
@@ -15,8 +18,27 @@ export enum YearFilterKey {
   Search = 'search',
 }
 
+export const yearBrowse: BrowseOptions<YearFilterKey> = {
+  plural: 'years',
+  searchPlaceholder: 'Search years',
+  groups: [
+    dateChoices(YearFilterKey.Year),
+    [
+      descending(YearFilterKey.Popular, 'Popular', icons.popular),
+      descending(YearFilterKey.Trending, 'Trending', icons.trending),
+    ],
+    [
+      descending(YearFilterKey.Shows, 'Most shows', icons.show),
+      descending(YearFilterKey.Tapes, 'Most tapes', icons.tapes),
+    ],
+  ],
+};
+
+const yearDate = (year: Year) => year.year;
+
 export function useYearFilters(): Filter<YearFilterKey, Year>[] {
-  const libraryIndex = useLibraryMembershipIndex();
+  const libraryIndex = useRootLibraryIndex();
+  const libraryMembershipRevision = useLibraryMembershipRevision();
 
   return useMemo(() => {
     return [
@@ -28,12 +50,19 @@ export function useYearFilters(): Filter<YearFilterKey, Year>[] {
         isGlobal: true,
       },
       {
+        persistenceKey: YearFilterKey.PlayableOffline,
+        title: 'Offline',
+        sessionOnly: true,
+        active: false,
+        filter: (year) => libraryIndex.yearHasOfflineTracks(year.uuid),
+      },
+      {
         persistenceKey: YearFilterKey.Year,
         title: 'Date',
         sortDirection: SortDirection.Ascending,
         active: true,
         isNumeric: true,
-        sort: (years) => years.sort((a, b) => a.year.localeCompare(b.year)),
+        sort: chronological(yearDate),
       },
       {
         persistenceKey: YearFilterKey.Popular,
@@ -41,8 +70,7 @@ export function useYearFilters(): Filter<YearFilterKey, Year>[] {
         sortDirection: SortDirection.Descending,
         active: false,
         isNumeric: true,
-        sort: (years) =>
-          years.sort((a, b) => popularSortValue(a.popularity) - popularSortValue(b.popularity)),
+        sort: chronological(yearDate, (year) => popularSortValue(year.popularity)),
       },
       {
         persistenceKey: YearFilterKey.Trending,
@@ -50,10 +78,7 @@ export function useYearFilters(): Filter<YearFilterKey, Year>[] {
         sortDirection: SortDirection.Descending,
         active: false,
         isNumeric: true,
-        sort: (years) =>
-          years.sort(
-            (a, b) => (a.popularity?.momentumScore ?? 0) - (b.popularity?.momentumScore ?? 0)
-          ),
+        sort: chronological(yearDate, (year) => year.popularity?.momentumScore ?? 0),
       },
       {
         persistenceKey: YearFilterKey.Shows,
@@ -61,7 +86,7 @@ export function useYearFilters(): Filter<YearFilterKey, Year>[] {
         sortDirection: SortDirection.Descending,
         active: false,
         isNumeric: true,
-        sort: (years) => years.sort((a, b) => a.showCount - b.showCount),
+        sort: chronological(yearDate, (year) => year.showCount),
       },
       {
         persistenceKey: YearFilterKey.Tapes,
@@ -69,7 +94,7 @@ export function useYearFilters(): Filter<YearFilterKey, Year>[] {
         sortDirection: SortDirection.Descending,
         active: false,
         isNumeric: true,
-        sort: (years) => years.sort((a, b) => a.sourceCount - b.sourceCount),
+        sort: chronological(yearDate, (year) => year.sourceCount),
       },
       {
         persistenceKey: YearFilterKey.Search,
@@ -80,5 +105,5 @@ export function useYearFilters(): Filter<YearFilterKey, Year>[] {
         },
       },
     ];
-  }, [libraryIndex]);
+  }, [libraryIndex, libraryMembershipRevision]);
 }

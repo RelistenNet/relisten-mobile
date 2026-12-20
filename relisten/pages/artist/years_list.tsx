@@ -17,23 +17,28 @@ import { Link } from 'expo-router';
 import { SectionedListItem } from '@/relisten/components/sectioned_list_item';
 import { CatalogRowDetails } from '@/relisten/components/catalog_row_details';
 import Plur from '@/relisten/components/plur';
-import { useYearFilters, YearFilterKey } from '@/relisten/pages/artist/years_filters';
+import { useYearFilters, yearBrowse, YearFilterKey } from '@/relisten/pages/artist/years_filters';
 import { YearsHeader } from '@/relisten/pages/artist/years_header';
 import { PopularityIndicator } from '@/relisten/components/popularity_indicator';
 
 type YearListItemProps = {
   isTrendingSort: boolean;
+  offline: boolean;
   nextRoute: string;
   year: Year;
 };
 
-const YearListItem = ({ isTrendingSort, nextRoute, year }: YearListItemProps) => {
+const YearListItem = ({ isTrendingSort, offline, nextRoute, year }: YearListItemProps) => {
   const hasOfflineTracks = useYearHasOfflineTracks(year.uuid);
   return (
     <Link
       href={{
         pathname: nextRoute,
-        params: { artistUuid: year.artistUuid, yearUuid: year.uuid },
+        params: {
+          artistUuid: year.artistUuid,
+          yearUuid: year.uuid,
+          ...(offline ? { offlineFilter: '1' } : {}),
+        },
       }}
       asChild
     >
@@ -65,7 +70,7 @@ export const YearsListContainer = (props: YearsListProps) => {
   const filters = useYearFilters();
 
   return (
-    <FilteringProvider filters={filters} options={props.filterOptions}>
+    <FilteringProvider browse={yearBrowse} filters={filters} options={props.filterOptions}>
       <YearsList {...props} />
     </FilteringProvider>
   );
@@ -75,6 +80,9 @@ const YearsList = ({ artist, years, ...props }: YearsListProps) => {
   const groupSegment = useGroupSegment();
   const nextRoute = `/relisten/tabs/${groupSegment}/[artistUuid]/year/[yearUuid]/`;
   const { filters } = useFilters<YearFilterKey, Year>();
+  const offline = filters.some(
+    (f) => f.active && f.persistenceKey === YearFilterKey.PlayableOffline
+  );
   const isTrendingSort = filters.some(
     (filter) => filter.active && filter.persistenceKey === YearFilterKey.Trending
   );
@@ -87,7 +95,12 @@ const YearsList = ({ artist, years, ...props }: YearsListProps) => {
       ListHeaderComponent={<YearsHeader artist={artist} />}
       data={data}
       renderItem={({ item: year }) => (
-        <YearListItem isTrendingSort={isTrendingSort} nextRoute={nextRoute} year={year} />
+        <YearListItem
+          offline={offline}
+          isTrendingSort={isTrendingSort}
+          nextRoute={nextRoute}
+          year={year}
+        />
       )}
       {...props}
     />

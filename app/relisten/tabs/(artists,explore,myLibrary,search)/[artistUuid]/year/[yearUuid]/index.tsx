@@ -10,7 +10,7 @@ import { View } from 'react-native';
 
 export default function Page() {
   const navigation = useNavigation();
-  const { artistUuid, yearUuid } = useLocalSearchParams();
+  const { artistUuid, yearUuid, offlineFilter } = useLocalSearchParams();
 
   const results = useArtistYearShows(artistUuid as string, yearUuid as string);
   const {
@@ -34,6 +34,7 @@ export default function Page() {
       <RefreshContextProvider networkBackedResults={results}>
         <DisappearingHeaderScreen
           ScrollableComponent={ShowListContainer}
+          initiallyOffline={offlineFilter === '1'}
           isLoading={results.isNetworkLoading}
           ListHeaderComponent={
             <YearHeader
