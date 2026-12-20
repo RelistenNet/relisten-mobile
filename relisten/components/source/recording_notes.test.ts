@@ -8,75 +8,73 @@ describe('recording notes', () => {
   it.each([
     ['60%-SBD/40%-AUD', '60% SBD / 40% AUD'],
     ['60%-AUD/40%-SBD', '40% SBD / 60% AUD'],
-  ])('keeps both Rochester inputs across a setlist and identifies %s', (ratio, mix) => {
-    const heading = 'SBD + AUD Matrix Mix (' + ratio + ')';
-    const inputs =
-      'SBD: DSBD > Sony MD > CD >\nPeak > AIFF > FLAC\nTaper: Dan Haugh\nAUD: FOB > Schoeps Mk4 > TCD-D8\nLocation: 25th row left';
-    const blocks = [heading, inputs];
-    if (ratio.startsWith('60%-AUD')) blocks.reverse();
-    const description =
-      blocks.join('<br>Set 1<br>01 [09:36] Punch You in the Eye<br>---------<br>') +
-      '<br>------<br>Tech Notes<br>FLAC files decoded';
-    expect(recordingPreview({ description }, true)).toMatchObject({
+  ])('distinguishes Rochester matrix %s without repeating the notes', (ratio, mix) => {
+    const preview = recordingPreview(
+      {
+        taper: 'Dan Haugh',
+        lineage: 'DAT > FLAC',
+        isSoundboard: true,
+        description:
+          'Set 1<br>01 Punch You in the Eye<br>SBD + AUD Matrix Mix (' + ratio + ')<br>AUD: FOB',
+      },
+      true,
+      {
+        type: 'Matrix',
+        equipment: 'AUD: FOB > Schoeps Mk4',
+        micPosition: 'AUD: FOB',
+        mix: 'AUD Matrix',
+      }
+    );
+    expect(preview).toEqual({
       kind: 'MATRIX',
       mix,
-      excerpt: inputs.replace('>\n', '> '),
-    });
-  });
-
-  it('keeps the audience tape distinct from a mix or a soundboard patch', () => {
-    const description =
-      'Taper: Dan Haugh\nAUD: FOB > Schoeps Mk4 > TCD-D8\nLocation: 25th row left\nSBD patch from a matrix';
-    expect(recordingPreview({ description }, true)).toMatchObject({
-      kind: 'AUD',
-      excerpt: description,
-    });
-    expect(
-      recordingPreview({ source: 'SBD > DAT', taperNotes: 'AUD splice from a matrix' }, true).kind
-    ).toBe('SBD');
-    expect(recordingPreview({ description: 'Set 1: Reba > Ghost' }, true).kind).toBeUndefined();
-  });
-
-  it('keeps the matrix ratio in the notes alongside a structured source', () => {
-    const source = 'Matrix 3 Source Mix - SBD1 > DAT';
-    const taperNotes = 'SBD + AUD Matrix 3 Source Mix(48%-SBD/52%-AUD)';
-    expect(recordingPreview({ source, taperNotes, isSoundboard: true }, true)).toMatchObject({
-      kind: 'MATRIX',
-      mix: '48% SBD / 52% AUD',
       excerpt: undefined,
+      fields: [
+        ['Taper', 'Dan Haugh'],
+        ['Equipment', 'AUD: FOB > Schoeps Mk4'],
+        ['Lineage', 'DAT > FLAC'],
+      ],
     });
   });
 
   it.each([
-    ['2 Source Matrix by Dusborne; Audience 1; Audience 2', 'MATRIX'],
-    ['Nakamichi CM304 > Sony D5M *OTS at SBD', 'AUD'],
-    ['5.1 Surround Sound - SBD + AUD (FOB)', undefined],
-    ['Audience (matrix??)', undefined],
-    ['', 'SBD'],
-  ])('checks the source alongside the soundboard flag for "%s"', (source, expected) => {
-    expect(recordingPreview({ source, isSoundboard: true }, true).kind).toBe(expected);
+    ['AUD', 'AUD'],
+    ['FM', 'FM'],
+    ['unknown', undefined],
+  ] as const)('trusts the published type %s over the board flag and notes', (type, kind) => {
+    expect(
+      recordingPreview({ isSoundboard: true, taperNotes: 'Matrix patch' }, true, { type }).kind
+    ).toBe(kind);
   });
 
-  it('keeps the mic position with the correct input and ignores references to other mixes', () => {
-    const description = [
-      'SBD + AUD Matrix Mix (40%-SBD/60%-AUD)',
-      'SBD: DSBD > DAT',
-      'Set 1',
-      '01. Intro',
-      '02. Reba',
-      'Taper: Dan Haugh',
-      'AUD: FOB > Schoeps Mk4',
-      'Location: 25th row',
-    ].join('\n');
-    expect(recordingPreview({ description }, true).excerpt).toBe(
-      'SBD: DSBD > DAT\nTaper: Dan Haugh\nAUD: FOB > Schoeps Mk4\nLocation: 25th row'
-    );
+  it('keeps a matrix distinct from a soundboard in the offline cache before refresh', () => {
     expect(
-      recordingPreview(
-        { source: 'Audience recording', taperNotes: 'Matrix patch for the encore' },
-        true
-      ).kind
-    ).toBe('AUD');
+      recordingPreview({ upstreamIdentifier: 'phish.mtx.flac16', isSoundboard: true }, true).kind
+    ).toBe('MATRIX');
+  });
+
+  it('shows distinct microphone placement and mix without repeating the source chain', () => {
+    expect(
+      recordingPreview({ source: 'SBD + AKG > Sony D8' }, true, {
+        type: 'Matrix',
+        equipment: 'AKG > Sony D8',
+        micPosition: '8 ft stand',
+        mix: 'Stereo matrix',
+      }).fields
+    ).toEqual([
+      ['Source', 'SBD + AKG > Sony D8'],
+      ['Position', '8 ft stand'],
+      ['Mix', 'Stereo matrix'],
+    ]);
+  });
+
+  it('reserves excerpts for tapes without structured information', () => {
+    const notes = { taperNotes: 'Source: Schoeps > DAT' };
+    expect(recordingExcerpt({ ...notes, taper: 'Alex' }, true)).toBeUndefined();
+    expect(
+      recordingExcerpt({ ...notes, source: 'See notes', lineage: 'DAT' }, true)
+    ).toBeUndefined();
+    expect(recordingPreview(notes, true, { equipment: 'Schoeps' }).excerpt).toBeUndefined();
   });
 
   it('uses the recording link and keeps show commentary out of the preview', () => {
@@ -139,37 +137,6 @@ describe('recording notes', () => {
     expect(
       recordingExcerpt({ description: 'Set 1: Scarlet > Fire\n2001 > Ghost' }, true)
     ).toBeUndefined();
-  });
-
-  it('shows an unlabeled signal chain but does not duplicate existing recording details', () => {
-    const description = 'Phish\nSchoeps MK41>Nbox>Sony PCMD50 (24/48 wav) OTS/LOC';
-    expect(recordingExcerpt({ description }, true)).toBe(description.split('\n')[1]);
-    expect(recordingExcerpt({ description, lineage: 'Master > DAT' }, true)).toBeUndefined();
-  });
-
-  it('keeps a short excerpt when the structured source refers to the notes', () => {
-    const taperNotes = 'Tech Notes\n\nBetty Board with\nAUD splices\n\nBoard transfer details';
-    expect(recordingExcerpt({ source: 'Matrix (see notes)', taperNotes }, true)).toBe(
-      'Betty Board with AUD splices'
-    );
-  });
-
-  it('keeps a change of mics between sets and stops before the first track', () => {
-    const changes = 'Set I Source: Neumann U89 > DAT\nSet II: Schoeps MK4 > Lunatec V2';
-    expect(recordingExcerpt({ taperNotes: changes + '\n01 Set 1 Intro\n02 Free' }, false)).toBe(
-      changes
-    );
-  });
-
-  it('keeps named credits before a disc heading without leaving empty contact lines', () => {
-    const taperNotes =
-      'Taped by Alex (alex@example.org)\nemail: alex@example.org\n- Mixed by pat@example.org\nDisc I / Set 1\n01. Intro';
-    expect(recordingExcerpt({ taperNotes }, false)).toBe('Taped by Alex');
-  });
-
-  it('keeps numbered inputs in a matrix recording', () => {
-    const taperNotes = 'Source: DSBD/DAUD Matrix\n1) DSBD\n2) Neumann U87 > Sonosax SX-M2 > DAP1';
-    expect(recordingExcerpt({ taperNotes }, false)).toBe(taperNotes);
   });
 
   it('omits duplicate notes but keeps a description with additional credits', () => {

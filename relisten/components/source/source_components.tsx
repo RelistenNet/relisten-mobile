@@ -2,6 +2,8 @@ import { Clipboard, TouchableOpacity, View, Text } from 'react-native';
 import { RelistenText } from '@/relisten/components/relisten_text';
 import { Link } from 'expo-router';
 import React, { PropsWithChildren, ReactNode } from 'react';
+import { useObject } from '@/relisten/realm/schema';
+import { SourceRecording } from '@/relisten/realm/models/catalog';
 import { Source } from '@/relisten/realm/models/source';
 import { useGroupSegment } from '@/relisten/util/routes';
 import dayjs from 'dayjs';
@@ -110,6 +112,7 @@ function RecordingField({
 
 const recordingLabels = {
   MATRIX: 'Matrix',
+  FM: 'FM broadcast',
   AUD: 'Audience recording',
   SBD: 'Soundboard',
 };
@@ -163,15 +166,9 @@ export function RecordingOverview({
 }) {
   const groupSegment = useGroupSegment();
   const provider = recordingProvider(source.links(), source.upstreamIdentifier);
-  const { kind, mix, excerpt, lineLimit } = recordingPreview(source, provider.isArchive);
+  const recording = useObject(SourceRecording, source.uuid);
+  const { kind, mix, fields, excerpt } = recordingPreview(source, provider.isArchive, recording);
   const trackCount = source.sourceSets.reduce((total, set) => total + set.sourceTracks.length, 0);
-  const fields = [
-    ['Taper', source.taper],
-    ['Transfer', source.transferrer],
-    ['Source', source.source],
-    ['Lineage', source.lineage],
-  ] as const;
-
   return (
     <View className="w-full pt-3">
       <View className="flex-row flex-wrap items-center justify-between pb-3" style={{ gap: 8 }}>
@@ -191,27 +188,17 @@ export function RecordingOverview({
         </View>
         <RecordingReviews source={source} />
       </View>
-      {fields.map(([label, value]) =>
-        value ? (
-          <RecordingField
-            key={label}
-            label={label}
-            stacked={value.length > 100 || value.includes('\n')}
-          >
-            <RelistenText selectable>{value}</RelistenText>
-          </RecordingField>
-        ) : null
-      )}
+      {fields.map(([label, value]) => (
+        <RecordingField
+          key={label}
+          label={label}
+          stacked={value.length > 100 || value.includes('\n')}
+        >
+          <RelistenText selectable>{value}</RelistenText>
+        </RecordingField>
+      ))}
       {mix && <RelistenText className="pb-1 font-semibold text-gray-100">{mix}</RelistenText>}
-      {variant === 'summary' &&
-        !!excerpt &&
-        (source.source || source.lineage ? (
-          <RecordingField label="Notes">
-            <RecordingText lineLimit={lineLimit} text={excerpt} />
-          </RecordingField>
-        ) : (
-          <RecordingText lineLimit={lineLimit} text={excerpt} />
-        ))}
+      {variant === 'summary' && !!excerpt && <RecordingText lineLimit={5} text={excerpt} />}
       <View className={variant === 'details' ? 'pb-4' : undefined}>
         <SourceLink {...provider} />
         <View className="flex-row flex-wrap items-start justify-between" style={{ columnGap: 12 }}>
