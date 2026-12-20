@@ -62,7 +62,7 @@ export function NativeMenuView({ actions, children, ref, ...props }: NativeMenuV
   }
 
   return (
-    <ExpoMenuView actions={actions} ref={ref} {...props}>
+    <ExpoMenuView actions={actions} ref={ref} colorScheme="dark" {...props}>
       {children}
     </ExpoMenuView>
   );
