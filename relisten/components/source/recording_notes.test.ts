@@ -5,36 +5,14 @@ describe('recording notes', () => {
   const recordingExcerpt = (source: Parameters<typeof recordingPreview>[0], isArchive: boolean) =>
     recordingPreview(source, isArchive).excerpt;
 
-  it.each([
-    ['60%-SBD/40%-AUD', '60% SBD / 40% AUD'],
-    ['60%-AUD/40%-SBD', '40% SBD / 60% AUD'],
-  ])('distinguishes Rochester matrix %s without repeating the notes', (ratio, mix) => {
-    const preview = recordingPreview(
-      {
-        taper: 'Dan Haugh',
-        lineage: 'DAT > FLAC',
-        isSoundboard: true,
-        description:
-          'Set 1<br>01 Punch You in the Eye<br>SBD + AUD Matrix Mix (' + ratio + ')<br>AUD: FOB',
-      },
-      true,
-      {
-        type: 'Matrix',
-        equipment: 'AUD: FOB > Schoeps Mk4',
-        micPosition: 'AUD: FOB',
-        mix: 'AUD Matrix',
-      }
-    );
-    expect(preview).toEqual({
-      kind: 'MATRIX',
-      mix,
-      excerpt: undefined,
-      fields: [
-        ['Taper', 'Dan Haugh'],
-        ['Equipment', 'AUD: FOB > Schoeps Mk4'],
-        ['Lineage', 'DAT > FLAC'],
-      ],
-    });
+  it('uses only the published mix even when the notes include percentages', () => {
+    const source = { taper: 'Dan Haugh', description: 'SBD + AUD Matrix Mix (60%-SBD/40%-AUD)' };
+    const recording = { type: 'Matrix' } as const;
+    expect(recordingPreview(source, true, { ...recording, mix: 'AUD Matrix' }).fields).toEqual([
+      ['Taper', 'Dan Haugh'],
+      ['Mix', 'AUD Matrix'],
+    ]);
+    expect(recordingPreview(source, true, recording).fields).toEqual([['Taper', 'Dan Haugh']]);
   });
 
   it.each([

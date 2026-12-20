@@ -167,7 +167,7 @@ export function RecordingOverview({
   const groupSegment = useGroupSegment();
   const provider = recordingProvider(source.links(), source.upstreamIdentifier);
   const recording = useObject(SourceRecording, source.uuid);
-  const { kind, mix, fields, excerpt } = recordingPreview(source, provider.isArchive, recording);
+  const { kind, fields, excerpt } = recordingPreview(source, provider.isArchive, recording);
   const trackCount = source.sourceSets.reduce((total, set) => total + set.sourceTracks.length, 0);
   return (
     <View className="w-full pt-3">
@@ -197,7 +197,6 @@ export function RecordingOverview({
           <RelistenText selectable>{value}</RelistenText>
         </RecordingField>
       ))}
-      {mix && <RelistenText className="pb-1 font-semibold text-gray-100">{mix}</RelistenText>}
       {variant === 'summary' && !!excerpt && <RecordingText lineLimit={5} text={excerpt} />}
       <View className={variant === 'details' ? 'pb-4' : undefined}>
         <SourceLink {...provider} />

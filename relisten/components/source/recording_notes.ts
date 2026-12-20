@@ -76,18 +76,6 @@ function recordingKind(type: Recording['type'], source: NoteFields): RecordingKi
   }
 }
 
-// Both Rochester mixes are published as "AUD Matrix". Keep the explicit proportions.
-function matrixRatio(text?: string | null) {
-  const parts = text
-    ?.match(/\bmatrix[^<\n(]*\(([^()]*%[^()]*)\)/i)?.[1]
-    .toUpperCase()
-    .split(/\s*\/\s*/)
-    .map((part) => part.trim().replace(/%\s*-?\s*/, '% '));
-  if (!parts || parts.length < 2 || !parts.every((part) => /^\d+% (?:SBD|AUD\d*)$/.test(part)))
-    return;
-  return parts.sort((a, b) => Number(b.endsWith('SBD')) - Number(a.endsWith('SBD'))).join(' / ');
-}
-
 function fallbackExcerpt(notes?: string, archiveDescription?: string) {
   const raw = notes?.trim() || archiveDescription;
   if (!raw) return;
@@ -119,8 +107,6 @@ export function recordingPreview(
 ) {
   const kind = recordingKind(recording?.type, source);
   const description = isArchive ? source.description : undefined;
-  const ratio =
-    kind === 'MATRIX' ? (matrixRatio(source.taperNotes) ?? matrixRatio(description)) : undefined;
   const fields: [string, string][] = [];
   function add(label: string, value?: string | null) {
     if (value?.trim()) fields.push([label, value.trim()]);
@@ -138,8 +124,7 @@ export function recordingPreview(
   add('Equipment', additional(recording?.equipment));
   add('Position', additional(recording?.micPosition, recording?.equipment));
   add('Lineage', source.lineage);
-  if (!ratio && recording?.mix?.toUpperCase() !== kind) add('Mix', additional(recording?.mix));
-  const excerpt =
-    fields.length || ratio ? undefined : fallbackExcerpt(source.taperNotes, description);
-  return { kind, fields, mix: ratio, excerpt };
+  add('Mix', recording?.mix);
+  const excerpt = fields.length ? undefined : fallbackExcerpt(source.taperNotes, description);
+  return { kind, fields, excerpt };
 }
