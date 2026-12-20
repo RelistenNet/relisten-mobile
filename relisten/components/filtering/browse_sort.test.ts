@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import { chronological, selectedSort, SortDirection } from './browse_sort';
+import { sortByScoreThenDate, selectedSort, SortDirection } from './browse_sort';
 import { dateChoices, descending } from './catalog_sorts';
 
 vi.mock('../menus/native_menu_icons', () => ({ nativeMenuIcons: {} }));
@@ -40,7 +40,7 @@ it('breaks score ties by date and same-date ties by identity, independent of inp
     { uuid: 'b', date: '1974-08-06', score: 9 },
     { uuid: 'd', date: '1974-08-08', score: 8 },
   ];
-  const order = chronological(
+  const order = sortByScoreThenDate(
     (row: (typeof rows)[number]) => row.date,
     (row) => row.score
   );

@@ -12,7 +12,7 @@ import {
   SortDirection,
   useFilters,
 } from './filtering/filters';
-import { type BrowseOptions, chronological } from './filtering/browse_sort';
+import { type BrowseOptions, sortByScoreThenDate } from './filtering/browse_sort';
 import { dateChoices, descending } from './filtering/catalog_sorts';
 import { nativeMenuIcons as icons } from './menus/native_menu_icons';
 import { offlineSoundboard, type OfflinePreference } from '../realm/models/source_selection';
@@ -239,7 +239,7 @@ export enum ShowFilterKey {
 }
 
 const showBrowse: BrowseOptions<ShowFilterKey> = {
-  plural: 'shows',
+  noun: 'show',
   searchPlaceholder: 'Search dates, venues, or cities',
   groups: [
     dateChoices(ShowFilterKey.Date),
@@ -310,7 +310,7 @@ export function useShowFilters(
         sortDirection: SortDirection.Ascending,
         active: true,
         isNumeric: true,
-        sort: chronological(showDate),
+        sort: sortByScoreThenDate(showDate),
       },
       {
         persistenceKey: ShowFilterKey.Popular,
@@ -318,7 +318,9 @@ export function useShowFilters(
         sortDirection: SortDirection.Descending,
         active: false,
         isNumeric: true,
-        sort: chronological(showDate, (show) => popularSortValue(showPopularity(show, byShow))),
+        sort: sortByScoreThenDate(showDate, (show) =>
+          popularSortValue(showPopularity(show, byShow))
+        ),
       },
       {
         persistenceKey: ShowFilterKey.Trending,
@@ -326,7 +328,10 @@ export function useShowFilters(
         sortDirection: SortDirection.Descending,
         active: false,
         isNumeric: true,
-        sort: chronological(showDate, (show) => showPopularity(show, byShow)?.momentumScore ?? 0),
+        sort: sortByScoreThenDate(
+          showDate,
+          (show) => showPopularity(show, byShow)?.momentumScore ?? 0
+        ),
       },
       {
         persistenceKey: ShowFilterKey.Rating,
@@ -334,7 +339,7 @@ export function useShowFilters(
         sortDirection: SortDirection.Descending,
         active: false,
         isNumeric: true,
-        sort: chronological(showDate, (show) => show.avgRating),
+        sort: sortByScoreThenDate(showDate, (show) => show.avgRating),
       },
       {
         persistenceKey: ShowFilterKey.Tapes,
@@ -342,7 +347,7 @@ export function useShowFilters(
         sortDirection: SortDirection.Descending,
         active: false,
         isNumeric: true,
-        sort: chronological(showDate, (show) => show.sourceCount),
+        sort: sortByScoreThenDate(showDate, (show) => show.sourceCount),
       },
       {
         persistenceKey: ShowFilterKey.Duration,
@@ -350,7 +355,7 @@ export function useShowFilters(
         sortDirection: SortDirection.Descending,
         active: false,
         isNumeric: true,
-        sort: chronological(showDate, (show) => show.avgDuration ?? 0),
+        sort: sortByScoreThenDate(showDate, (show) => show.avgDuration ?? 0),
       },
       {
         persistenceKey: ShowFilterKey.Search,

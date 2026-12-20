@@ -1,3 +1,4 @@
+import plur from 'plur';
 import { log } from '@/relisten/util/logging';
 import React, { useEffect, useMemo } from 'react';
 import type { RelistenObject } from '../../realm/relisten_object';
@@ -112,7 +113,7 @@ export const FilterableList = <K extends string, T extends RelistenObject>(
       pullToRefresh
       {...props}
       renderSectionHeader={(headerProps: SectionHeaderProps<T>) => {
-        const { sectionTitle } = headerProps;
+        const { sectionTitle, metadata: hiddenCount = 0 } = headerProps;
         if (sectionTitle === ALL_SECTION_SENTINEL) {
           if (shouldHideFilterBar) {
             return <></>;
@@ -125,28 +126,40 @@ export const FilterableList = <K extends string, T extends RelistenObject>(
           );
         }
 
-        if (sectionTitle === EMPTY_SECTION_SENTINEL) {
-          if (headerProps.metadata && headerProps.metadata > 0) {
-            if (browse) {
-              return (
-                <View className="items-center gap-3 px-4 py-6">
-                  <RelistenText className="text-center text-lg font-semibold">
-                    No {browse.plural} match these filters
-                  </RelistenText>
-                  <RelistenButton className="min-h-[44px]" intent="outline" onPress={resetFilters}>
-                    Clear filters
-                  </RelistenButton>
-                </View>
-              );
-            }
+        const empty = sectionTitle === EMPTY_SECTION_SENTINEL;
+        if (
+          browse &&
+          hiddenCount > 0 &&
+          (empty || sectionTitle === FILTER_WARNING_SECTION_SENTINEL)
+        ) {
+          return (
+            <View className="items-center gap-3 px-4 py-6">
+              <RelistenText className="text-center text-lg font-semibold">
+                {empty ? (
+                  <>No {plur(browse.noun)} match these filters</>
+                ) : (
+                  <>
+                    <Plur count={hiddenCount} word={browse.noun} /> hidden by filters
+                  </>
+                )}
+              </RelistenText>
+              <RelistenButton className="min-h-[44px]" intent="outline" onPress={resetFilters}>
+                Clear filters
+              </RelistenButton>
+            </View>
+          );
+        }
+
+        if (empty) {
+          if (hiddenCount > 0) {
             return (
               <NonIdealState
                 title={nonIdealState?.filtered?.title ?? 'No Results'}
                 description={
                   nonIdealState?.filtered?.description ?? (
                     <>
-                      Your filters are hiding <Plur count={headerProps.metadata} word="item" />, tap
-                      below to clear them
+                      Your filters are hiding <Plur count={hiddenCount} word="item" />, tap below to
+                      clear them
                     </>
                   )
                 }
@@ -171,7 +184,7 @@ export const FilterableList = <K extends string, T extends RelistenObject>(
           return (
             <>
               <RelistenText cn="py-2 italic text-sm px-4 text-gray-400 text-center">
-                (<Plur count={headerProps.metadata} word="item" /> hidden due to filters)
+                (<Plur count={hiddenCount} word="item" /> hidden due to filters)
               </RelistenText>
 
               <View className="mx-auto min-w-[33%]">

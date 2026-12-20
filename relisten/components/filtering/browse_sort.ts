@@ -16,7 +16,7 @@ export type SortChoice<K extends string> = {
 };
 
 export type BrowseOptions<K extends string> = {
-  plural: string;
+  noun: string;
   searchPlaceholder: string;
   groups: readonly (readonly SortChoice<K>[])[];
 };
@@ -44,7 +44,7 @@ export function selectedSort<K extends string>(
 }
 
 // FilteringProvider reverses the entire order for descending choices, including ties.
-export function chronological<T extends { uuid: string }>(
+export function sortByScoreThenDate<T extends { uuid: string }>(
   date: (row: T) => string,
   score?: (row: T) => number
 ) {

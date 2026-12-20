@@ -1,7 +1,10 @@
 import { popularSortValue } from '@/relisten/realm/models/popularity';
 import { Filter, SortDirection } from '@/relisten/components/filtering/filters';
 import { Year } from '@/relisten/realm/models/year';
-import { type BrowseOptions, chronological } from '@/relisten/components/filtering/browse_sort';
+import {
+  type BrowseOptions,
+  sortByScoreThenDate,
+} from '@/relisten/components/filtering/browse_sort';
 import { dateChoices, descending } from '@/relisten/components/filtering/catalog_sorts';
 import { nativeMenuIcons as icons } from '@/relisten/components/menus/native_menu_icons';
 import { useRootLibraryIndex, useLibraryMembershipRevision } from '@/relisten/realm/root_services';
@@ -19,7 +22,7 @@ export enum YearFilterKey {
 }
 
 export const yearBrowse: BrowseOptions<YearFilterKey> = {
-  plural: 'years',
+  noun: 'year',
   searchPlaceholder: 'Search years',
   groups: [
     dateChoices(YearFilterKey.Year),
@@ -62,7 +65,7 @@ export function useYearFilters(): Filter<YearFilterKey, Year>[] {
         sortDirection: SortDirection.Ascending,
         active: true,
         isNumeric: true,
-        sort: chronological(yearDate),
+        sort: sortByScoreThenDate(yearDate),
       },
       {
         persistenceKey: YearFilterKey.Popular,
@@ -70,7 +73,7 @@ export function useYearFilters(): Filter<YearFilterKey, Year>[] {
         sortDirection: SortDirection.Descending,
         active: false,
         isNumeric: true,
-        sort: chronological(yearDate, (year) => popularSortValue(year.popularity)),
+        sort: sortByScoreThenDate(yearDate, (year) => popularSortValue(year.popularity)),
       },
       {
         persistenceKey: YearFilterKey.Trending,
@@ -78,7 +81,7 @@ export function useYearFilters(): Filter<YearFilterKey, Year>[] {
         sortDirection: SortDirection.Descending,
         active: false,
         isNumeric: true,
-        sort: chronological(yearDate, (year) => year.popularity?.momentumScore ?? 0),
+        sort: sortByScoreThenDate(yearDate, (year) => year.popularity?.momentumScore ?? 0),
       },
       {
         persistenceKey: YearFilterKey.Shows,
@@ -86,7 +89,7 @@ export function useYearFilters(): Filter<YearFilterKey, Year>[] {
         sortDirection: SortDirection.Descending,
         active: false,
         isNumeric: true,
-        sort: chronological(yearDate, (year) => year.showCount),
+        sort: sortByScoreThenDate(yearDate, (year) => year.showCount),
       },
       {
         persistenceKey: YearFilterKey.Tapes,
@@ -94,7 +97,7 @@ export function useYearFilters(): Filter<YearFilterKey, Year>[] {
         sortDirection: SortDirection.Descending,
         active: false,
         isNumeric: true,
-        sort: chronological(yearDate, (year) => year.sourceCount),
+        sort: sortByScoreThenDate(yearDate, (year) => year.sourceCount),
       },
       {
         persistenceKey: YearFilterKey.Search,
