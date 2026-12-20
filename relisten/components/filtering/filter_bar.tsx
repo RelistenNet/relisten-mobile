@@ -3,7 +3,11 @@ import { PropsWithChildren, Ref, useCallback, useEffect, useRef, useState } from
 import { ScrollView, TextInput, TextInputInstance, TouchableOpacity, View } from 'react-native';
 import { FilterBarButtons } from '@/relisten/components/filtering/filter_bar_buttons';
 import type { RelistenObject } from '@/relisten/realm/relisten_object';
-import { FilterControl, useFilters } from '@/relisten/components/filtering/filters';
+import {
+  FilterControl,
+  type FilteringContextProps,
+  useFilters,
+} from '@/relisten/components/filtering/filters';
 import { MaterialIcons } from '@expo/vector-icons';
 
 export function NonSearchFilterBar<K extends string>({
@@ -21,7 +25,12 @@ export function NonSearchFilterBar<K extends string>({
   return (
     <View className="flex min-h-[56px] w-full flex-row items-center space-x-3 px-4 py-3">
       {hasSearch && (
-        <TouchableOpacity className="pr-3 pt-1" onPress={enterSearch}>
+        <TouchableOpacity
+          accessibilityRole="button"
+          accessibilityLabel="Search"
+          className="pr-3 pt-1"
+          onPress={enterSearch}
+        >
           <MaterialIcons name="search" color="white" size={24} />
         </TouchableOpacity>
       )}
@@ -64,7 +73,12 @@ export function SearchFilterBar({
           ref={innerRef}
         />
       </View>
-      <TouchableOpacity className="flex-shrink py-1 pl-2" onPress={exitSearch}>
+      <TouchableOpacity
+        accessibilityRole="button"
+        accessibilityLabel="Close search"
+        className="flex-shrink py-1 pl-2"
+        onPress={exitSearch}
+      >
         <MaterialIcons name="cancel" color="white" size={24} />
       </TouchableOpacity>
     </View>
@@ -74,7 +88,23 @@ export function SearchFilterBar({
 export function FilterBar<K extends string, T extends RelistenObject>({
   children,
 }: PropsWithChildren) {
-  const { filters, onFilterButtonPress, onSearchTextChanged, searchText } = useFilters<K, T>();
+  const controls = useFilters<K, T>();
+  return <ControlledFilterBar {...controls}>{children}</ControlledFilterBar>;
+}
+
+// Lists with mutually exclusive, screen-local filters own their selection.
+export function ControlledFilterBar<K extends string>({
+  children,
+  filters,
+  onFilterButtonPress,
+  onSearchTextChanged,
+  searchText,
+}: PropsWithChildren<
+  Pick<
+    FilteringContextProps<K, RelistenObject>,
+    'filters' | 'onFilterButtonPress' | 'onSearchTextChanged' | 'searchText'
+  >
+>) {
   const [isTextFiltering, setIsTextFiltering] = useState(false);
   const searchInputRef = useRef<TextInputInstance>(null);
 

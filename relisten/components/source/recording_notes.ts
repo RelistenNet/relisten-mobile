@@ -61,7 +61,10 @@ type NoteFields = Pick<
 > &
   Partial<Pick<Source, 'isSoundboard' | 'upstreamIdentifier'>>;
 
-function recordingKind(type: Recording['type'], source: NoteFields): RecordingKind | undefined {
+export function recordingKind(
+  type: Recording['type'],
+  source: Pick<NoteFields, 'isSoundboard' | 'upstreamIdentifier'>
+): RecordingKind | undefined {
   switch (type) {
     case 'Matrix':
       return 'MATRIX';
