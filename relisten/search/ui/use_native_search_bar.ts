@@ -79,6 +79,9 @@ export function useNativeSearchBar({
       hideWhenScrolling: false,
       tintColor: 'white',
       textColor: 'white',
+      hintTextColor: 'lightgray',
+      headerIconColor: 'white',
+      shouldShowHintSearchIcon: false,
       barTintColor: RelistenBlue[800],
       onChangeText: (event) => reportTyping(event.nativeEvent.text),
       // iOS empties the field on Cancel without a change event.
