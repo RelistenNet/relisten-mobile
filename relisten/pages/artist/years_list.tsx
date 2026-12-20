@@ -13,7 +13,7 @@ import {
 } from '@/relisten/components/filtering/filterable_list';
 import { useGroupSegment } from '@/relisten/util/routes';
 import { useYearHasOfflineTracks } from '@/relisten/realm/root_services';
-import { Link } from 'expo-router';
+import { Link, useLocalSearchParams } from 'expo-router';
 import { SectionedListItem } from '@/relisten/components/sectioned_list_item';
 import { CatalogRowDetails } from '@/relisten/components/catalog_row_details';
 import Plur from '@/relisten/components/plur';
@@ -67,7 +67,8 @@ type YearsListProps = {
 } & Omit<FilterableListProps<Year>, 'data' | 'renderItem'>;
 
 export const YearsListContainer = (props: YearsListProps) => {
-  const filters = useYearFilters();
+  const { offlineFilter } = useLocalSearchParams();
+  const filters = useYearFilters(offlineFilter === '1');
 
   return (
     <FilteringProvider browse={yearBrowse} filters={filters} options={props.filterOptions}>

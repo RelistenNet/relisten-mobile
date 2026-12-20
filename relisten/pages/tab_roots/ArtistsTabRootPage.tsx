@@ -1,12 +1,16 @@
 import { useRelistenApi } from '@/relisten/api/context';
 import { decodeUuidCatalogId } from '@/relisten/api/catalog/identity';
-import { ARTIST_SORT_FILTERS, ArtistSortKey } from '@/relisten/components/artist_filters';
+import {
+  ARTIST_SORT_FILTERS,
+  artistBrowse,
+  ArtistSortKey,
+} from '@/relisten/components/artist_filters';
 import {
   type ArtistListEntry,
   ArtistListItem,
   useArtistList,
 } from '@/relisten/components/artist_rows';
-import { NonSearchFilterBar } from '@/relisten/components/filtering/filter_bar';
+import { FilterBar } from '@/relisten/components/filtering/filter_bar';
 import {
   FilteringOptions,
   FilteringProvider,
@@ -39,7 +43,7 @@ import { usePushShowRespectingUserSettings } from '@/relisten/util/push_show';
 import { useGroupSegment } from '@/relisten/util/routes';
 import { Link, useFocusEffect, useRouter } from 'expo-router';
 import { useCallback, useEffect, useMemo, useReducer, type ReactElement } from 'react';
-import { ScrollView, TouchableOpacity, View } from 'react-native';
+import { TouchableOpacity, View } from 'react-native';
 import Realm from 'realm';
 import { sample } from 'remeda';
 
@@ -92,7 +96,6 @@ const FEATURED_ARTISTS_FILTER_OPTIONS: FilteringOptions<ArtistSortKey> = {
 const FeaturedSectionHeader = () => {
   const router = useRouter();
   const groupSegment = useGroupSegment();
-  const { filters, onFilterButtonPress } = useFilters<ArtistSortKey, ArtistListEntry>();
 
   const allArtistsRoute = `/relisten/tabs/${groupSegment}/all`;
 
@@ -106,13 +109,9 @@ const FeaturedSectionHeader = () => {
         </RowWithAction>
       </View>
       <View className="bg-relisten-blue-800">
-        <ScrollView horizontal keyboardShouldPersistTaps="handled">
-          <NonSearchFilterBar
-            filters={filters}
-            onFilterButtonPress={onFilterButtonPress}
-            enterSearch={() => router.push(allArtistsRoute)}
-          />
-        </ScrollView>
+        <FilterBar
+          openSearch={() => router.push({ pathname: allArtistsRoute, params: { search: '1' } })}
+        />
       </View>
     </View>
   );
@@ -127,7 +126,7 @@ const FavoritesEmptyState = ({ onViewAll }: { onViewAll: () => void }) => {
         go-tos.
       </RelistenText>
       <View className="pt-4">
-        <RelistenButton onPress={onViewAll}>Browse all 4,000+ artists</RelistenButton>
+        <RelistenButton onPress={onViewAll}>Browse all artists</RelistenButton>
       </View>
     </View>
   );
@@ -245,7 +244,11 @@ const OnlineArtistsListContent = ({ artists, collectionRows }: ArtistsListProps)
 
 const ArtistsList = (props: ArtistsListProps) => {
   return (
-    <FilteringProvider filters={ARTIST_SORT_FILTERS} options={FEATURED_ARTISTS_FILTER_OPTIONS}>
+    <FilteringProvider
+      browse={artistBrowse}
+      filters={ARTIST_SORT_FILTERS}
+      options={FEATURED_ARTISTS_FILTER_OPTIONS}
+    >
       <OnlineArtistsListContent {...props} />
     </FilteringProvider>
   );

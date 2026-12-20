@@ -1,7 +1,6 @@
 import { GLOBAL_FILTER_KEY, RouteFilterConfig } from '@/relisten/realm/models/route_filter_config';
 import { useObject, useRealm } from '@/relisten/realm/schema';
 import React, { PropsWithChildren, useCallback, useContext, useMemo, useState } from 'react';
-import Realm from 'realm';
 import type { RelistenObject } from '../../realm/relisten_object';
 
 import { type BrowseOptions, type SortChoice, selectedSort, SortDirection } from './browse_sort';
@@ -23,8 +22,6 @@ export interface Filter<K extends string, T> extends PersistedFilter<K> {
   sort?(data: T[]): void;
   filter?(data: T, active: ReadonlySet<K>): boolean;
   searchFilter?(data: T, searchText: string): boolean;
-
-  realmFilter?(data: Realm.Results<T>): Realm.Results<T>;
 }
 
 export interface FilterControl<K extends string> extends PersistedFilter<K> {

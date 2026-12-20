@@ -1,9 +1,14 @@
+import { type BrowseOptions, sortByName } from './filtering/browse_sort';
+import { descending, nameChoices } from './filtering/catalog_sorts';
+import { nativeMenuIcons as icons } from './menus/native_menu_icons';
 import { popularSortValue } from '@/relisten/realm/models/popularity';
 import { searchForSubstring } from '@/relisten/components/filtering/filters';
 import { Artist } from '@/relisten/realm/models/artist';
 import { Filter, SortDirection } from '@/relisten/components/filtering/filters';
 
 export enum ArtistSortKey {
+  Library = 'library',
+  PlayableOffline = 'playableOffline',
   Name = 'name',
   Popular = 'popular',
   Trending = 'trending',
@@ -12,8 +17,26 @@ export enum ArtistSortKey {
   Search = 'search',
 }
 
+export const artistBrowse: BrowseOptions<ArtistSortKey> = {
+  noun: 'artist',
+  searchPlaceholder: 'Search artists and collections',
+  groups: [
+    nameChoices(ArtistSortKey.Name),
+    [
+      descending(ArtistSortKey.Popular, 'Popular', icons.popular),
+      descending(ArtistSortKey.Trending, 'Trending', icons.trending),
+    ],
+    [
+      descending(ArtistSortKey.Shows, 'Most shows', icons.show),
+      descending(ArtistSortKey.Tapes, 'Most tapes', icons.tapes),
+    ],
+  ],
+};
+
 type ArtistSortFields = Pick<Artist, 'uuid' | 'name' | 'sortName' | 'showCount'> &
   Partial<Pick<Artist, 'popularity' | 'sourceCount'>>;
+
+const name = (artist: ArtistSortFields) => artist.sortName;
 
 export const ARTIST_SORT_FILTERS: Filter<ArtistSortKey, ArtistSortFields>[] = [
   {
@@ -22,7 +45,7 @@ export const ARTIST_SORT_FILTERS: Filter<ArtistSortKey, ArtistSortFields>[] = [
     sortDirection: SortDirection.Ascending,
     active: true,
     isNumeric: false,
-    sort: (artists) => artists.sort((a, b) => a.sortName.localeCompare(b.sortName)),
+    sort: sortByName(name),
   },
   {
     persistenceKey: ArtistSortKey.Popular,
@@ -30,8 +53,7 @@ export const ARTIST_SORT_FILTERS: Filter<ArtistSortKey, ArtistSortFields>[] = [
     sortDirection: SortDirection.Descending,
     active: false,
     isNumeric: true,
-    sort: (artists) =>
-      artists.sort((a, b) => popularSortValue(a.popularity) - popularSortValue(b.popularity)),
+    sort: sortByName(name, (a) => popularSortValue(a.popularity)),
   },
   {
     persistenceKey: ArtistSortKey.Trending,
@@ -39,10 +61,7 @@ export const ARTIST_SORT_FILTERS: Filter<ArtistSortKey, ArtistSortFields>[] = [
     sortDirection: SortDirection.Descending,
     active: false,
     isNumeric: true,
-    sort: (artists) =>
-      artists.sort(
-        (a, b) => (a.popularity?.momentumScore ?? 0) - (b.popularity?.momentumScore ?? 0)
-      ),
+    sort: sortByName(name, (a) => a.popularity?.momentumScore ?? 0),
   },
   {
     persistenceKey: ArtistSortKey.Shows,
@@ -50,7 +69,7 @@ export const ARTIST_SORT_FILTERS: Filter<ArtistSortKey, ArtistSortFields>[] = [
     sortDirection: SortDirection.Descending,
     active: false,
     isNumeric: true,
-    sort: (artists) => artists.sort((a, b) => (a.showCount ?? 0) - (b.showCount ?? 0)),
+    sort: sortByName(name, (a) => a.showCount ?? 0),
   },
   {
     persistenceKey: ArtistSortKey.Tapes,
@@ -58,7 +77,7 @@ export const ARTIST_SORT_FILTERS: Filter<ArtistSortKey, ArtistSortFields>[] = [
     sortDirection: SortDirection.Descending,
     active: false,
     isNumeric: true,
-    sort: (artists) => artists.sort((a, b) => (a.sourceCount ?? 0) - (b.sourceCount ?? 0)),
+    sort: sortByName(name, (a) => a.sourceCount ?? 0),
   },
   {
     persistenceKey: ArtistSortKey.Search,

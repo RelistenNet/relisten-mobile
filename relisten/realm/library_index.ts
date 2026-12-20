@@ -158,8 +158,14 @@ export class LibraryIndex {
     return this.libraryYearUuids;
   }
 
-  offlineCatalogUuids(kind: 'year' | 'show' | 'source'): ReadonlySet<string> {
+  libraryArtistCatalogUuids(): ReadonlySet<string> {
+    return this.libraryArtistUuids;
+  }
+
+  offlineCatalogUuids(kind: 'artist' | 'year' | 'show' | 'source'): ReadonlySet<string> {
     switch (kind) {
+      case 'artist':
+        return this.offlineArtistUuids;
       case 'year':
         return this.offlineYearUuids;
       case 'show':

@@ -99,6 +99,9 @@ export function ArtistListItem({ item }: { item: ArtistListEntry }) {
     return <CollectionLink collection={item.collection} />;
   }
 
+  const offline = filters.some(
+    (f) => f.active && f.persistenceKey === ArtistSortKey.PlayableOffline
+  );
   const isTrendingSort = filters.some(
     (filter) => filter.active && filter.persistenceKey === ArtistSortKey.Trending
   );
@@ -111,7 +114,7 @@ export function ArtistListItem({ item }: { item: ArtistListEntry }) {
     <Link
       href={{
         pathname: `/relisten/tabs/${groupSegment}/[artistUuid]/`,
-        params: { artistUuid: item.uuid },
+        params: { artistUuid: item.uuid, ...(offline ? { offlineFilter: '1' } : {}) },
       }}
       asChild
     >

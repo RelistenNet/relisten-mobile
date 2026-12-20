@@ -39,7 +39,7 @@ export const yearBrowse: BrowseOptions<YearFilterKey> = {
 
 const yearDate = (year: Year) => year.year;
 
-export function useYearFilters(): Filter<YearFilterKey, Year>[] {
+export function useYearFilters(initiallyOffline: boolean): Filter<YearFilterKey, Year>[] {
   const libraryYears = useLibraryYearCatalogUuids();
   const offlineYears = useOfflineCatalogUuids('year');
 
@@ -56,7 +56,7 @@ export function useYearFilters(): Filter<YearFilterKey, Year>[] {
         persistenceKey: YearFilterKey.PlayableOffline,
         title: 'Offline',
         sessionOnly: true,
-        active: false,
+        active: initiallyOffline,
         filter: (year) => offlineYears.has(year.uuid),
       },
       {
@@ -108,5 +108,5 @@ export function useYearFilters(): Filter<YearFilterKey, Year>[] {
         },
       },
     ];
-  }, [libraryYears, offlineYears]);
+  }, [initiallyOffline, libraryYears, offlineYears]);
 }
