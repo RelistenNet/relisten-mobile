@@ -1,4 +1,5 @@
 import Realm from 'realm';
+import type { SourceSummaryResource } from '@/relisten/api/catalog/resources';
 
 import type { Artist } from './artist';
 import type { Show } from './show';
@@ -179,7 +180,29 @@ export class MomentumFeed extends Realm.Object<MomentumFeed> {
   shows!: Realm.List<Show>;
 }
 
+// A separate table keeps the Source schema compatible with older beta builds.
+export class SourceRecording extends Realm.Object<SourceRecording> {
+  static schema: Realm.ObjectSchema = {
+    name: 'SourceRecording',
+    primaryKey: 'sourceUuid',
+    properties: {
+      sourceUuid: 'string',
+      type: 'string',
+      equipment: 'string?',
+      micPosition: 'string?',
+      mix: 'string?',
+    },
+  };
+
+  sourceUuid!: string;
+  type!: NonNullable<SourceSummaryResource['recording_type']>;
+  equipment!: string | null;
+  micPosition!: string | null;
+  mix!: string | null;
+}
+
 export const CATALOG_REALM_MODELS = [
+  SourceRecording,
   MomentumFeed,
   CatalogRedirect,
   NormalizedVenueName,

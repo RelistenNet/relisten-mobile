@@ -375,6 +375,13 @@ export interface SourceSummaryResource {
   show_id: ShowId;
   display_date: string;
   is_soundboard: boolean;
+  recording_type?: 'SBD' | 'AUD' | 'Matrix' | 'FM' | 'unknown';
+  recording_details?: {
+    equipment?: string;
+    mic_position?: string;
+    mix?: string;
+    issues?: { kind: string; description: string }[];
+  };
   is_remaster: boolean;
   has_jamcharts: boolean;
   avg_rating: number;

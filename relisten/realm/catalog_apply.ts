@@ -48,7 +48,12 @@ import { Source } from '@/relisten/realm/models/source';
 import { SourceSet } from '@/relisten/realm/models/source_set';
 import { SourceTrack } from '@/relisten/realm/models/source_track';
 import { Tour } from '@/relisten/realm/models/tour';
-import { ArtistVenue, NormalizedSong, NormalizedVenue } from '@/relisten/realm/models/catalog';
+import {
+  ArtistVenue,
+  NormalizedSong,
+  NormalizedVenue,
+  SourceRecording,
+} from '@/relisten/realm/models/catalog';
 import { Venue } from '@/relisten/realm/models/venue';
 import { Year } from '@/relisten/realm/models/year';
 
@@ -775,6 +780,21 @@ function applySourceResource(
     } as unknown as Realm.Unmanaged<Source>,
     Realm.UpdateMode.Modified
   );
+
+  if (resource.recording_type) {
+    const details = resource.recording_details;
+    realm.create(
+      SourceRecording,
+      {
+        sourceUuid: uuid,
+        type: resource.recording_type,
+        equipment: details?.equipment ?? null,
+        micPosition: details?.mic_position ?? null,
+        mix: details?.mix ?? null,
+      },
+      Realm.UpdateMode.Modified
+    );
+  }
 
   if (!resource.sets) {
     return source;

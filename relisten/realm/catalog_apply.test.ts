@@ -132,6 +132,7 @@ import { Tour } from '@/relisten/realm/models/tour';
 import {
   NormalizedSong,
   NormalizedVenue,
+  SourceRecording,
   CATALOG_REALM_MODELS,
 } from '@/relisten/realm/models/catalog';
 import { Venue } from '@/relisten/realm/models/venue';
@@ -1449,6 +1450,37 @@ describe('catalog Realm apply', () => {
       if (outcome === 'error') expect(result.message).toContain('HTTP 404');
     }
   );
+
+  it('keeps recording metadata across legacy responses and clears withdrawn details on refresh', () => {
+    const source = sourceResource(sourceAId, []);
+    const apply = (row: SourceResource) =>
+      realm.write(() => applyFullShow(realm, fullShowResource([row])));
+    const recording = () => realm.objectForPrimaryKey(SourceRecording, sourceAUuid);
+    realm.write(() => seedArtistAndYear(realm));
+    apply({
+      ...source,
+      recording_type: 'Matrix',
+      recording_details: {
+        equipment: 'Schoeps Mk4',
+        mic_position: 'FOB',
+        mix: 'SBD + AUD',
+      },
+    });
+    apply(source);
+    expect(recording()).toMatchObject({
+      type: 'Matrix',
+      equipment: 'Schoeps Mk4',
+      micPosition: 'FOB',
+      mix: 'SBD + AUD',
+    });
+    apply({ ...source, recording_type: 'unknown' });
+    expect(recording()).toMatchObject({
+      type: 'unknown',
+      equipment: null,
+      micPosition: null,
+      mix: null,
+    });
+  });
 
   it('applies shallow song tracks without taking source, set, or offline ownership', () => {
     const fullShow = fullShowResource([
