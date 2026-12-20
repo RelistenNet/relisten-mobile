@@ -26,7 +26,7 @@ it('counts types across the whole show while sorting just the chosen tapes', () 
 });
 
 it('searches the equipment within the selected type and ignores case and surrounding spaces', () => {
-  const list = tapeList(sources, recordings, 'Rating', 'MATRIX', ' schoeps ');
+  const list = tapeList(sources, recordings, 'Rating', 'MATRIX', { search: ' schoeps ' });
   expect(list.visible.map((row) => row.uuid)).toEqual(['c']);
 });
 
@@ -52,4 +52,16 @@ it('hides unavailable controls and restores all tapes if a refresh removes the s
     chips: [],
     visible: sources,
   });
+});
+
+it('combines type, Offline and Favorites on the same tape and keeps the full type counts', () => {
+  const offline = new Set(['a', 'b', 'c']);
+  const favorites = new Set(['b', 'c']);
+  const list = tapeList(sources, recordings, 'Recommended', 'MATRIX', { offline, favorites });
+  expect(list.visible.map((s) => s.uuid)).toEqual(['c']);
+  expect(list.chips.find((chip) => chip.key === 'MATRIX')?.label).toBe('Matrix 2');
+  offline.delete('c');
+  expect(
+    tapeList(sources, recordings, 'Recommended', 'MATRIX', { offline, favorites }).visible
+  ).toEqual([]);
 });

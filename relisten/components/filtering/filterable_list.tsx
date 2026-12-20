@@ -142,20 +142,11 @@ export const FilterableList = <K extends string, T extends RelistenObject>(
           (empty || sectionTitle === FILTER_WARNING_SECTION_SENTINEL)
         ) {
           return (
-            <View className="items-center gap-3 px-4 py-6">
-              <RelistenText className="text-center text-lg font-semibold">
-                {empty ? (
-                  <>No {plur(browse.noun)} match these filters</>
-                ) : (
-                  <>
-                    <Plur count={hiddenCount} word={browse.noun} /> hidden by filters
-                  </>
-                )}
-              </RelistenText>
-              <RelistenButton className="min-h-[44px]" intent="outline" onPress={resetFilters}>
-                Clear filters
-              </RelistenButton>
-            </View>
+            <FilterMessage
+              noun={browse.noun}
+              hiddenCount={empty ? 0 : hiddenCount}
+              onClear={resetFilters}
+            />
           );
         }
 
@@ -223,3 +214,30 @@ export const FilterableList = <K extends string, T extends RelistenObject>(
     />
   );
 };
+
+export function FilterMessage({
+  noun,
+  hiddenCount = 0,
+  onClear,
+}: {
+  noun: string;
+  hiddenCount?: number;
+  onClear: () => void;
+}) {
+  return (
+    <View className="items-center gap-3 px-4 py-6">
+      <RelistenText className="text-center text-lg font-semibold">
+        {hiddenCount ? (
+          <>
+            <Plur count={hiddenCount} word={noun} /> hidden by filters
+          </>
+        ) : (
+          <>No {plur(noun)} match these filters</>
+        )}
+      </RelistenText>
+      <RelistenButton className="min-h-[44px]" intent="outline" onPress={onClear}>
+        Clear filters
+      </RelistenButton>
+    </View>
+  );
+}

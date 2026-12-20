@@ -52,7 +52,15 @@ export function tapeList<T extends Tape>(
   >,
   sort: TapeSort,
   filter: TapeFilter,
-  search?: string
+  {
+    search,
+    offline,
+    favorites,
+  }: {
+    search?: string;
+    offline?: ReadonlySet<string>;
+    favorites?: ReadonlySet<string>;
+  } = {}
 ) {
   if (sources.length < 4)
     return { visible: sources, showSort: false, chips: [], active: 'All' as const };
@@ -74,6 +82,8 @@ export function tapeList<T extends Tape>(
   const active = chips.length && groups.has(filter) ? filter : 'All';
   const query = search?.trim().toLowerCase();
   const visible = (groups.get(active) ?? sources).filter((source) => {
+    if (offline && !offline.has(source.uuid)) return false;
+    if (favorites && !favorites.has(source.uuid)) return false;
     if (!query) return true;
     const row = bySource.get(source.uuid);
     const kind = recordingKind(row?.type, source) ?? 'Other';

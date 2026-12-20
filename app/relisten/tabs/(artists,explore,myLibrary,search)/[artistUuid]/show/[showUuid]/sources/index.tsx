@@ -1,4 +1,6 @@
 import { useHeaderHeight } from 'expo-router/react-navigation';
+import { FilterBarButton } from '@/relisten/components/filtering/filter_bar_buttons';
+import { FilterMessage } from '@/relisten/components/filtering/filterable_list';
 import { ControlledFilterBar } from '@/relisten/components/filtering/filter_bar';
 import { SectionHeader } from '@/relisten/components/section_header';
 import { SortDivider, SortMenu, type SortOption } from '@/relisten/components/filtering/sort_menu';
@@ -33,7 +35,11 @@ import {
 } from '@/relisten/components/source/source_components';
 import { ShowLink, ShowRedirect } from '@/relisten/util/push_show';
 import { Artist } from '@/relisten/realm/models/artist';
-import { useSourceHasOfflineTracks } from '@/relisten/realm/root_services';
+import {
+  useFavoriteCatalogUuids,
+  useOfflineCatalogUuids,
+  useSourceHasOfflineTracks,
+} from '@/relisten/realm/root_services';
 import { usePlayerBottomScrollViewProps } from '@/relisten/player/ui/player_bar_layout';
 import { useFavorite } from '@/relisten/library/favorite_hooks';
 
@@ -113,6 +119,10 @@ const SourcesList = ({
   const [search, setSearch] = useState<string>();
   const [sort, setSort] = useState<TapeSort>('Recommended');
   const [filter, setFilter] = useState<TapeFilter>('All');
+  const [offlineOnly, setOfflineOnly] = useState(false);
+  const [favoritesOnly, setFavoritesOnly] = useState(false);
+  const offline = useOfflineCatalogUuids('source');
+  const favorites = useFavoriteCatalogUuids('source');
   const recordings = useQuery(
     SourceRecording,
     (rows) =>
@@ -122,11 +132,23 @@ const SourcesList = ({
       ),
     [sources]
   );
-  const { visible, chips, active, showSort } = tapeList(sources, recordings, sort, filter, search);
+  const { visible, chips, active, showSort } = tapeList(sources, recordings, sort, filter, {
+    search,
+    offline: offlineOnly ? offline : undefined,
+    favorites: favoritesOnly ? favorites : undefined,
+  });
+  const showOffline = offlineOnly || sources.some((s) => offline.has(s.uuid));
+  const showFavorites = favoritesOnly || sources.some((s) => favorites.has(s.uuid));
+  function clearFilters() {
+    setSearch('');
+    setFilter('All');
+    setOfflineOnly(false);
+    setFavoritesOnly(false);
+  }
   // A sticky control can be changed from the end of a long list.
   useEffect(() => {
     scroll.current?.scrollTo({ y: -headerHeight, animated: false });
-  }, [sort, filter, search, headerHeight]);
+  }, [sort, filter, search, offlineOnly, favoritesOnly, headerHeight]);
   const { refreshing } = useRefreshContext();
   const playerBottomScrollViewProps = usePlayerBottomScrollViewProps({
     contentInsetAdjustmentBehavior: props.contentInsetAdjustmentBehavior,
@@ -195,15 +217,28 @@ const SourcesList = ({
               value={sort}
               onChange={(choice) => setSort(choice.title)}
             />
-            {chips.length > 0 && <SortDivider />}
+            {(chips.length > 0 || showOffline || showFavorites) && <SortDivider />}
+            {showOffline && (
+              <FilterBarButton
+                filter={{ persistenceKey: 'offline', title: 'Offline', active: offlineOnly }}
+                hitSlop={{ top: 9, bottom: 9 }}
+                onPress={() => setOfflineOnly((active) => !active)}
+              />
+            )}
+            {showFavorites && (
+              <FilterBarButton
+                filter={{ persistenceKey: 'favorites', title: 'Favorites', active: favoritesOnly }}
+                hitSlop={{ top: 9, bottom: 9 }}
+                onPress={() => setFavoritesOnly((active) => !active)}
+              />
+            )}
+            {(showOffline || showFavorites) && chips.length > 0 && <SortDivider />}
           </ControlledFilterBar>
         </SectionHeader>
       ) : (
         <ItemSeparator />
       )}
-      {!visible.length && (
-        <RelistenText className="p-4 text-center text-gray-300">No matching tapes</RelistenText>
-      )}
+      {!visible.length && <FilterMessage noun="tape" onClear={clearFilters} />}
       {visible.map((source) => (
         <SourceDetail
           key={source.uuid}
