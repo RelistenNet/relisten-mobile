@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import type { SearchInputs } from './search_session';
 import { nextTabTotals, responseTabCounts, showsTabChip, tabCountLabel } from './search_tab_counts';
 import type { SearchResponse } from './search_types';
-import { SEARCH_INPUTS, searchResponse } from './search_test_fixtures';
+import { artist, SEARCH_INPUTS, searchResponse } from './search_test_fixtures';
 
 const inputs: SearchInputs = { ...SEARCH_INPUTS, query: 'cornell 77' };
 const response = (change: Partial<SearchResponse>) =>
@@ -28,6 +28,19 @@ describe('search tab totals', () => {
     expect(chip('shows')).toBe(true);
     expect(chip('sources')).toBe(false);
     expect(chip('artists')).toBe(false);
+  });
+
+  it('keeps catalog tabs available when All returns matches but no positive catalog counts', () => {
+    const counts = responseTabCounts(
+      response({
+        q: 'Dead',
+        count_lower_bounds: { artists: 0, shows: 0, songs: 0, playlists: 2 },
+        results: [{ kind: 'artist', key: artist.id, artist }],
+      })
+    );
+    expect(showsTabChip('shows', { selected: 'all', counts, moreScopes: [] })).toBe(true);
+    expect(counts.shows?.count).toBeUndefined();
+    expect(counts.playlists?.count).toBe(2);
   });
 
   it('keeps the other tabs while a tab answers with only its own total', () => {
