@@ -15,7 +15,7 @@ import {
 import { type BrowseOptions, chronological } from './filtering/browse_sort';
 import { dateChoices, descending } from './filtering/catalog_sorts';
 import { nativeMenuIcons as icons } from './menus/native_menu_icons';
-import { hasOfflineSoundboard } from './source/offline_soundboard';
+import { offlineSoundboard, type OfflinePreference } from '../realm/models/source_selection';
 import { Source } from '../realm/models/source';
 import { SourceRecording } from '../realm/models/catalog';
 import { useRealm } from '../realm/schema';
@@ -49,6 +49,7 @@ interface ShowListItemProps {
 
 interface ShowListItemViewProps extends ShowListItemProps {
   isTrendingSort: boolean;
+  preferOffline?: OfflinePreference;
   venueLineCount: number;
   popularity?: PopularitySnapshot;
   /** Names the artist under the date, for lists that mix artists. */
@@ -162,6 +163,7 @@ const ShowListItemView = ({
   show,
   children,
   isTrendingSort,
+  preferOffline,
   venueLineCount,
   popularity,
   showArtist = false,
@@ -171,6 +173,7 @@ const ShowListItemView = ({
       show={{
         artist: show.artist,
         showUuid: show.uuid,
+        preferOffline,
       }}
       asChild
     >
@@ -187,18 +190,33 @@ const ShowListItemView = ({
   );
 };
 
-export const ShowListItem = ({ show, children }: ShowListItemProps) => {
+function useShowRowOptions() {
   const { fontScale } = useWindowDimensions();
-  const { filters } = useFilters<ShowFilterKey, Show>();
-  const isTrendingSort = filters.some(
-    (filter) => filter.active && filter.persistenceKey === ShowFilterKey.Trending
-  );
-  const venueLineCount = fontScale > 1.5 ? 3 : 2;
+  const { filters, sort } = useFilters<ShowFilterKey, Show>();
+  const downloadedMode = React.useContext(DownloadedOnlyLinksContext);
+  const active = (key: ShowFilterKey) => filters.some((f) => f.active && f.persistenceKey === key);
+  let preferOffline: OfflinePreference | undefined;
+  if (downloadedMode || active(ShowFilterKey.PlayableOffline)) {
+    preferOffline = active(ShowFilterKey.Soundboard) ? 'sbd' : 'any';
+  }
+  return {
+    preferOffline,
+    venueLineCount: fontScale > 1.5 ? 3 : 2,
+    isTrendingSort: active(ShowFilterKey.Trending),
+    isNewestFirst:
+      sort?.persistenceKey === ShowFilterKey.Date &&
+      sort.sortDirection === SortDirection.Descending,
+  };
+}
+
+export const ShowListItem = ({ show, children }: ShowListItemProps) => {
+  const { isTrendingSort, venueLineCount, preferOffline } = useShowRowOptions();
 
   return (
     <ShowListItemView
       show={show}
       isTrendingSort={isTrendingSort}
+      preferOffline={preferOffline}
       venueLineCount={venueLineCount}
       popularity={show.popularity?.snapshot()}
     >
@@ -261,10 +279,11 @@ export function useShowFilters(
         title: 'SBD',
         active: false,
         filter: (show, active) => {
+          // With Offline active, the soundboard itself must be on this device.
           if (!downloadedMode && !active.has(ShowFilterKey.PlayableOffline))
             return show.hasSoundboardSource;
           if (!libraryIndex.showHasOfflineTracks(show.uuid)) return false;
-          return hasOfflineSoundboard(
+          return !!offlineSoundboard(
             realm.objects(Source).filtered('showUuid == $0', show.uuid),
             (uuid) => libraryIndex.sourceHasOfflineTracks(uuid),
             (uuid) => realm.objectForPrimaryKey(SourceRecording, uuid)?.type
@@ -403,27 +422,18 @@ export const ShowList = ({
   yearSections,
   ...props
 }: ShowListProps & Omit<FilterableListProps<Show>, 'renderItem'>) => {
-  const { fontScale } = useWindowDimensions();
-  const { filters } = useFilters<ShowFilterKey, Show>();
-  const isTrendingSort = filters.some(
-    (filter) => filter.active && filter.persistenceKey === ShowFilterKey.Trending
-  );
-  const isNewestFirst = filters.some(
-    (filter) =>
-      filter.active &&
-      filter.persistenceKey === ShowFilterKey.Date &&
-      filter.sortDirection === SortDirection.Descending
-  );
+  const { isTrendingSort, venueLineCount, preferOffline, isNewestFirst } = useShowRowOptions();
   const sections = useMemo(
     () => (yearSections && isNewestFirst ? [...data].reverse() : data),
     [data, isNewestFirst, yearSections]
   );
-  const venueLineCount = fontScale > 1.5 ? 3 : 2;
+
   const showListRenderItemDefault = useMemo<ListRenderItem<Show>>(() => {
     const renderShowListItem: ListRenderItem<Show> = (info) => (
       <ShowListItemView
         show={info.item}
         isTrendingSort={isTrendingSort}
+        preferOffline={preferOffline}
         venueLineCount={venueLineCount}
         popularity={Popularity.snapshot(showPopularity(info.item, popularityByShow))}
         showArtist={showArtist}
@@ -431,7 +441,7 @@ export const ShowList = ({
     );
 
     return renderShowListItem;
-  }, [isTrendingSort, popularityByShow, venueLineCount, showArtist]);
+  }, [isTrendingSort, preferOffline, popularityByShow, venueLineCount, showArtist]);
 
   return (
     <FilterableList

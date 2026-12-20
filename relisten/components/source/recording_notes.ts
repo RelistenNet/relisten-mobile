@@ -1,3 +1,4 @@
+import { recordingKind } from '@/relisten/realm/models/recording_kind';
 import { Parser } from 'htmlparser2';
 import type { SourceRecording } from '@/relisten/realm/models/catalog';
 import type { Link, Source } from '@/relisten/realm/models/source';
@@ -53,31 +54,12 @@ export function recordingDescription({
   return description;
 }
 
-export type RecordingKind = 'MATRIX' | 'SBD' | 'AUD' | 'FM';
 type Recording = Partial<Pick<SourceRecording, 'type' | 'equipment' | 'micPosition' | 'mix'>>;
 type NoteFields = Pick<
   Source,
   'source' | 'lineage' | 'taper' | 'transferrer' | 'taperNotes' | 'description'
 > &
   Partial<Pick<Source, 'isSoundboard' | 'upstreamIdentifier'>>;
-
-export function recordingKind(
-  type: Recording['type'],
-  source: Pick<NoteFields, 'isSoundboard' | 'upstreamIdentifier'>
-): RecordingKind | undefined {
-  switch (type) {
-    case 'Matrix':
-      return 'MATRIX';
-    case 'SBD':
-    case 'AUD':
-    case 'FM':
-      return type;
-    case undefined:
-      // Old offline rows predate recording_type. A matrix may also be flagged soundboard.
-      if (/[.-](?:mtx|matrix)[.-]/i.test(source.upstreamIdentifier ?? '')) return 'MATRIX';
-      if (source.isSoundboard) return 'SBD';
-  }
-}
 
 function fallbackExcerpt(notes?: string, archiveDescription?: string) {
   const raw = notes?.trim() || archiveDescription;

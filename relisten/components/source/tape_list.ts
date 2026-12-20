@@ -1,6 +1,7 @@
+import { recordingKind } from '@/relisten/realm/models/recording_kind';
 import type { Source } from '@/relisten/realm/models/source';
 import type { SourceRecording } from '@/relisten/realm/models/catalog';
-import { recordingKind, recordingProvider } from './recording_notes';
+import { recordingProvider } from './recording_notes';
 
 export type TapeSort = 'Recommended' | 'Rating' | 'Most reviews' | 'Recently updated' | 'Longest';
 export const tapeTypes = {

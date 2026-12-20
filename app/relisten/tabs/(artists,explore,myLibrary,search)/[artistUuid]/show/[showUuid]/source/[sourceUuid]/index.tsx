@@ -70,7 +70,7 @@ export default function Page() {
   // `playTrackUuid` starts playback at a file. A search result instead sends
   // `focusTrackUuid`, which only scrolls to the file and highlights it, and
   // `exactSource`, so a gone recording reads as unavailable.
-  const { showUuid, sourceUuid, playTrackUuid, focusTrackUuid, exactSource } =
+  const { showUuid, sourceUuid, playTrackUuid, focusTrackUuid, exactSource, preferOffline } =
     useLocalSearchParams();
   const focusedTrackUuids = useMemo(
     () =>
@@ -87,11 +87,19 @@ export default function Page() {
   const isRemovingDownloadsRef = useRef(false);
   const downloadedOnly = useShouldQueueOnlyDownloadedTracks();
 
+  const offlinePreference =
+    preferOffline === 'sbd' || preferOffline === 'any'
+      ? preferOffline
+      : downloadedOnly
+        ? 'any'
+        : undefined;
   const { results, show, artist, sources, selectedSource } = useFullShowWithSelectedSource(
     String(showUuid),
     String(sourceUuid),
-    // Offline or opened from Downloaded mode: land on the recording on the phone.
-    { exactSource: exactSource === '1', preferDownloaded: downloadedOnly }
+    {
+      exactSource: exactSource === '1',
+      preferOffline: offlinePreference,
+    }
   );
   const selectedSourceFavorite = useShowPageFavorite(
     String(showUuid),

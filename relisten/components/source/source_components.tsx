@@ -1,3 +1,4 @@
+import type { RecordingKind } from '@/relisten/realm/models/recording_kind';
 import { MaterialCommunityIcons } from '@expo/vector-icons';
 import colors from 'tailwindcss/colors';
 import { SourceTrackSucceededIndicator } from '@/relisten/components/source/source_track_offline_indicator';
@@ -12,7 +13,7 @@ import { useGroupSegment } from '@/relisten/util/routes';
 import dayjs from 'dayjs';
 import { openBrowserAsync } from 'expo-web-browser';
 import { showToast } from '@/relisten/components/toast';
-import { recordingPreview, recordingProvider, type RecordingKind } from './recording_notes';
+import { recordingPreview, recordingProvider } from './recording_notes';
 import { trackDuration } from '@/relisten/util/duration';
 import Plur from '@/relisten/components/plur';
 import { DisclosureIndicator } from '@/relisten/components/disclosure_indicator';

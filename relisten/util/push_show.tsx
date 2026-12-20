@@ -1,3 +1,4 @@
+import type { OfflinePreference } from '@/relisten/realm/models/source_selection';
 import { Href, Link, LinkProps, Redirect, useRouter } from 'expo-router';
 import { useUserSettings } from '@/relisten/realm/models/user_settings_repo';
 import { RelistenTabGroupSegment, useGroupSegment } from '@/relisten/util/routes';
@@ -23,6 +24,8 @@ export interface PushShowOptions {
    * means the recording on this device.
    */
   downloadedOnly?: boolean;
+  /** Pick an offline recording without changing which tracks can play. */
+  preferOffline?: OfflinePreference;
 }
 
 /**
@@ -43,18 +46,20 @@ function showHref(
     focusTrackUuid,
     overrideGroupSegment,
     downloadedOnly,
+    preferOffline,
   }: PushShowOptions
 ): Href {
   const effectiveGroupSegement = overrideGroupSegment ?? groupSegment;
 
-  if (downloadedOnly) {
+  if (downloadedOnly || preferOffline) {
     return {
       pathname: `/relisten/tabs/${effectiveGroupSegement}/[artistUuid]/show/[showUuid]/source/[sourceUuid]/`,
       params: {
         artistUuid: artist.uuid,
         showUuid,
         sourceUuid: sourceUuid ?? 'initial',
-        [DOWNLOADED_ONLY_PARAM]: '1',
+        preferOffline,
+        [DOWNLOADED_ONLY_PARAM]: downloadedOnly ? '1' : undefined,
       },
     };
   }
