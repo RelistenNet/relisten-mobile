@@ -5,7 +5,7 @@ Pod::Spec.new do |s|
   s.description    = 'An Expo module wrapping a custom gapless audio player on iOS and ExoPlayer on Android.'
   s.author         = 'Alec Gorge <alecgorge@gmail.com>'
   s.homepage       = 'https://github.com/relistennet/relisten-mobile'
-  s.platform       = :ios, '18.0'
+  s.platform       = :ios, '16.4'
   s.source         = { git: '' }
   s.static_framework = true
 

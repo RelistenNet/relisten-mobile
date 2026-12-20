@@ -5,7 +5,7 @@ import PackageDescription
 let package = Package(
     name: "RelistenAudioPlayerBackendSupport",
     platforms: [
-        .iOS(.v18),
+        .iOS("16.4"),
         .macOS(.v13),
     ],
     products: [

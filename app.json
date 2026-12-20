@@ -33,7 +33,7 @@
           "audio"
         ]
       },
-      "buildNumber": "6064"
+      "buildNumber": "6065"
     },
     "android": {
       "playStoreUrl": "https://play.google.com/store/apps/details?id=net.relisten.android",
@@ -82,7 +82,7 @@
             "kotlinVersion": "2.4.20"
           },
           "ios": {
-            "deploymentTarget": "18.0",
+            "deploymentTarget": "16.4",
             "useFrameworks": "static"
           }
         }
