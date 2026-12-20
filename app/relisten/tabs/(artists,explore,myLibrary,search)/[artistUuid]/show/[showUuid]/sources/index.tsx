@@ -27,7 +27,10 @@ import { Animated, ScrollView, ScrollViewProps, View } from 'react-native';
 import Plur from '@/relisten/components/plur';
 import { recordingProvider } from '@/relisten/components/source/recording_notes';
 import { RelistenButton } from '@/relisten/components/relisten_button';
-import { RecordingOverview } from '@/relisten/components/source/source_components';
+import {
+  RecordingOverview,
+  sourceActionHitSlop,
+} from '@/relisten/components/source/source_components';
 import { ShowLink, ShowRedirect } from '@/relisten/util/push_show';
 import { Artist } from '@/relisten/realm/models/artist';
 import { useSourceHasOfflineTracks } from '@/relisten/realm/root_services';
@@ -249,7 +252,8 @@ export const SourceDetail: FC<{
         />
         <ShowLink show={{ artist, showUuid: show.uuid, sourceUuid: source.uuid }} asChild>
           <RelistenButton
-            className="mb-3 min-h-[44px]"
+            className="mt-[3px] mb-3 min-h-[38px]"
+            hitSlop={sourceActionHitSlop}
             intent={selected ? 'outline' : 'none'}
             accessibilityRole="link"
             accessibilityState={{ selected }}

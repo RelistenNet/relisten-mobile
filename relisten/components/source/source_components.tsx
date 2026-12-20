@@ -17,6 +17,9 @@ import { trackDuration } from '@/relisten/util/duration';
 import Plur from '@/relisten/components/plur';
 import { DisclosureIndicator } from '@/relisten/components/disclosure_indicator';
 
+// Source actions reserve three points above and below their visible 38-point minimum.
+export const sourceActionHitSlop = { top: 3, bottom: 3 };
+
 function RecordingDisclosure() {
   return (
     <Text className="text-gray-400">

@@ -41,7 +41,11 @@ import { DownloadManager } from '@/relisten/offline/download_manager';
 import Flex from '@/relisten/components/flex';
 import { log } from '@/relisten/util/logging';
 import { RelistenErrors } from '@/relisten/components/relisten_errors';
-import { RecordingOverview, SourceFooter } from '@/relisten/components/source/source_components';
+import {
+  RecordingOverview,
+  SourceFooter,
+  sourceActionHitSlop,
+} from '@/relisten/components/source/source_components';
 import { usePlayerBottomScrollViewProps } from '@/relisten/player/ui/player_bar_layout';
 import { Artist } from '@/relisten/realm/models/artist';
 import {
@@ -488,10 +492,12 @@ export const SourceHeader = ({
         </RelistenText>
       </View>
       <RecordingOverview source={source} />
-      <View className="w-full flex-row pb-4" style={{ gap: 16 }}>
+      <View className="w-full flex-row pt-[3px] pb-3" style={{ gap: 16 }}>
         <RelistenButton
-          className="shrink basis-1/4"
+          className="min-h-[38px] shrink basis-1/4"
+          hitSlop={sourceActionHitSlop}
           textClassName="text-l"
+          accessibilityLabel="Play show"
           icon={<MaterialIcons name="play-arrow" size={20 * fontScale} color="white" />}
           onPress={() => {
             if (initialTrackToPlay) {
@@ -504,8 +510,10 @@ export const SourceHeader = ({
           Play
         </RelistenButton>
         <RelistenButton
-          className="shrink basis-1/4"
+          className="min-h-[38px] shrink basis-1/4"
+          hitSlop={sourceActionHitSlop}
           textClassName="text-l"
+          accessibilityLabel="Download tape"
           onPress={() => downloadShow()}
           disabled={isFullyDownloaded || !hasDownloadableTrack}
           disabledPopoverText={
@@ -517,8 +525,12 @@ export const SourceHeader = ({
           <MaterialIcons name="file-download" size={20 * fontScale} color="white" />
         </RelistenButton>
         <RelistenButton
-          className="shrink basis-1/4"
+          className="min-h-[38px] shrink basis-1/4"
+          hitSlop={sourceActionHitSlop}
           textClassName="text-l"
+          accessibilityLabel={
+            sourceFavorite.isFavorite ? 'Remove tape from favorites' : 'Add tape to favorites'
+          }
           onPress={sourceFavorite.toggleFavorite}
         >
           <MaterialIcons
@@ -528,8 +540,10 @@ export const SourceHeader = ({
           />
         </RelistenButton>
         <RelistenButton
-          className="shrink basis-1/4"
+          className="min-h-[38px] shrink basis-1/4"
+          hitSlop={sourceActionHitSlop}
           textClassName="text-l"
+          accessibilityLabel="Share show"
           onPress={() => {
             const [year, month, day] = show.displayDate.split('-');
             const url = `https://relisten.net/${artist?.slug}/${year}/${month}/${day}?source=${source.uuid}`;
@@ -543,7 +557,7 @@ export const SourceHeader = ({
         </RelistenButton>
       </View>
       {show.sourceCount > 1 && (
-        <Flex className="w-full flex-row pb-4" style={{ gap: 16 }}>
+        <Flex className="w-full flex-row pt-[3px] pb-3" style={{ gap: 16 }}>
           <Link
             href={{
               pathname: `/relisten/tabs/${groupSegment}/[artistUuid]/show/[showUuid]/sources/`,
@@ -557,7 +571,10 @@ export const SourceHeader = ({
             className="flex-1"
           >
             <RelistenButton
+              className="min-h-[38px]"
+              hitSlop={sourceActionHitSlop}
               textClassName="text-l"
+              accessibilityLabel="Switch Source"
               icon={<MaterialIcons name="source" size={20 * fontScale} color="white" />}
             >
               Switch Source
