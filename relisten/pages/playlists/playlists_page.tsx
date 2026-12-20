@@ -1,3 +1,4 @@
+import { nameChoices, descending } from '@/relisten/components/filtering/catalog_sorts';
 import { hasPublicPlaylistAudience } from '@/relisten/playlists/playlist_audience';
 import { useLibraryPlaylistAudience } from '@/relisten/playlists/ui/playlist_audience';
 import { Ionicons } from '@expo/vector-icons';
@@ -43,15 +44,16 @@ enum PlaylistFilterKey {
   Tracks = 'tracks',
   Duration = 'duration',
   Favorites = 'favorites',
+  Offline = 'offline',
   Search = 'search',
 }
 
 const byName = (a: PlaylistListItem, b: PlaylistListItem) =>
-  playlistDisplayName(a.playlist).localeCompare(playlistDisplayName(b.playlist));
+  playlistDisplayName(a.playlist).localeCompare(playlistDisplayName(b.playlist)) ||
+  a.uuid.localeCompare(b.uuid);
+const byUpdated = (a: PlaylistListItem, b: PlaylistListItem) =>
+  a.playlist.updatedAt.getTime() - b.playlist.updatedAt.getTime() || byName(b, a);
 
-// Sorts run ascending and the filtering list reverses them for Descending.
-// The numeric sorts default to Descending, so they break ties with names
-// reversed (`byName(b, a)`): after the reversal, tied playlists read A to Z.
 const filters: Filter<PlaylistFilterKey, PlaylistListItem>[] = [
   {
     persistenceKey: PlaylistFilterKey.Favorites,
@@ -60,12 +62,18 @@ const filters: Filter<PlaylistFilterKey, PlaylistListItem>[] = [
     filter: (item) => item.favorite,
   },
   {
+    persistenceKey: PlaylistFilterKey.Offline,
+    title: 'Offline',
+    active: false,
+    sessionOnly: true,
+    filter: (item) => item.summary.hasOfflineTracks,
+  },
+  {
     persistenceKey: PlaylistFilterKey.Modified,
     title: 'Modified',
     sortDirection: SortDirection.Descending,
     active: true,
-    sort: (items) =>
-      items.sort((a, b) => a.playlist.updatedAt.getTime() - b.playlist.updatedAt.getTime()),
+    sort: (items) => items.sort(byUpdated),
   },
   {
     persistenceKey: PlaylistFilterKey.Name,
@@ -81,7 +89,7 @@ const filters: Filter<PlaylistFilterKey, PlaylistListItem>[] = [
     active: false,
     isNumeric: true,
     sort: (items) =>
-      items.sort((a, b) => a.playlist.entryCount - b.playlist.entryCount || byName(b, a)),
+      items.sort((a, b) => a.playlist.entryCount - b.playlist.entryCount || byUpdated(a, b)),
   },
   {
     persistenceKey: PlaylistFilterKey.Duration,
@@ -90,7 +98,9 @@ const filters: Filter<PlaylistFilterKey, PlaylistListItem>[] = [
     active: false,
     isNumeric: true,
     sort: (items) =>
-      items.sort((a, b) => a.summary.durationSeconds - b.summary.durationSeconds || byName(b, a)),
+      items.sort(
+        (a, b) => a.summary.durationSeconds - b.summary.durationSeconds || byUpdated(a, b)
+      ),
   },
   {
     persistenceKey: PlaylistFilterKey.Search,
@@ -148,6 +158,18 @@ export default function PlaylistsPage() {
         </View>
       ) : (
         <FilteringProvider
+          browse={{
+            noun: 'playlist',
+            searchPlaceholder: 'Search playlists or artists',
+            groups: [
+              [descending(PlaylistFilterKey.Modified, 'Recently updated', nativeMenuIcons.updated)],
+              nameChoices(PlaylistFilterKey.Name),
+              [
+                descending(PlaylistFilterKey.Tracks, 'Most tracks', nativeMenuIcons.song),
+                descending(PlaylistFilterKey.Duration, 'Longest', nativeMenuIcons.duration),
+              ],
+            ],
+          }}
           filters={filters}
           options={{ persistence: { key: 'myLibrary/playlists' } }}
         >

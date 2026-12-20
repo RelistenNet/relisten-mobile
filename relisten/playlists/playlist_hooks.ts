@@ -454,6 +454,7 @@ export interface PlaylistSummary {
   downloaded: number;
   downloading: number;
   allDownloaded: boolean;
+  hasOfflineTracks: boolean;
   trackIds: ReadonlySet<string>;
 }
 
@@ -481,6 +482,7 @@ function summarizeTracks(
   let durationSeconds = 0;
   let downloadable = 0;
   let downloaded = 0;
+  let hasOfflineTracks = false;
   let downloading = 0;
   let unresolved = 0;
   const artistCounts = new Map<string, number>();
@@ -494,6 +496,7 @@ function summarizeTracks(
     }
     durationSeconds += playedSeconds(range, track.duration ?? undefined);
     artistCounts.set(track.artist.name, (artistCounts.get(track.artist.name) ?? 0) + 1);
+    if (track.offlineInfo?.isPlayableOffline()) hasOfflineTracks = true;
     if (!track.supportsOfflineDownload()) {
       continue;
     }
@@ -520,6 +523,7 @@ function summarizeTracks(
     downloadable,
     downloaded,
     downloading,
+    hasOfflineTracks,
     allDownloaded: downloadable > 0 && downloaded === downloadable && unresolved === 0,
     trackIds,
   };
