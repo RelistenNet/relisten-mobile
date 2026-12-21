@@ -155,6 +155,7 @@ function VenueList({
     >
       <FilterableList
         {...props}
+        loadingLayout="venue"
         ListHeaderComponent={<VenueHeader venues={venues} />}
         data={[{ data: venues }]}
         renderItem={({ item }) => <VenueListItem item={item} />}

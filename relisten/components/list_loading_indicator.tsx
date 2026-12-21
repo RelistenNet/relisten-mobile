@@ -4,9 +4,17 @@ import ContentLoader, { Rect } from 'react-content-loader/native';
 import { useReducedMotion } from 'react-native-reanimated';
 import { RelistenButton } from './relisten_button';
 
-export type ListLayout = 'compact' | 'show' | 'track' | 'recording';
+const heights = {
+  compact: 64,
+  song: 57,
+  venue: 57,
+  show: 62,
+  track: 54,
+  recording: 230,
+  tape: 292,
+};
+export type ListLayout = keyof typeof heights;
 
-const heights = { compact: 64, show: 62, track: 54, recording: 206 };
 const widths = [42, 54, 33, 48, 38];
 
 export function ListLoadingIndicator({
@@ -50,16 +58,33 @@ export function ListLoadingIndicator({
             const y = pitch * i + 12;
             const width = widths[i % widths.length] + '%';
             switch (layout) {
+              case 'song':
+              case 'venue':
+                return [
+                  <Rect key={i + 'name'} y={y} width={width} height={13} rx={4} />,
+                  <Rect
+                    key={i + 'subtitle'}
+                    y={y + 23}
+                    width={layout === 'song' ? 52 : '34%'}
+                    height={9}
+                    rx={3}
+                  />,
+                  layout === 'venue' && (
+                    <Rect key={i + 'shows'} x="77%" y={y + 23} width="14%" height={9} rx={3} />
+                  ),
+                  <Rect key={i + 'favorite'} x="96%" y={y + 9} width={14} height={14} rx={7} />,
+                ];
+              case 'tape':
               case 'recording':
                 return [
-                  <Rect key={i + 'type'} x={44} y={y} width={40} height={20} rx={6} />,
-                  <Rect key={i + 'rating'} x={96} y={y + 4} width="31%" height={12} rx={4} />,
-                  <Rect key={i + 'time'} x="82%" y={y} width="18%" height={14} rx={4} />,
-                  ...[0, 1, 2, 3].flatMap((j) => [
+                  <Rect key={i + 'type'} x={30} y={y} width={54} height={18} rx={9} />,
+                  <Rect key={i + 'rating'} x={96} y={y + 4} width="37%" height={12} rx={4} />,
+                  <Rect key={i + 'time'} x="82%" y={y + 3} width="18%" height={14} rx={4} />,
+                  ...[0, 1, 2, 3, 4, 5].flatMap((j) => [
                     <Rect
                       key={i + 'label' + j}
                       x={24}
-                      y={y + 46 + j * 30}
+                      y={y + 36 + j * 24}
                       width={60}
                       height={9}
                       rx={3}
@@ -67,12 +92,16 @@ export function ListLoadingIndicator({
                     <Rect
                       key={i + 'value' + j}
                       x={96}
-                      y={y + 46 + j * 30}
+                      y={y + 36 + j * 24}
                       width={widths[(i + j) % widths.length] + '%'}
                       height={10}
                       rx={3}
                     />,
                   ]),
+                  <Rect key={i + 'link'} x={96} y={y + 184} width="48%" height={18} rx={5} />,
+                  layout === 'tape' && (
+                    <Rect key={i + 'select'} y={y + 226} width="100%" height={38} rx={6} />
+                  ),
                 ];
               case 'track':
                 return [

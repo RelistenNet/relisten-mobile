@@ -160,10 +160,7 @@ const SourcesList = ({
   });
 
   const placeholder = (
-    <ListLoadingIndicator
-      layout="recording"
-      onShowCached={sources.length ? showCached : undefined}
-    />
+    <ListLoadingIndicator layout="tape" onShowCached={sources.length ? showCached : undefined} />
   );
   if (!show || !artist) return loading ? placeholder : <LoadNotice />;
   if (!loading && !sources.length) {

@@ -174,6 +174,7 @@ const SongList = ({
     >
       <FilterableList
         {...props}
+        loadingLayout="song"
         ListHeaderComponent={<SongHeader songs={songs} />}
         data={[{ data: songs }]}
         renderItem={({ item }) => <SongListItem item={item} />}
