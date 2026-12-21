@@ -14,9 +14,10 @@ export interface TrackLink {
   source?: string;
 }
 
-export function exactTrackSegment(track: Pick<Track, 'normalizedSlug' | 'shortId'>) {
-  return track.normalizedSlug && track.shortId && shortIdPattern.test(track.shortId)
-    ? `${encodeURIComponent(track.normalizedSlug)}~${track.shortId}`
+// Keep the existing slug and tape for web readers until they accept ~short_id.
+export function exactTrackPath(track: Pick<Track, 'slug' | 'shortId'>, source: string) {
+  return track.slug && track.shortId && shortIdPattern.test(track.shortId)
+    ? `${encodeURIComponent(track.slug)}?source=${source}&tid=${track.shortId}`
     : undefined;
 }
 

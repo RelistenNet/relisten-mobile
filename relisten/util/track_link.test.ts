@@ -1,5 +1,5 @@
 import { expect, it, vi } from 'vitest';
-import { resolveTrackLink, playbackOptions, exactTrackSegment } from './track_link';
+import { resolveTrackLink, playbackOptions, exactTrackPath } from './track_link';
 import { parseUuidTypedId } from './typed_uuid_id';
 
 vi.mock('expo-crypto', () => ({}));
@@ -79,9 +79,7 @@ it('only passes a supported timestamp with an autoplay target', () => {
   });
 });
 
-it('writes the normalized spelling and retains leading zeros', () => {
-  expect(exactTrackSegment({ normalizedSlug: 'golden-age', shortId: '012hyj' })).toBe(
-    'golden-age~012hyj'
-  );
-  expect(exactTrackSegment({ normalizedSlug: 'golden-age', shortId: '12hyj' })).toBeUndefined();
+it('shares the legacy tape and slug with a leading-zero track ID', () => {
+  expect(exactTrackPath(second, source)).toBe(`tweezer?source=${source}&tid=000002`);
+  expect(exactTrackPath({ ...second, shortId: '12hyj' }, source)).toBeUndefined();
 });

@@ -1638,7 +1638,7 @@ describe('catalog Realm apply', () => {
     expect(await openTrackLink(realm, api, { ...showLink, ...exact })).toEqual(target);
     expect(await trackShareLink(realm, api, track)).toEqual({
       exact: true,
-      url: 'https://relisten.net/test-artist/2026/10/31/mikes-song~057akh',
+      url: `https://relisten.net/test-artist/2026/10/31/mikes-song?source=${sourceAId.slice(7)}&tid=057akh`,
     });
     expect(get).toHaveBeenCalledTimes(1);
   });

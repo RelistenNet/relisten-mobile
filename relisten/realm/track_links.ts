@@ -3,7 +3,7 @@ import { encodeUuidCatalogId } from '@/relisten/api/catalog/identity';
 import type { RelistenApiClient } from '@/relisten/api/client';
 import type { LibraryIndex } from './library_index';
 import type { SourceTrack } from './models/source_track';
-import { exactTrackSegment, resolveTrackLink, type TrackLink } from '@/relisten/util/track_link';
+import { exactTrackPath, resolveTrackLink, type TrackLink } from '@/relisten/util/track_link';
 import { log } from '@/relisten/util/logging';
 import { ensureCatalogArtistBySlug } from './catalog_artists';
 import { Show } from './models/show';
@@ -92,14 +92,14 @@ export async function trackShareLink(
 ) {
   const { showUuid, sourceUuid } = track;
   const base = `https://relisten.net/${track.artist.slug}/${track.show.displayDate.replaceAll('-', '/')}`;
-  let segment = exactTrackSegment(track);
-  if (!segment && api) {
+  const source = encodeUuidCatalogId(sourceUuid, 'source').slice('source_'.length);
+  let path = exactTrackPath(track, source);
+  if (!path && api) {
     await refreshShow(realm, api, showUuid);
     if (track.isValid() && !track.deletedAt && track.showUuid === showUuid) {
-      segment = exactTrackSegment(track);
+      path = exactTrackPath(track, source);
     }
   }
-  if (segment) return { exact: true, url: `${base}/${segment}` };
-  const source = encodeUuidCatalogId(sourceUuid, 'source').slice('source_'.length);
+  if (path) return { exact: true, url: `${base}/${path}` };
   return { exact: false, url: `${base}?source=${source}` };
 }
