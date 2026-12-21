@@ -35,7 +35,6 @@ export default function Page() {
         <DisappearingHeaderScreen
           ScrollableComponent={ShowListContainer}
           initiallyOffline={offlineFilter === '1'}
-          isLoading={results.isNetworkLoading}
           ListHeaderComponent={
             <YearHeader
               year={year?.year}

@@ -20,7 +20,6 @@ const logger = log.extend('filter');
 
 export type FilterableListProps<T extends RelistenObject> = {
   data: RelistenSectionData<T>;
-  isLoading?: boolean;
   hideFilterBar?: boolean;
   initiallySearching?: boolean;
   /** A menu selection participates in the same hidden counts and reset as the filter buttons. */
@@ -38,7 +37,6 @@ export type FilterableListProps<T extends RelistenObject> = {
   };
 } & RelistenSectionListProps<T>;
 
-const ALL_SECTION_SENTINEL = '__ALL__';
 const EMPTY_SECTION_SENTINEL = '__EMPTY__';
 const FILTER_WARNING_SECTION_SENTINEL = '__FILTER_WARNING__';
 const HIDDEN_SECTION_SENTINEL = '__HIDDEN__';
@@ -51,7 +49,6 @@ export const FilterableList = <K extends string, T extends RelistenObject>(
 ) => {
   const {
     data,
-    isLoading,
     hideFilterBar,
     initiallySearching,
     extraFilter,
@@ -78,12 +75,10 @@ export const FilterableList = <K extends string, T extends RelistenObject>(
 
       return { ...section, data: filteredData, itemsHidden };
     });
-    const noDataIsVisible =
-      !isLoading && filteredData.filter((x) => x.data.length > 0).length === 0;
+    const noDataIsVisible = !filteredData.some((x) => x.data.length > 0);
     const itemsHidden = filteredData.reduce((memo, next) => memo + next.itemsHidden, 0);
 
     return [
-      { sectionTitle: ALL_SECTION_SENTINEL, data: [] },
       ...filteredData.filter((f) => f.data.length > 0),
       noDataIsVisible
         ? { sectionTitle: EMPTY_SECTION_SENTINEL, data: [], metadata: itemsHidden }
@@ -92,7 +87,7 @@ export const FilterableList = <K extends string, T extends RelistenObject>(
         ? { sectionTitle: FILTER_WARNING_SECTION_SENTINEL, data: [], metadata: itemsHidden }
         : { sectionTitle: HIDDEN_SECTION_SENTINEL, data: [] },
     ].filter((x) => x);
-  }, [data, filter, filters, isLoading, searchText, filteringEnabled, extraFilter]);
+  }, [data, filter, filters, searchText, filteringEnabled, extraFilter]);
 
   const filterConfig = filters
     .map(
@@ -113,24 +108,19 @@ export const FilterableList = <K extends string, T extends RelistenObject>(
 
   return (
     <RelistenSectionList
+      controls={
+        shouldHideFilterBar ? undefined : (
+          <SectionHeader className="p-0">
+            <FilterBar initiallySearching={initiallySearching}>{extraFilter?.control}</FilterBar>
+          </SectionHeader>
+        )
+      }
       hasUnfilteredRows={data.some((section) => section.data.length > 0)}
       data={sectionedData}
       pullToRefresh
       {...props}
       renderSectionHeader={(headerProps: SectionHeaderProps<T>) => {
         const { sectionTitle, metadata: hiddenCount = 0 } = headerProps;
-        if (sectionTitle === ALL_SECTION_SENTINEL) {
-          if (shouldHideFilterBar) {
-            return <></>;
-          }
-
-          return (
-            <SectionHeader className="p-0">
-              <FilterBar initiallySearching={initiallySearching}>{extraFilter?.control}</FilterBar>
-            </SectionHeader>
-          );
-        }
-
         const empty = sectionTitle === EMPTY_SECTION_SENTINEL;
         if (hiddenCount > 0 && (empty || sectionTitle === FILTER_WARNING_SECTION_SENTINEL)) {
           return (

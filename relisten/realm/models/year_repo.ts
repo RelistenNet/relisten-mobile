@@ -100,10 +100,13 @@ export const useArtistYears = (artistUuid: string) => {
   const yearsResults = useYears(artistUuid);
 
   const results = useMemo(() => {
-    return mergeNetworkBackedResults({
-      years: yearsResults,
-      artist: artistResults,
-    });
+    return mergeNetworkBackedResults(
+      {
+        years: yearsResults,
+        artist: artistResults,
+      },
+      'years'
+    );
   }, [yearsResults, artistResults]);
 
   return results;
@@ -212,10 +215,13 @@ export const useArtistYearShows = (artistUuid: string, yearUuid: string) => {
   const yearShowsResults = useYearShows(artistUuid, yearUuid);
 
   const results = useMemo(() => {
-    return mergeNetworkBackedResults({
-      yearShows: yearShowsResults,
-      artist: artistResults,
-    });
+    return mergeNetworkBackedResults(
+      {
+        yearShows: yearShowsResults,
+        artist: artistResults,
+      },
+      'yearShows'
+    );
   }, [yearShowsResults, artistResults]);
 
   return results;

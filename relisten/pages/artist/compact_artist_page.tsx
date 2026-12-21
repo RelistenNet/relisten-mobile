@@ -22,7 +22,6 @@ export function CompactArtistPage({ artist }: { artist: Artist }) {
         data={sections}
         yearSections
         initiallyOffline={offlineFilter === '1'}
-        isLoading={results.isNetworkLoading}
         filterOptions={{ persistence: { key: ['artists', artist.uuid, 'shows'].join('/') } }}
       />
     </RefreshContextProvider>

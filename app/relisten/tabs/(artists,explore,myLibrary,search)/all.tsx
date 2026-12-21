@@ -61,7 +61,6 @@ export default function Page() {
           <FilterableList
             data={entries}
             initiallySearching={search === '1'}
-            isLoading={results.isNetworkLoading}
             ListHeaderComponent={
               <RelistenText className="px-4 py-3 text-2xl font-bold">
                 <Plur word="Artist" count={artists.length} />

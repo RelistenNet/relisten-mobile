@@ -118,7 +118,7 @@ function ShowList({
 }: {
   title: string;
   shows: Show[] | undefined;
-  results: NetworkBackedResults<object | undefined>;
+  results: NetworkBackedResults<unknown>;
   focusSongId?: string;
   fullPage: Href;
 }) {

@@ -78,5 +78,5 @@ export function useVenues(artistUuid: string, options?: NetworkBackedBehaviorOpt
 export function useArtistVenues(artistUuid: string) {
   const venues = useVenues(artistUuid);
   const artist = useArtist(artistUuid);
-  return useMemo(() => mergeNetworkBackedResults({ venues, artist }), [venues, artist]);
+  return useMemo(() => mergeNetworkBackedResults({ venues, artist }, 'venues'), [venues, artist]);
 }

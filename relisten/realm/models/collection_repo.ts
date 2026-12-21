@@ -73,7 +73,7 @@ export function useCollection(uuid: string) {
     summary,
     artists,
     years,
-    results: mergeNetworkBackedResults({ years, summary, artists }),
+    results: mergeNetworkBackedResults({ years, summary, artists }, 'years'),
   };
 }
 

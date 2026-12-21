@@ -1,7 +1,9 @@
+import { useShouldMakeNetworkRequests } from '@/relisten/util/netinfo';
 import { useGroupSegment } from '@/relisten/util/routes';
 import { FavoriteHeaderButtons } from '@/relisten/components/header_buttons';
 import { SortDirection } from '@/relisten/components/filtering/filters';
-import { RefreshContextProvider } from '@/relisten/components/refresh_context';
+import { ListLoadingIndicator } from '@/relisten/components/list_loading_indicator';
+import { LoadNotice, RefreshContextProvider } from '@/relisten/components/refresh_context';
 import { RelistenText } from '@/relisten/components/relisten_text';
 import { DisappearingHeaderScreen } from '@/relisten/components/screens/disappearing_title_screen';
 import { artistPageLayout } from '@/relisten/pages/artist/artist_page_layout';
@@ -13,13 +15,14 @@ import { useArtist } from '@/relisten/realm/models/artist_repo';
 import { useYears } from '@/relisten/realm/models/year_repo';
 import { useLocalSearchParams, useNavigation, useRouter } from 'expo-router';
 import { useEffect } from 'react';
-import { ActivityIndicator, Platform, Share, View } from 'react-native';
+import { Platform, Share, View } from 'react-native';
 
 export default function Page() {
   const navigation = useNavigation();
   const router = useRouter();
   const group = useGroupSegment();
   const { artistUuid } = useLocalSearchParams();
+  const online = useShouldMakeNetworkRequests();
   const artistResults = useArtist(String(artistUuid));
   const artist = artistResults.data;
 
@@ -32,7 +35,11 @@ export default function Page() {
     return (
       <View className="flex-1 items-center justify-center">
         {artistResults.isNetworkLoading ? (
-          <ActivityIndicator size="large" color="white" />
+          <ListLoadingIndicator />
+        ) : artistResults.errors || !online ? (
+          <RefreshContextProvider networkBackedResults={artistResults}>
+            <LoadNotice />
+          </RefreshContextProvider>
         ) : (
           <RelistenText className="text-gray-300">This artist isn&apos;t available.</RelistenText>
         )}
@@ -81,7 +88,6 @@ function YearsArtistPage({ artist }: { artist: Artist }) {
         ScrollableComponent={YearsListContainer}
         artist={artist}
         years={results.data}
-        isLoading={results.isNetworkLoading}
         filterOptions={{
           persistence: { key: ['artists', artist.uuid, 'years'].join('/') },
           default: {

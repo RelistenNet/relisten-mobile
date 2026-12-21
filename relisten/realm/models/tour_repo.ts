@@ -62,5 +62,5 @@ export function useTours(artistUuid: string, options?: NetworkBackedBehaviorOpti
 export const useArtistTours = (artistUuid: string) => {
   const artist = useArtist(artistUuid);
   const tours = useTours(artistUuid);
-  return useMemo(() => mergeNetworkBackedResults({ tours, artist }), [tours, artist]);
+  return useMemo(() => mergeNetworkBackedResults({ tours, artist }, 'tours'), [tours, artist]);
 };

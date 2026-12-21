@@ -26,7 +26,6 @@ export default function SongTracksPage() {
   const { artistUuid, songUuid } = useLocalSearchParams();
   const results = useArtistSongTracks(String(artistUuid), String(songUuid));
   const { artist, songTracks } = results.data;
-  const isLoading = results.isNetworkLoading;
 
   useEffect(() => {
     navigation.setOptions({
@@ -50,7 +49,6 @@ export default function SongTracksPage() {
       <DisappearingHeaderScreen
         ScrollableComponent={TrackList}
         artist={artist}
-        isLoading={isLoading}
         song={songTracks.song}
         tracks={songTracks.tracks}
       />
@@ -60,19 +58,17 @@ export default function SongTracksPage() {
 
 type TrackListProps = {
   artist: Artist | null;
-  isLoading: boolean;
   song: SongItem | null;
   tracks: SourceTrack[];
 } & Pick<ScrollViewProps, 'onScroll' | 'scrollEventThrottle'>;
 
-function TrackList({ artist, isLoading, song, tracks, ...scrollProps }: TrackListProps) {
+function TrackList({ artist, song, tracks, ...scrollProps }: TrackListProps) {
   return (
     <FilteringProvider filters={[]}>
       <FilterableList
         loadingLayout="track"
         {...scrollProps}
         filtering={false}
-        isLoading={isLoading}
         ListHeaderComponent={
           song ? (
             <View className="w-full items-center gap-1 py-2">

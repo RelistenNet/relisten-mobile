@@ -2,7 +2,7 @@ import { sortByName } from '@/relisten/components/filtering/browse_sort';
 import { dateChoices, nameAndShowChoices } from '@/relisten/components/filtering/catalog_sorts';
 import { useArtistTours } from '@/relisten/realm/models/tour_repo';
 import Flex from '@/relisten/components/flex';
-import { RefreshContextProvider } from '@/relisten/components/refresh_context';
+import { BrowseCount, RefreshContextProvider } from '@/relisten/components/refresh_context';
 import { SubtitleRow, SubtitleText } from '@/relisten/components/row_subtitle';
 import RowTitle from '@/relisten/components/row_title';
 import { DisappearingHeaderScreen } from '@/relisten/components/screens/disappearing_title_screen';
@@ -13,7 +13,6 @@ import {
   FilterableListProps,
 } from '@/relisten/components/filtering/filterable_list';
 import { RelistenText } from '@/relisten/components/relisten_text';
-import Plur from '@/relisten/components/plur';
 import {
   Filter,
   FilteringOptions,
@@ -100,9 +99,7 @@ const TourHeader = ({ tours }: TourHeaderProps) => {
       <RelistenText className="w-full py-2 text-center text-4xl font-bold text-white">
         Tours
       </RelistenText>
-      <RelistenText className="text-l w-full pb-2 text-center italic text-gray-400">
-        <Plur word="Tour" count={tours.length} />
-      </RelistenText>
+      <BrowseCount word="Tour" count={tours.length} />
     </>
   );
 };

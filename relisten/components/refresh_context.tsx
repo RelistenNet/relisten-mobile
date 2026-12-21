@@ -2,6 +2,7 @@ import React, { PropsWithChildren, useContext, useState } from 'react';
 import { View } from 'react-native';
 import { NetworkBackedResults } from '../realm/network_backed_results';
 import { useShouldMakeNetworkRequests } from '../util/netinfo';
+import Plur from './plur';
 import { RelistenButton } from './relisten_button';
 import { RelistenText } from './relisten_text';
 
@@ -15,11 +16,11 @@ export interface RefreshContextProps {
 }
 
 export const RefreshContext = React.createContext<RefreshContextProps | undefined>(undefined);
-export const RefreshContextProvider = <T extends object>({
+export const RefreshContextProvider = ({
   children,
   networkBackedResults: results,
 }: PropsWithChildren<{
-  networkBackedResults?: NetworkBackedResults<T | undefined>;
+  networkBackedResults?: NetworkBackedResults<unknown>;
 }>) => {
   const online = useShouldMakeNetworkRequests();
   const [refreshing, setRefreshing] = useState(false);
@@ -78,5 +79,14 @@ export function LoadNotice({ hasRows = false }: { hasRows?: boolean }) {
         </RelistenButton>
       )}
     </View>
+  );
+}
+
+export function BrowseCount({ word, count }: { word: string; count: number }) {
+  const { loading, offline, failed } = useRefreshContext();
+  return (
+    <RelistenText className="text-l w-full pb-2 text-center italic text-gray-400">
+      {loading || (!count && (failed || offline)) ? ' ' : <Plur word={word} count={count} />}
+    </RelistenText>
   );
 }

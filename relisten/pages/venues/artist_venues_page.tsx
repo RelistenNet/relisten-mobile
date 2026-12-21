@@ -15,7 +15,7 @@ import {
 } from '@/relisten/components/filtering/filterable_list';
 import Flex from '@/relisten/components/flex';
 import Plur from '@/relisten/components/plur';
-import { RefreshContextProvider } from '@/relisten/components/refresh_context';
+import { BrowseCount, RefreshContextProvider } from '@/relisten/components/refresh_context';
 import { RelistenText } from '@/relisten/components/relisten_text';
 import { SubtitleRow, SubtitleText } from '@/relisten/components/row_subtitle';
 import RowTitle from '@/relisten/components/row_title';
@@ -75,9 +75,7 @@ function VenueHeader({ venues }: { venues: VenueItem[] }) {
       <RelistenText className="w-full py-2 text-center text-4xl font-bold text-white">
         Venues
       </RelistenText>
-      <RelistenText className="text-l w-full pb-2 text-center italic text-gray-400">
-        <Plur word="Location" count={venues.length} />
-      </RelistenText>
+      <BrowseCount word="Location" count={venues.length} />
     </>
   );
 }

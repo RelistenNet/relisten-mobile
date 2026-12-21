@@ -180,7 +180,7 @@ export function useVenueShows(artistUuid: string, venueId: string) {
 export function useArtistVenueShows(artistUuid: string, venueId: string) {
   const venue = useVenueShows(artistUuid, venueId);
   const artist = useArtist(artistUuid);
-  return useMemo(() => mergeNetworkBackedResults({ venue, artist }), [venue, artist]);
+  return useMemo(() => mergeNetworkBackedResults({ venue, artist }, 'venue'), [venue, artist]);
 }
 export function useGlobalVenueShows(venueId: string) {
   const realm = useRealm();

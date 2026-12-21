@@ -64,5 +64,8 @@ export function useSongTracks(artistUuid: string, songId: string) {
 export function useArtistSongTracks(artistUuid: string, songId: string) {
   const artist = useArtist(artistUuid);
   const songTracks = useSongTracks(artistUuid, songId);
-  return useMemo(() => mergeNetworkBackedResults({ songTracks, artist }), [artist, songTracks]);
+  return useMemo(
+    () => mergeNetworkBackedResults({ songTracks, artist }, 'songTracks'),
+    [artist, songTracks]
+  );
 }

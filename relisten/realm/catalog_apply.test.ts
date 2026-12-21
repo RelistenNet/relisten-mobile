@@ -85,6 +85,7 @@ vi.mock('@/relisten/realm/network_backed_behavior_hooks', () => ({
   },
 }));
 
+import { TodayShowsNetworkBackedBehavior, useTodayShows } from './models/shows/today_shows_repo';
 import { RelistenApiClient } from '@/relisten/api/client';
 import { encodeUuidCatalogId } from '@/relisten/api/catalog/identity';
 import { CatalogTransport, type CatalogFetch } from '@/relisten/api/catalog/transport';
@@ -704,7 +705,34 @@ describe('catalog Realm apply', () => {
     expect(useShowsByMomentum([artistUuid]).data).toHaveLength(0);
 
     realm.write(() => tray.upsert(executor.currentResults().data, []));
-    expect(useShowsByMomentum(selection).data).toHaveLength(0);
+    const reopened = new ShowsByMomentumNetworkBackedBehavior(
+      realm,
+      selection.join(',')
+    ).sharedExecutor(api);
+    executors.push(reopened);
+    expect(reopened.currentResults()).toMatchObject({ data: [], isNetworkLoading: false });
+  });
+
+  it("predicts the daily tray per artist without showing yesterday's cards", () => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    try {
+      vi.setSystemTime(new Date(2026, 9, 31, 12));
+      hookRealm.current = realm;
+      realm.write(() => seedArtistAndYear(realm));
+      for (const id of [artistUuid, otherArtistUuid]) {
+        const tray = new TodayShowsNetworkBackedBehavior(realm, [id]);
+        const stream = tray.createLocalUpdatingResults();
+        executors.push(stream);
+        realm.write(() => tray.upsert(stream.currentValue, [showSummaryResource()]));
+      }
+      vi.setSystemTime(new Date(2026, 10, 1, 12));
+      const nextDay = useTodayShows([artistUuid]);
+      expect(nextDay.data).toHaveLength(0);
+      expect(nextDay.reserveTray).toBe(true);
+      expect(useTodayShows([otherArtistUuid]).reserveTray).toBe(false);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it('retries a collection year when a missing artist lookup fails', async () => {

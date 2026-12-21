@@ -19,7 +19,6 @@ export default function Page() {
   const results = useArtistSongShows(String(artistUuid), String(songUuid));
   const songResult = results.data.song;
   const { song, shows } = songResult;
-  const isLoading = results.isNetworkLoading;
 
   useEffect(() => {
     navigation.setOptions({
@@ -47,7 +46,6 @@ export default function Page() {
       <RefreshContextProvider networkBackedResults={results}>
         <DisappearingHeaderScreen
           ScrollableComponent={ShowListContainer}
-          isLoading={isLoading}
           ListHeaderComponent={<SongHeader songResult={songResult} />}
           data={data}
           popularityByShow={songResult.popularityByShow}

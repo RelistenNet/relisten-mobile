@@ -91,5 +91,5 @@ export function useTourShows(
 export const useArtistTourShows = (artistUuid: string, tourUuid: string) => {
   const artist = useArtist(artistUuid);
   const tour = useTourShows(artistUuid, tourUuid);
-  return useMemo(() => mergeNetworkBackedResults({ tour, artist }), [tour, artist]);
+  return useMemo(() => mergeNetworkBackedResults({ tour, artist }, 'tour'), [tour, artist]);
 };

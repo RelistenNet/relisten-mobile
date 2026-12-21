@@ -40,6 +40,7 @@ export type RelistenSectionListProps<T> = Omit<
   renderItem: ListRenderItem<T>;
   renderSectionHeader?: (item: RelistenSectionHeader) => ReactElement;
   adjustsForPlayerBottomBar?: boolean;
+  controls?: ReactElement;
   loadingLayout?: ListLayout;
   hasUnfilteredRows?: boolean;
   pullToRefresh?: boolean;
@@ -56,6 +57,7 @@ export const RelistenSectionList = <T extends RelistenObject>({
   data,
   renderItem,
   adjustsForPlayerBottomBar = true,
+  controls,
   loadingLayout,
   hasUnfilteredRows: unfiltered,
   pullToRefresh = false,
@@ -86,6 +88,8 @@ export const RelistenSectionList = <T extends RelistenObject>({
       internalData.push({ sectionTitle: 'ListHeaderComponent' });
     }
 
+    if (controls) internalData.push({ sectionTitle: 'ListControls' });
+
     if (loading) {
       internalData.push({ sectionTitle: FAKE_SENTINEL });
       internalData.push({ sectionTitle: LOADING_SENTINEL });
@@ -114,7 +118,7 @@ export const RelistenSectionList = <T extends RelistenObject>({
       }
     }
     return internalData;
-  }, [ListHeaderComponent, data, showNotice, loading, hasUnfilteredRows]);
+  }, [ListHeaderComponent, controls, data, showNotice, loading, hasUnfilteredRows]);
 
   const stickyHeaderIndices = useMemo(
     () =>
@@ -165,6 +169,7 @@ export const RelistenSectionList = <T extends RelistenObject>({
           if (props.item.sectionTitle === 'ListHeaderComponent') {
             return ListHeaderComponent as ReactElement;
           }
+          if (props.item.sectionTitle === 'ListControls') return controls ?? null;
           if (props.item.sectionTitle === FAKE_SENTINEL) {
             return null;
           }

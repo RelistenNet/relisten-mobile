@@ -74,5 +74,5 @@ export function useSongs(artistUuid: string, options?: NetworkBackedBehaviorOpti
 export function useArtistSongs(artistUuid: string) {
   const songs = useSongs(artistUuid);
   const artist = useArtist(artistUuid);
-  return useMemo(() => mergeNetworkBackedResults({ songs, artist }), [songs, artist]);
+  return useMemo(() => mergeNetworkBackedResults({ songs, artist }, 'songs'), [songs, artist]);
 }

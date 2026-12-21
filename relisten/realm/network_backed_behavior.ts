@@ -115,7 +115,8 @@ export class NetworkBackedBehaviorExecutor<TLocalData, TApiData> {
       browseKey &&
       fetchStrategy !== NetworkBackedBehaviorFetchStrategy.NetworkOnlyIfLocalIsNotShowable
     ) {
-      this.isNetworkLoading = !realm.objectForPrimaryKey(BrowseLoad, browseKey);
+      const previous = realm.objectForPrimaryKey(BrowseLoad, browseKey);
+      this.isNetworkLoading = !previous || (previous.hasResults && !dataExists);
     } else {
       this.isNetworkLoading = defaultNetworkLoadingValue(fetchStrategy, dataExists);
     }
@@ -128,9 +129,8 @@ export class NetworkBackedBehaviorExecutor<TLocalData, TApiData> {
     });
   }
 
-  currentResults(): NetworkBackedResults<TLocalData> {
-    return this.output.currentValue;
-  }
+  currentResults = () => this.output.currentValue;
+  subscribe = (listener: () => void) => this.output.addListener(listener);
 
   start(): NetworkBackedResultValueStream<TLocalData> {
     this.refresh(false).catch((e) => {

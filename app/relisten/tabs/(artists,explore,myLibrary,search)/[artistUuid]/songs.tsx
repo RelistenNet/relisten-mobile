@@ -3,7 +3,7 @@ import { nameAndShowChoices } from '@/relisten/components/filtering/catalog_sort
 import { useArtistSongs } from '@/relisten/realm/models/song_repo';
 import type { SongItem } from '@/relisten/realm/models/song_view';
 import Flex from '@/relisten/components/flex';
-import { RefreshContextProvider } from '@/relisten/components/refresh_context';
+import { BrowseCount, RefreshContextProvider } from '@/relisten/components/refresh_context';
 import { SubtitleRow, SubtitleText } from '@/relisten/components/row_subtitle';
 import RowTitle from '@/relisten/components/row_title';
 import { DisappearingHeaderScreen } from '@/relisten/components/screens/disappearing_title_screen';
@@ -42,7 +42,6 @@ export default function Page() {
     <RefreshContextProvider networkBackedResults={results}>
       <DisappearingHeaderScreen
         ScrollableComponent={SongList}
-        isLoading={results.isNetworkLoading}
         songs={data.songs}
         filterOptions={{
           persistence: { key: ['artists', artistUuid, 'songs'].join('/') },
@@ -100,9 +99,7 @@ const SongHeader = ({ songs }: SongHeaderProps) => {
       <RelistenText className="w-full py-2 text-center text-4xl font-bold text-white">
         Songs
       </RelistenText>
-      <RelistenText className="text-l w-full pb-2 text-center italic text-gray-400">
-        <Plur word="Song" count={songs.length} />
-      </RelistenText>
+      <BrowseCount word="Song" count={songs.length} />
     </>
   );
 };
