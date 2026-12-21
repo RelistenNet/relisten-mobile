@@ -1,3 +1,4 @@
+import { ListLoadingIndicator } from '@/relisten/components/list_loading_indicator';
 import { useHeaderHeight } from 'expo-router/react-navigation';
 import { FilterChip } from '@/relisten/components/filtering/filter_chip';
 import { FilterMessage } from '@/relisten/components/filtering/filterable_list';
@@ -14,17 +15,19 @@ import {
   type TapeSort,
 } from '@/relisten/components/source/tape_list';
 import { ItemSeparator } from '@/relisten/components/item_separator';
-import { RefreshContextProvider, useRefreshContext } from '@/relisten/components/refresh_context';
+import {
+  RefreshContextProvider,
+  useRefreshContext,
+  LoadNotice,
+} from '@/relisten/components/refresh_context';
 import { RelistenText } from '@/relisten/components/relisten_text';
 import { DisappearingHeaderScreen } from '@/relisten/components/screens/disappearing_title_screen';
 import { Show } from '@/relisten/realm/models/show';
 import { useFullShowWithSelectedSource } from '@/relisten/realm/models/show_repo';
 import { Source } from '@/relisten/realm/models/source';
-import { RelistenBlue } from '@/relisten/relisten_blue';
 import { memo } from '@/relisten/util/memo';
 import { useLocalSearchParams, useNavigation } from 'expo-router';
 import { useEffect, useRef, useState, type FC } from 'react';
-import { List as ListContentLoader } from 'react-content-loader/native';
 import { Animated, ScrollView, ScrollViewProps, View } from 'react-native';
 import Plur from '@/relisten/components/plur';
 import { recordingProvider } from '@/relisten/components/source/recording_notes';
@@ -62,7 +65,7 @@ export default function Page() {
     sourceUuid?: string;
   }>();
 
-  const { results, show, artist, sources, selectedSource } = useFullShowWithSelectedSource(
+  const { results, show, artist, sources } = useFullShowWithSelectedSource(
     showUuid,
     sourceUuid ?? 'initial'
   );
@@ -73,7 +76,7 @@ export default function Page() {
     });
   }, [show]);
 
-  if (sources.length === 1) {
+  if (!results.isNetworkLoading && sources.length === 1) {
     return (
       <ShowRedirect
         show={{
@@ -86,10 +89,7 @@ export default function Page() {
   }
 
   return (
-    <RefreshContextProvider
-      networkBackedResults={results}
-      extraRefreshingConsideration={() => !selectedSource}
-    >
+    <RefreshContextProvider networkBackedResults={results}>
       <DisappearingHeaderScreen
         key={showUuid}
         ScrollableComponent={SourcesList}
@@ -149,23 +149,21 @@ const SourcesList = ({
   useEffect(() => {
     scroll.current?.scrollTo({ y: -headerHeight, animated: false });
   }, [sort, filter, search, offlineOnly, favoritesOnly, headerHeight]);
-  const { refreshing } = useRefreshContext();
+  const { loading, failed, showCached } = useRefreshContext();
   const playerBottomScrollViewProps = usePlayerBottomScrollViewProps({
     contentInsetAdjustmentBehavior: props.contentInsetAdjustmentBehavior,
     contentContainerStyle: props.contentContainerStyle,
     scrollIndicatorInsets: props.scrollIndicatorInsets,
   });
 
-  if (refreshing || !show) {
+  if (loading)
     return (
-      <View className="w-full p-4">
-        <ListContentLoader
-          backgroundColor={RelistenBlue[800]}
-          foregroundColor={RelistenBlue[700]}
-        />
-      </View>
+      <ListLoadingIndicator
+        layout="recording"
+        onShowCached={sources.length ? showCached : undefined}
+      />
     );
-  }
+  if (!show || !sources.length) return <LoadNotice />;
 
   return (
     <Animated.ScrollView
@@ -178,6 +176,7 @@ const SourcesList = ({
       {...playerBottomScrollViewProps}
     >
       <View className="w-full">
+        {failed && <LoadNotice hasRows />}
         <RelistenText className="w-full py-2 text-center text-4xl font-bold text-white">
           {show.displayDate}
         </RelistenText>

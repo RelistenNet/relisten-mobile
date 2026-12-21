@@ -1,3 +1,4 @@
+import { ListLoadingIndicator } from '@/relisten/components/list_loading_indicator';
 import { TrackSelectionToolbar } from '@/relisten/components/header_buttons';
 import { usePlaylistsEnabled } from '@/relisten/feature_gates/playlists_gate';
 import { showVenueName, showVenueRoute } from '@/relisten/util/venue_route';
@@ -6,7 +7,11 @@ import { trackIdForSourceTrack } from '@/relisten/playlists/playlist_hooks';
 import { openAddToPlaylist } from '@/relisten/playlists/ui/playlist_navigation';
 import { type TrackSelection } from '@/relisten/components/source/source_sets_component';
 import { confirmDestructiveAction } from '@/relisten/components/menus/confirm_destructive_action';
-import { RefreshContextProvider, useRefreshContext } from '@/relisten/components/refresh_context';
+import {
+  RefreshContextProvider,
+  useRefreshContext,
+  LoadNotice,
+} from '@/relisten/components/refresh_context';
 import { RelistenButton } from '@/relisten/components/relisten_button';
 import { RelistenText } from '@/relisten/components/relisten_text';
 import { DisappearingHeaderScreen } from '@/relisten/components/screens/disappearing_title_screen';
@@ -15,11 +20,9 @@ import { useFullShowWithSelectedSource } from '@/relisten/realm/models/show_repo
 import { useScrollFocusedRowIntoView } from '@/relisten/components/source/use_scroll_focused_row';
 import { Source } from '@/relisten/realm/models/source';
 import type { SourceTrack } from '@/relisten/realm/models/source_track';
-import { RelistenBlue } from '@/relisten/relisten_blue';
 import { MaterialIcons } from '@expo/vector-icons';
 import { Link, Stack, useIsFocused, useLocalSearchParams, useRouter } from 'expo-router';
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { List as ListContentLoader } from 'react-content-loader/native';
 import {
   Animated,
   Platform,
@@ -40,7 +43,6 @@ import { isQueueableTrack, useShouldQueueOnlyDownloadedTracks } from '@/relisten
 import { DownloadManager } from '@/relisten/offline/download_manager';
 import Flex from '@/relisten/components/flex';
 import { log } from '@/relisten/util/logging';
-import { RelistenErrors } from '@/relisten/components/relisten_errors';
 import {
   RecordingOverview,
   SourceFooter,
@@ -101,7 +103,7 @@ export default function Page() {
       : downloadedOnly
         ? 'any'
         : undefined;
-  const { results, show, artist, sources, selectedSource } = useFullShowWithSelectedSource(
+  const { results, show, artist, selectedSource } = useFullShowWithSelectedSource(
     String(showUuid),
     String(sourceUuid),
     {
@@ -287,12 +289,7 @@ export default function Page() {
           onSwitchSource={switchSource}
         />
       )}
-      <RefreshContextProvider
-        networkBackedResults={results}
-        // Loading lasts until the show's sources arrive; after that, a missing
-        // named source is unavailable, not still loading.
-        extraRefreshingConsideration={() => !selectedSource && sources.length === 0}
-      >
+      <RefreshContextProvider networkBackedResults={results}>
         <DisappearingHeaderScreen
           ScrollableComponent={SourceComponent}
           show={show}
@@ -332,7 +329,7 @@ const SourceComponent = ({
   onStartSelection?: (sourceTrackUuid: string) => void;
   focusedTrackUuids?: ReadonlySet<string>;
 } & ScrollViewProps) => {
-  const { refreshing, errors, hasData } = useRefreshContext();
+  const { loading, failed, showCached } = useRefreshContext();
   const { scrollRef, contentRef, attachFocusedRow } = useScrollFocusedRowIntoView();
   const downloadedOnly = useShouldQueueOnlyDownloadedTracks();
   const playerBottomScrollViewProps = usePlayerBottomScrollViewProps({
@@ -341,24 +338,11 @@ const SourceComponent = ({
     scrollIndicatorInsets: props.scrollIndicatorInsets,
   });
 
-  if (errors && !hasData) {
+  if (loading)
     return (
-      <View className="w-full p-4">
-        <RelistenErrors errors={errors} />
-      </View>
+      <ListLoadingIndicator layout="track" onShowCached={selectedSource ? showCached : undefined} />
     );
-  }
-
-  if (refreshing || !show || !artist) {
-    return (
-      <View className="w-full p-4">
-        <ListContentLoader
-          backgroundColor={RelistenBlue[800]}
-          foregroundColor={RelistenBlue[700]}
-        />
-      </View>
-    );
-  }
+  if (!show || !artist || (failed && !selectedSource)) return <LoadNotice />;
 
   if (!selectedSource) {
     return <UnavailableRecording show={show} />;
@@ -375,6 +359,7 @@ const SourceComponent = ({
       {...playerBottomScrollViewProps}
     >
       <View ref={contentRef}>
+        {failed && <LoadNotice hasRows />}
         <SourceHeader
           source={selectedSource}
           show={show}

@@ -1,61 +1,86 @@
-import React, { PropsWithChildren, useContext } from 'react';
+import React, { PropsWithChildren, useContext, useState } from 'react';
+import { View } from 'react-native';
 import { NetworkBackedResults } from '../realm/network_backed_results';
-import { RelistenApiClientError } from '@/relisten/api/client';
+import { useShouldMakeNetworkRequests } from '../util/netinfo';
+import { RelistenButton } from './relisten_button';
+import { RelistenText } from './relisten_text';
 
 export interface RefreshContextProps {
+  loading: boolean;
   refreshing: boolean;
-  errors?: RelistenApiClientError[] | undefined;
-  hasData?: boolean;
-  onRefresh: (force?: boolean) => void;
+  offline: boolean;
+  failed: boolean;
+  onRefresh: () => void;
+  showCached: () => void;
 }
 
 export const RefreshContext = React.createContext<RefreshContextProps | undefined>(undefined);
 export const RefreshContextProvider = <T extends object>({
   children,
-  networkBackedResults,
-  extraRefreshingConsideration,
+  networkBackedResults: results,
 }: PropsWithChildren<{
   networkBackedResults?: NetworkBackedResults<T | undefined>;
-  extraRefreshingConsideration?: (
-    networkBackedResults: NetworkBackedResults<T | undefined>
-  ) => boolean;
 }>) => {
-  if (!networkBackedResults) return children;
+  const online = useShouldMakeNetworkRequests();
+  const [refreshing, setRefreshing] = useState(false);
+  const [showCached, setShowCached] = useState(false);
+  if (!results) return children;
 
-  let refreshing = networkBackedResults.isNetworkLoading;
-
-  if (extraRefreshingConsideration) {
-    refreshing = refreshing || extraRefreshingConsideration(networkBackedResults);
+  async function onRefresh() {
+    setRefreshing(true);
+    try {
+      await results?.refresh(true);
+    } finally {
+      setRefreshing(false);
+    }
   }
-
-  refreshing =
-    refreshing ||
-    (networkBackedResults.data === undefined &&
-      !(networkBackedResults.errors && networkBackedResults.errors.length > 0));
 
   return (
     <RefreshContext.Provider
       value={{
+        loading: online && results.isNetworkLoading && !showCached,
         refreshing,
-        errors: networkBackedResults.errors,
-        onRefresh: networkBackedResults.refresh,
-        hasData: !!networkBackedResults.data,
+        offline: !online,
+        failed: online && !!results.errors?.length,
+        onRefresh,
+        showCached: () => setShowCached(true),
       }}
     >
       {children}
     </RefreshContext.Provider>
   );
 };
+
+const idle = {
+  loading: false,
+  refreshing: false,
+  offline: false,
+  failed: false,
+  onRefresh: () => {},
+  showCached: () => {},
+};
 export const useRefreshContext = (refreshRequired = true) => {
   const context = useContext(RefreshContext);
-
-  if (context === undefined) {
-    if (refreshRequired) {
-      throw new Error('useRefreshContext must be used within a RefreshContextProvider');
-    }
-
-    return { refreshing: false, onRefresh: () => {} };
-  }
-
-  return context;
+  if (!context && refreshRequired) throw new Error('Missing RefreshContextProvider');
+  return context ?? idle;
 };
+
+export function LoadNotice({ hasRows = false }: { hasRows?: boolean }) {
+  const { offline, onRefresh } = useRefreshContext();
+  return (
+    <View className="items-center gap-2 px-4 py-4">
+      <RelistenText>
+        {offline
+          ? 'Connect to the internet to load this page.'
+          : hasRows
+            ? 'Could not refresh. Cached results may be incomplete.'
+            : 'Could not load this page.'}
+      </RelistenText>
+      {!offline && (
+        <RelistenButton intent="outline" onPress={onRefresh}>
+          Try again
+        </RelistenButton>
+      )}
+    </View>
+  );
+}

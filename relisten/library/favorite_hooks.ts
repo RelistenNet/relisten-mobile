@@ -1,6 +1,6 @@
 import { NormalizedVenue } from '@/relisten/realm/models/catalog';
 import { setCatalogFavorite } from './favorite_catalog_target';
-import { useCallback, useMemo, useState, useSyncExternalStore } from 'react';
+import { useCallback, useMemo, useSyncExternalStore } from 'react';
 import { useAccountScope } from '@/relisten/accounts/account_context';
 import { requireInstallationUuid } from '@/relisten/accounts/auth/installation_id';
 import {
@@ -306,10 +306,5 @@ export function useFavoriteVenues() {
   const venues = useQuery(NormalizedVenue, (rows) => rows.filtered('id IN $0', [...ids]), [ids]);
   const byId = new Map(venues.map((venue) => [venue.id, venue]));
   const data = Array.from(ids, (id) => ({ uuid: id, venue: byId.get(id) }));
-  const [isNetworkLoading, setLoading] = useState(false);
-  const refresh = useCallback(() => {
-    setLoading(true);
-    return hydrator.refresh().finally(() => setLoading(false));
-  }, [hydrator]);
-  return { data, isNetworkLoading, refresh };
+  return { data, isNetworkLoading: false, refresh: () => hydrator.refresh() };
 }

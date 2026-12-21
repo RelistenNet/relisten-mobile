@@ -445,6 +445,7 @@ export const ShowList = ({
 
   return (
     <FilterableList
+      loadingLayout="show"
       data={sections}
       renderItem={renderItem || showListRenderItemDefault}
       {...props}

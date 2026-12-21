@@ -1,3 +1,4 @@
+import { useReducedMotion } from 'react-native-reanimated';
 import { RelistenText } from '@/relisten/components/relisten_text';
 import { Show } from '@/relisten/realm/models/show';
 import { tw } from '@/relisten/util/tw';
@@ -337,6 +338,7 @@ function ShowCardLoaderLines({
   height: number;
   rows: number;
 }) {
+  const reducedMotion = useReducedMotion();
   const textWidth = width - LOADER_INSET * 2;
   const pitch = (height - LOADER_INSET * 2) / rows;
 
@@ -361,6 +363,7 @@ function ShowCardLoaderLines({
 
   return (
     <ContentLoader
+      animate={!reducedMotion}
       width={width}
       height={height}
       viewBox={`0 0 ${width} ${height}`}

@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { RelistenApiClientError, RelistenApiResponse } from '../api/client';
+import { useShouldMakeNetworkRequests } from '../util/netinfo';
 import { useRelistenApi } from '../api/context';
 import { NetworkBackedBehavior } from './network_backed_behavior';
 import { NetworkBackedResults } from './network_backed_results';
@@ -80,6 +81,7 @@ export function useNetworkBackedBehavior<TLocalData, TApiData>(
   behavior: NetworkBackedBehavior<TLocalData, TApiData>
 ): NetworkBackedResults<TLocalData> {
   const { apiClient } = useRelistenApi();
+  const online = useShouldMakeNetworkRequests();
   const executor = useMemo(() => behavior.sharedExecutor(apiClient), [behavior, apiClient]);
   // This state is intentionally keyed by executor identity, not just by results.
   // When a route param changes we can build a new behavior/executor immediately,
@@ -126,5 +128,5 @@ export function useNetworkBackedBehavior<TLocalData, TApiData>(
     };
   }, [executor]);
 
-  return results;
+  return online ? results : { ...results, isNetworkLoading: false, errors: undefined };
 }

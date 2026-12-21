@@ -33,9 +33,7 @@ export const RelistenFlatList = <T extends { uuid: string } | { id: string }>({
       ItemSeparatorComponent={ItemSeparator}
       renderItem={renderItem}
       refreshControl={
-        pullToRefresh ? (
-          <RefreshControl refreshing={refreshing} onRefresh={() => onRefresh(true)} />
-        ) : undefined
+        pullToRefresh ? <RefreshControl refreshing={refreshing} onRefresh={onRefresh} /> : undefined
       }
       contentInsetAdjustmentBehavior={playerBottomScrollViewProps.contentInsetAdjustmentBehavior}
       contentContainerStyle={playerBottomScrollViewProps.contentContainerStyle}

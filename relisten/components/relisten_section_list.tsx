@@ -1,23 +1,14 @@
 import { FlashList, FlashListProps, ListRenderItem } from '@shopify/flash-list';
 import { ReactElement, useMemo } from 'react';
-import { List as ListContentLoader } from 'react-content-loader/native';
-import { RefreshControl, View } from 'react-native';
+import { ListLoadingIndicator, ListLayout } from './list_loading_indicator';
+export { ListLoadingIndicator } from './list_loading_indicator';
+import { RefreshControl } from 'react-native';
 import Animated from 'react-native-reanimated';
 import type { RelistenObject } from '../realm/relisten_object';
-import { RelistenBlue } from '../relisten_blue';
 import { ItemSeparator } from './item_separator';
-import { useRefreshContext } from './refresh_context';
+import { LoadNotice, useRefreshContext } from './refresh_context';
 import { SectionHeader } from './section_header';
-import { RelistenErrors } from '@/relisten/components/relisten_errors';
 import { usePlayerBottomScrollViewProps } from '@/relisten/player/ui/player_bar_layout';
-
-export function ListLoadingIndicator() {
-  return (
-    <View className="w-full p-4">
-      <ListContentLoader backgroundColor={RelistenBlue[800]} foregroundColor={RelistenBlue[700]} />
-    </View>
-  );
-}
 
 export interface RelistenSection<T> {
   data: ReadonlyArray<T>;
@@ -49,6 +40,8 @@ export type RelistenSectionListProps<T> = Omit<
   renderItem: ListRenderItem<T>;
   renderSectionHeader?: (item: RelistenSectionHeader) => ReactElement;
   adjustsForPlayerBottomBar?: boolean;
+  loadingLayout?: ListLayout;
+  hasUnfilteredRows?: boolean;
   pullToRefresh?: boolean;
   stickySectionHeadersEnabled?: boolean;
 };
@@ -63,22 +56,24 @@ export const RelistenSectionList = <T extends RelistenObject>({
   data,
   renderItem,
   adjustsForPlayerBottomBar = true,
+  loadingLayout,
+  hasUnfilteredRows = data.some((section) => section.data.length > 0),
   pullToRefresh = false,
   renderSectionHeader,
   ListHeaderComponent,
   stickySectionHeadersEnabled = false,
   ...props
 }: RelistenSectionListProps<T>) => {
-  const { onRefresh, refreshing, errors } = useRefreshContext(/* refreshRequired= */ false);
+  const { onRefresh, refreshing, loading, offline, failed, showCached } = useRefreshContext(
+    /* refreshRequired= */ false
+  );
   const playerBottomScrollViewProps = usePlayerBottomScrollViewProps({
     contentInsetAdjustmentBehavior: props.contentInsetAdjustmentBehavior,
     contentContainerStyle: props.contentContainerStyle,
     scrollIndicatorInsets: props.scrollIndicatorInsets,
   });
-  const hasRenderableError = Boolean(
-    errors && errors.length && !(data.length > 1 && data[1].data.length > 0)
-  );
-  const shouldPullToRefresh = pullToRefresh || hasRenderableError;
+  const showNotice = failed || (offline && !hasUnfilteredRows);
+  const shouldPullToRefresh = pullToRefresh && !offline;
   // you might ask why we need this
   // and you'd be correct
   // ..
@@ -90,13 +85,14 @@ export const RelistenSectionList = <T extends RelistenObject>({
       internalData.push({ sectionTitle: 'ListHeaderComponent' });
     }
 
-    if (refreshing) {
+    if (loading) {
       internalData.push({ sectionTitle: FAKE_SENTINEL });
       internalData.push({ sectionTitle: LOADING_SENTINEL });
-    } else if (hasRenderableError) {
+    } else if (showNotice) {
       internalData.push({ sectionTitle: FAKE_SENTINEL });
       internalData.push({ sectionTitle: ERROR_SENTINEL });
-    } else {
+    }
+    if (!loading && (!showNotice || hasUnfilteredRows)) {
       for (const section of data) {
         if (section.sectionTitle) {
           const sectionKey = section.sectionKey ?? section.sectionTitle;
@@ -117,7 +113,7 @@ export const RelistenSectionList = <T extends RelistenObject>({
       }
     }
     return internalData;
-  }, [ListHeaderComponent, data, hasRenderableError, refreshing]);
+  }, [ListHeaderComponent, data, showNotice, loading, hasUnfilteredRows]);
 
   const stickyHeaderIndices = useMemo(
     () =>
@@ -172,14 +168,15 @@ export const RelistenSectionList = <T extends RelistenObject>({
             return null;
           }
           if (props.item.sectionTitle === LOADING_SENTINEL) {
-            return <ListLoadingIndicator />;
+            return (
+              <ListLoadingIndicator
+                layout={loadingLayout}
+                onShowCached={hasUnfilteredRows ? showCached : undefined}
+              />
+            );
           }
           if (props.item.sectionTitle === ERROR_SENTINEL) {
-            return (
-              <View className="w-full p-4">
-                <RelistenErrors errors={errors} />
-              </View>
-            );
+            return <LoadNotice hasRows={hasUnfilteredRows} />;
           }
           if (renderSectionHeader) {
             return renderSectionHeader(props.item);
@@ -198,7 +195,7 @@ export const RelistenSectionList = <T extends RelistenObject>({
       refreshing={refreshing}
       refreshControl={
         shouldPullToRefresh ? (
-          <RefreshControl refreshing={refreshing} onRefresh={() => onRefresh(true)} />
+          <RefreshControl refreshing={refreshing} onRefresh={onRefresh} />
         ) : undefined
       }
       contentInsetAdjustmentBehavior={

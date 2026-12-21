@@ -113,6 +113,7 @@ export const FilterableList = <K extends string, T extends RelistenObject>(
 
   return (
     <RelistenSectionList
+      hasUnfilteredRows={data.some((section) => section.data.length > 0)}
       data={sectionedData}
       pullToRefresh
       {...props}
@@ -145,10 +146,7 @@ export const FilterableList = <K extends string, T extends RelistenObject>(
           return (
             <NonIdealState
               title={nonIdealState?.noData?.title ?? 'No Results'}
-              description={
-                nonIdealState?.noData?.description ??
-                'No data loaded, please refresh or adjust your filters.'
-              }
+              description={nonIdealState?.noData?.description ?? 'There are no results to display.'}
             />
           );
         }

@@ -71,6 +71,7 @@ function TrackList({ artist, isLoading, song, tracks, ...scrollProps }: TrackLis
   return (
     <FilteringProvider filters={[]}>
       <FilterableList
+        loadingLayout="track"
         {...scrollProps}
         filtering={false}
         isLoading={isLoading}

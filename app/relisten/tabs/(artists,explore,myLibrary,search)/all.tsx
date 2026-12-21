@@ -17,7 +17,6 @@ import Plur from '@/relisten/components/plur';
 import { RefreshContextProvider } from '@/relisten/components/refresh_context';
 import { RelistenText } from '@/relisten/components/relisten_text';
 import { ScrollScreen } from '@/relisten/components/screens/ScrollScreen';
-import { WebRewriteLoader } from '@/relisten/components/web_rewrite_loader';
 import { useAllArtists } from '@/relisten/realm/models/artist_repo';
 import {
   useLibraryArtistCatalogUuids,
@@ -50,8 +49,6 @@ export default function Page() {
     },
     ...ARTIST_SORT_FILTERS,
   ];
-
-  if (results.isNetworkLoading && !entries[0].data.length) return <WebRewriteLoader />;
 
   return (
     <ScrollScreen>
