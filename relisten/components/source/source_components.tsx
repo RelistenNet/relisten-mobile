@@ -253,16 +253,14 @@ export function RecordingOverview({
             accessibilityLabel={summary}
             className={stacked ? 'items-start' : labelColumn}
           >
-            <View className="flex-row items-center" style={{ gap: 6 }}>
-              {kind && <RecordingBadge kind={kind} />}
-              {favorite && (
-                <MaterialCommunityIcons name="cards-heart" size={14} color={colors.blue['200']} />
-              )}
-              {downloaded && <SourceTrackSucceededIndicator size={14} />}
-            </View>
+            {kind && <RecordingBadge kind={kind} />}
           </View>
           {!stacked && reviews}
         </View>
+        {favorite && (
+          <MaterialCommunityIcons name="cards-heart" size={14} color={colors.blue['200']} />
+        )}
+        {downloaded && <SourceTrackSucceededIndicator size={14} />}
         {!!source.duration && (
           <RelistenText className="text-lg font-semibold">
             {trackDuration(source.duration)}
