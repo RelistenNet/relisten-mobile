@@ -201,7 +201,20 @@ export class SourceRecording extends Realm.Object<SourceRecording> {
   mix!: string | null;
 }
 
+// Rows can arrive via another screen before the list itself has ever loaded.
+export class BrowseLoad extends Realm.Object<BrowseLoad> {
+  static schema: Realm.ObjectSchema = {
+    name: 'BrowseLoad',
+    primaryKey: 'key',
+    properties: { key: 'string', hasResults: 'bool' },
+  };
+
+  key!: string;
+  hasResults!: boolean;
+}
+
 export const CATALOG_REALM_MODELS = [
+  BrowseLoad,
   SourceRecording,
   MomentumFeed,
   CatalogRedirect,

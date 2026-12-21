@@ -33,6 +33,10 @@ class RecentShowsNetworkBackedBehavior extends ShowsWithVenueNetworkBackedBehavi
     super(realm, options);
   }
 
+  override get browseKey() {
+    return `recent:${this.artistUuid}:${this.activeTab}`;
+  }
+
   fetchShows(api: RelistenApiClient): Promise<RelistenApiResponse<ApiShow[] | undefined>> {
     if (!this.artistUuid || !this.activeTab) {
       return Promise.resolve({ type: RelistenApiResponseType.Offline, data: undefined });

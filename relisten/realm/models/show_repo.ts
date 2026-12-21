@@ -94,7 +94,12 @@ export class ShowWithFullSourcesNetworkBackedBehavior extends NetworkBackedBehav
     return localData.show != null;
   }
 
+  override get browseKey() {
+    return `show:${this.showUuid}`;
+  }
+
   override upsert(_data: ShowWithSources, resource: ShowResource) {
+    this.recordLoad(resource.sources.length);
     if (decodeUuidCatalogId(resource.id, 'show') !== this.showUuid) {
       throw new Error('Unexpected show identity.');
     }

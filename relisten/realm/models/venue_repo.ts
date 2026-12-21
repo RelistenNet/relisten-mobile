@@ -57,7 +57,12 @@ export class ArtistVenuesNetworkBackedBehavior extends NetworkBackedBehavior<
   isLocalDataShowable(data: VenueItem[]) {
     return data.length > 0;
   }
+  override get browseKey() {
+    return `venues:${this.artistUuid}`;
+  }
+
   upsert(_data: VenueItem[], resources: ArtistVenueEntryResource[]) {
+    this.recordLoad(resources.length);
     applyArtistVenues(this.realm, this.artistUuid, resources);
   }
 }

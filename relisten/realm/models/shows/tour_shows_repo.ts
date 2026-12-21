@@ -63,7 +63,12 @@ export class TourShowsNetworkBackedBehavior extends NetworkBackedBehavior<
     return data.tour !== null;
   }
 
+  override get browseKey() {
+    return `tour:${this.artistUuid}:${this.tourUuid}`;
+  }
+
   upsert(_data: TourShows, resource: TourWithShowsResource) {
+    this.recordLoad(resource.shows.length);
     if (resource.id !== encodeUuidCatalogId(this.tourUuid, 'tour')) {
       throw new Error('Unexpected tour identity.');
     }

@@ -282,7 +282,7 @@ describe('repository request execution', () => {
     );
     const manual = executor.refresh(true);
     const ordinary = executor.refresh();
-    expect(executor.currentResults().isNetworkLoading).toBe(true);
+    expect(executor.currentResults().isNetworkLoading).toBe(false);
     finish(body('Manual result'));
     await Promise.all([manual, ordinary]);
     expect(executor.currentResults().data[0].title).toBe('Manual result');

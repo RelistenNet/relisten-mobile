@@ -74,7 +74,12 @@ class YearsNetworkBackedBehavior extends NetworkBackedBehavior<
     return data.length > 0;
   }
 
+  override get browseKey() {
+    return `years:${this.artistUuid}`;
+  }
+
   upsert(_data: Realm.Results<Year>, resources: YearResource[]) {
+    this.recordLoad(resources.length);
     return applyArtistYears(this.realm, this.artistUuid, resources);
   }
 }
@@ -154,7 +159,12 @@ export class YearShowsNetworkBackedBehavior extends NetworkBackedBehavior<
     return localData.year !== null;
   }
 
+  override get browseKey() {
+    return `year:${this.artistUuid}:${this.yearUuid}`;
+  }
+
   override upsert(_data: YearShows, resource: YearWithShowsResource) {
+    this.recordLoad(resource.shows.length);
     return applyYearDetail(this.realm, this.artistUuid, this.yearUuid, resource);
   }
 }

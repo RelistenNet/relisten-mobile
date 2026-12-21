@@ -27,6 +27,10 @@ class TopShowsNetworkBackedBehavior extends ShowsWithVenueNetworkBackedBehavior 
     super(realm, options);
   }
 
+  override get browseKey() {
+    return `top:${this.artistUuid}`;
+  }
+
   fetchShows(api: RelistenApiClient): Promise<RelistenApiResponse<ApiShow[] | undefined>> {
     if (!this.artistUuid) {
       return Promise.resolve({ type: RelistenApiResponseType.Offline, data: undefined });

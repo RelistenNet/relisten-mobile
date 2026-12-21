@@ -1,6 +1,7 @@
 import { NetworkBackedResults } from '@/relisten/realm/network_backed_results';
 import { EmittableValueStream, ValueStream } from '@/relisten/realm/value_streams';
 import { log } from '@/relisten/util/logging';
+import { BrowseLoad } from './models/catalog';
 import Realm from 'realm';
 import { RelistenApiClient, RelistenApiClientError, RelistenApiResponse } from '../api/client';
 
@@ -21,6 +22,19 @@ export abstract class NetworkBackedBehavior<TLocalData, TApiData> {
   ) {
     this.fetchStrategy =
       options?.fetchStrategy ?? NetworkBackedBehaviorFetchStrategy.StaleWhileRevalidate;
+  }
+
+  get browseKey(): string | undefined {
+    return undefined;
+  }
+
+  protected recordLoad(count: number) {
+    if (!this.browseKey) return;
+    this.realm.create(
+      BrowseLoad,
+      { key: this.browseKey, hasResults: count > 0 },
+      Realm.UpdateMode.Modified
+    );
   }
 
   abstract createLocalUpdatingResults(): ValueStream<TLocalData>;
@@ -94,7 +108,17 @@ export class NetworkBackedBehaviorExecutor<TLocalData, TApiData> {
     this.localData = this.behavior.createLocalUpdatingResults();
 
     const dataExists = this.behavior.isLocalDataShowable(this.localData.currentValue);
-    this.isNetworkLoading = defaultNetworkLoadingValue(this.behavior.fetchStrategy, dataExists);
+    const { browseKey, realm, fetchStrategy } = behavior;
+    if (fetchStrategy === NetworkBackedBehaviorFetchStrategy.LocalOnly) {
+      this.isNetworkLoading = false;
+    } else if (
+      browseKey &&
+      fetchStrategy !== NetworkBackedBehaviorFetchStrategy.NetworkOnlyIfLocalIsNotShowable
+    ) {
+      this.isNetworkLoading = !realm.objectForPrimaryKey(BrowseLoad, browseKey);
+    } else {
+      this.isNetworkLoading = defaultNetworkLoadingValue(fetchStrategy, dataExists);
+    }
 
     this.output = new NetworkBackedResultValueStream<TLocalData>(this.buildResult());
 
@@ -185,8 +209,9 @@ export class NetworkBackedBehaviorExecutor<TLocalData, TApiData> {
     }
 
     const generation = ++this.refreshGeneration;
-    if (force) {
-      this.isNetworkLoading = true;
+    if (force && this.errors) {
+      this.errors = undefined;
+      this.isNetworkLoading = !this.behavior.isLocalDataShowable(this.localData.currentValue);
       this.buildAndEmit();
     }
     try {

@@ -46,7 +46,12 @@ export class ArtistsNetworkBackedBehavior extends NetworkBackedBehavior<
     return data.length > 0;
   }
 
+  override get browseKey() {
+    return `artists`;
+  }
+
   upsert(_data: Realm.Results<Artist>, resources: ArtistResource[]) {
+    this.recordLoad(resources.length);
     return applyArtistList(this.realm, resources);
   }
 }

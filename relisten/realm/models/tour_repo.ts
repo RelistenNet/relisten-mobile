@@ -40,7 +40,12 @@ export class ToursNetworkBackedBehavior extends NetworkBackedBehavior<
     return data.length > 0;
   }
 
+  override get browseKey() {
+    return `tours:${this.artistUuid}`;
+  }
+
   upsert(_data: Realm.Results<Tour>, resources: TourResource[]) {
+    this.recordLoad(resources.length);
     return applyArtistTours(this.realm, this.artistUuid, resources);
   }
 }

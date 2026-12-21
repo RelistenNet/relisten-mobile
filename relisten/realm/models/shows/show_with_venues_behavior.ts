@@ -38,6 +38,7 @@ export abstract class ShowsWithVenueNetworkBackedBehavior<
   }
 
   override upsert(localData: TShows, apiData: ApiShow[]): void {
+    this.recordLoad(apiData.length);
     applyShowSummaries(this.realm, apiData);
   }
 }

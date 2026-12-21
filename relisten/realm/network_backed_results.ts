@@ -5,7 +5,7 @@ export interface NetworkBackedResults<T> {
   data: T;
   errors?: RelistenApiClientError[];
 
-  refresh: (force?: boolean) => void;
+  refresh: (force?: boolean) => Promise<void> | void;
 }
 
 interface NetworkBackedResultsHook<T> {
@@ -42,15 +42,14 @@ export function mergeNetworkBackedResults<
   }
 
   return {
-    isNetworkLoading: all.reduce((acc, n) => acc || n.isNetworkLoading, false),
+    // The first result owns the list. Ancillary artist metadata can arrive later.
+    isNetworkLoading: all[0].isNetworkLoading,
     data: r as {
       [Property in keyof TResults]: ExtractDataType<TResults[Property]>;
     },
     errors: errors.length > 0 ? errors : undefined,
-    refresh() {
-      for (const a of all) {
-        a.refresh(true);
-      }
+    async refresh(force = true) {
+      await Promise.all(all.map((result) => result.refresh(force)));
     },
   };
 }

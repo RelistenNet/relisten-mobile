@@ -52,7 +52,12 @@ export class ArtistSongsNetworkBackedBehavior extends NetworkBackedBehavior<
   isLocalDataShowable(data: SongItem[]) {
     return data.length > 0;
   }
+  override get browseKey() {
+    return `songs:${this.artistUuid}`;
+  }
+
   upsert(_data: SongItem[], resources: ArtistSongEntryResource[]) {
+    this.recordLoad(resources.length);
     applyArtistSongs(this.realm, this.artistUuid, resources);
   }
 }

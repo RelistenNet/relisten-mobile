@@ -940,6 +940,40 @@ describe('catalog Realm apply', () => {
     expect(realm.objectForPrimaryKey(Show, showUuid)!.artistVenue).not.toBeNull();
   });
 
+  it('waits for the year list once even if another screen already stored a show', async () => {
+    realm.write(() => {
+      seedArtistAndYear(realm);
+      applyShowSummaries(realm, yearWithShowsResource().shows);
+    });
+    const api = new RelistenApiClient({
+      transport: new CatalogTransport({
+        apiBase: 'https://catalog.test/api',
+        fetch: async () => new Response(JSON.stringify(yearWithShowsResource())),
+      }),
+    });
+    const openYear = () => {
+      const executor = new YearShowsNetworkBackedBehavior(
+        realm,
+        artistUuid,
+        yearUuid,
+        { isPlayableOffline: null },
+        false
+      ).sharedExecutor(api);
+      executors.push(executor);
+      return executor;
+    };
+    const first = openYear();
+    expect(first.currentResults().data.shows.length).toBeGreaterThan(0);
+    expect(first.currentResults().isNetworkLoading).toBe(true);
+    await first.refresh();
+    expect(first.currentResults().errors).toBeUndefined();
+    const reopened = openYear();
+    expect(reopened.currentResults().isNetworkLoading).toBe(false);
+    const refresh = reopened.refresh(true);
+    expect(reopened.currentResults().isNetworkLoading).toBe(false);
+    await refresh;
+  });
+
   it('keeps empty canonical lists empty when new imported metadata arrives', async () => {
     realm.write(() => {
       seedArtistAndYear(realm);

@@ -52,7 +52,12 @@ export class ArtistShowsNetworkBackedBehavior extends NetworkBackedBehavior<
     return localData.length > 0;
   }
 
+  override get browseKey() {
+    return `shows:${this.artistUuid}`;
+  }
+
   upsert(_localData: Realm.Results<Show>, apiData: ApiShow[]): void {
+    this.recordLoad(apiData.length);
     applyArtistShows(this.realm, this.artistUuid, apiData);
   }
 }

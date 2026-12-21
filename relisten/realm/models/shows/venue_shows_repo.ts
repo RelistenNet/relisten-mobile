@@ -144,7 +144,12 @@ export class VenueShowsNetworkBackedBehavior extends NetworkBackedBehavior<
   isLocalDataShowable(data: VenueShows) {
     return data.isAvailable;
   }
+  override get browseKey() {
+    return `venue:${this.artistUuid ?? '*'}:${this.venueId}`;
+  }
+
   upsert(_data: VenueShows, resource: VenueDetailResource) {
+    this.recordLoad(resource.shows.length);
     if (this.artistUuid && 'venue' in resource) {
       applyArtistVenueDetail(this.realm, this.artistUuid, resource, this.venueId);
       return;
