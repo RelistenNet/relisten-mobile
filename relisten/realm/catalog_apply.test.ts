@@ -2598,7 +2598,6 @@ describe('catalog Realm apply', () => {
     const song = useSongShows(artistUuid, importedSongUuid);
     expect(song.data.song?.name).toBe(importedSongResource().name);
     expect(song.data.shows).toEqual([]);
-    expect(song.data.isAvailable).toBe(false);
     const venue = useVenueShows(artistUuid, importedVenueUuid);
     expect(venue.data.venue?.name).toBe('Imported Hall');
     expect(venue.data.shows.map((row) => row.uuid)).toEqual([showUuid]);

@@ -348,7 +348,6 @@ describe('direct schema-16 offline upgrade', () => {
       expect(realm.objectForPrimaryKey('Song', songUuid)).toMatchObject({ deletedAt: null });
       expect(realm.objectForPrimaryKey('Venue', venueUuid)).toMatchObject({ deletedAt: null });
       expect(useSongShows(artistUuid, songUuid).data.shows).toEqual([]);
-      expect(useSongShows(artistUuid, songUuid).data.isAvailable).toBe(false);
       expect(useVenueShows(artistUuid, venueUuid).data.shows.map((show) => show.uuid)).toEqual([
         showUuid,
       ]);

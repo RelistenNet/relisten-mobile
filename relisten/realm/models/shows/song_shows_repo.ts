@@ -21,7 +21,6 @@ export interface SongShows {
   shows: Show[];
   /** Canonical song results have their own play statistics for each show. */
   popularityByShow?: ReadonlyMap<string, PopularitySnapshot | null>;
-  isAvailable: boolean;
 }
 
 /** Returns this request's selection; shared show metadata is applied without storing song membership. */
@@ -53,7 +52,6 @@ export async function fetchSongShows(
           song: new SongItem(result.song),
           shows: result.shows,
           popularityByShow,
-          isAvailable: true,
         },
       };
     }
@@ -62,7 +60,7 @@ export async function fetchSongShows(
     const result = realm.write(() => applyImportedSongDetail(realm, artistUuid, response.data!));
     return {
       ...response,
-      data: { song: new SongItem(result.song), shows: result.shows, isAvailable: true },
+      data: { song: new SongItem(result.song), shows: result.shows },
     };
   } catch (error) {
     const cause = error instanceof Error ? error : new Error(String(error));
@@ -88,7 +86,6 @@ export function useSongShows(artistUuid: string, songId: string) {
     data: result.data ?? {
       song: cachedSong(realm, artistUuid, songId),
       shows: [],
-      isAvailable: false,
     },
   };
 }

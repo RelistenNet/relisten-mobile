@@ -17,7 +17,6 @@ import { SourceTrack } from './source_track';
 export interface SongTracks {
   song: SongItem | null;
   tracks: SourceTrack[];
-  isAvailable: boolean;
 }
 
 export async function fetchSongTracks(
@@ -36,7 +35,7 @@ export async function fetchSongTracks(
     const result = realm.write(() => applySongTracks(realm, artistUuid, response.data!, songId));
     return {
       ...response,
-      data: { song: new SongItem(result.song), tracks: result.tracks, isAvailable: true },
+      data: { song: new SongItem(result.song), tracks: result.tracks },
     };
   } catch (error) {
     const cause = error instanceof Error ? error : new Error(String(error));
@@ -62,7 +61,6 @@ export function useSongTracks(artistUuid: string, songId: string) {
     data: result.data ?? {
       song: cachedSong(realm, artistUuid, songId),
       tracks: [],
-      isAvailable: false,
     },
   };
 }

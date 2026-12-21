@@ -29,7 +29,7 @@ vi.mock('@/relisten/util/netinfo', () => ({
 }));
 vi.mock('@/relisten/realm/models/shows/song_shows_repo', () => ({
   useArtistSongShows: () => ({
-    data: { song: { song: state.song, shows: [], isAvailable: !!state.song } },
+    data: { song: { song: state.song, shows: [] } },
     isNetworkLoading: !state.song,
   }),
 }));
