@@ -238,9 +238,6 @@ export function RecordingOverview({
         (link.for_reviews || link.for_ratings) &&
         (link.provider === 'phish.net' || /^https?:\/\/(?:www\.)?phish\.net\//i.test(link.url))
     );
-  const attribution = isPhishNet && (
-    <RelistenText className="text-xs text-gray-300">Phish.net show</RelistenText>
-  );
   const reviews = (
     <View className="shrink">
       <RecordingReviews source={source} />
@@ -256,7 +253,13 @@ export function RecordingOverview({
             accessibilityLabel={summary}
             className={stacked ? 'items-start' : labelColumn}
           >
-            {kind && <RecordingBadge kind={kind} />}
+            <View className="flex-row items-center gap-0.5">
+              {favorite && (
+                <MaterialCommunityIcons name="cards-heart" size={14} color={colors.blue['200']} />
+              )}
+              {downloaded && <SourceTrackSucceededIndicator size={14} />}
+              {kind && <RecordingBadge kind={kind} />}
+            </View>
           </View>
           {!stacked && reviews}
         </View>
@@ -266,23 +269,12 @@ export function RecordingOverview({
           </RelistenText>
         )}
       </View>
-      {(stacked || favorite || downloaded || attribution) && (
-        <View className="flex-row items-center pt-1">
-          <View className={stacked ? 'flex-1 flex-row items-center gap-1' : labelColumn}>
-            {stacked && reviews}
-            {(favorite || downloaded) && (
-              <View className="flex-row items-center gap-1">
-                {favorite && (
-                  <MaterialCommunityIcons name="cards-heart" size={16} color={colors.blue['200']} />
-                )}
-                {downloaded && <SourceTrackSucceededIndicator size={16} />}
-              </View>
-            )}
-          </View>
-          {!stacked && attribution}
+      {stacked && reviews}
+      {isPhishNet && (
+        <View className={stacked ? 'pt-1' : 'pl-24 pt-1'}>
+          <RelistenText className="text-xs text-gray-300">Phish.net show</RelistenText>
         </View>
       )}
-      {stacked && attribution}
       <View className="h-2" />
       {fields.map(([label, value]) => (
         <RecordingField
