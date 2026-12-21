@@ -21,6 +21,8 @@ import { DisclosureIndicator } from '@/relisten/components/disclosure_indicator'
 // Source actions reserve three points above and below their visible 38-point minimum.
 export const sourceActionHitSlop = { top: 3, bottom: 3 };
 
+const labelColumn = 'w-24 items-end pr-3';
+
 function RecordingDisclosure() {
   return (
     <Text className="text-gray-400">
@@ -91,7 +93,8 @@ function RecordingReviews({ source }: { source: Source }) {
         ]
           .filter(Boolean)
           .join(', ')}
-        className="min-h-[44px] flex-row flex-wrap items-center self-start"
+        hitSlop={{ vertical: 10 }}
+        className="flex-row flex-wrap items-center self-start"
         style={{ columnGap: 8 }}
       >
         {contents}
@@ -113,17 +116,13 @@ function RecordingField({
 }) {
   const [overflow, setOverflow] = useState(false);
   return (
-    <View className={stacked ? 'py-1' : 'flex-row items-baseline pb-1'}>
-      <RelistenText
-        className={
-          stacked ? 'pb-1 text-sm text-gray-300' : 'w-24 pr-3 text-right text-sm text-gray-300'
-        }
-      >
-        {label}
-      </RelistenText>
+    <View className={stacked ? 'py-1' : 'flex-row pb-1'}>
+      <View className={stacked ? 'pb-1' : labelColumn}>
+        <RelistenText className="text-sm leading-5 text-gray-300">{label}</RelistenText>
+      </View>
       <View className={stacked ? 'flex-row items-end' : 'flex-1 flex-row items-end'}>
         <RelistenText
-          className="flex-1"
+          className="flex-1 leading-5"
           selectable={!details}
           numberOfLines={overflow ? 2 : undefined}
           onTextLayout={
@@ -141,9 +140,9 @@ function RecordingField({
             <TouchableOpacity
               accessibilityRole="link"
               accessibilityLabel={'More ' + label.toLowerCase()}
-              className="min-h-[44px] justify-end pl-2"
+              className="min-h-[40px] justify-end pl-2"
             >
-              <RelistenText className="text-sm font-semibold text-relisten-blue-200">
+              <RelistenText className="text-sm leading-5 font-semibold text-relisten-blue-200">
                 More
               </RelistenText>
             </TouchableOpacity>
@@ -250,40 +249,42 @@ export function RecordingOverview({
   ]
     .filter(Boolean)
     .join(', ');
+  const reviews = <RecordingReviews source={source} />;
   return (
     <View className="w-full pt-3">
-      <View className="flex-row items-start justify-between pb-2">
-        <View className={stacked ? 'flex-1 items-start' : 'flex-1 flex-row items-center'}>
+      <View className="flex-row items-center gap-2">
+        <View className="flex-1 flex-row items-center">
           <View
             accessible
             accessibilityRole="header"
             accessibilityLabel={summary}
-            className={stacked ? 'items-start' : 'w-24 items-end pr-3'}
+            className={stacked ? 'items-start' : labelColumn}
           >
             {kind && <RecordingBadge kind={kind} />}
-            {(favorite || downloaded) && (
-              <View className="flex-row items-center gap-1 pt-1">
-                {favorite && (
-                  <MaterialCommunityIcons name="cards-heart" size={16} color={colors.blue['200']} />
-                )}
-                {downloaded && <SourceTrackSucceededIndicator size={16} />}
-              </View>
-            )}
           </View>
-          <View className="shrink pr-2">
-            <RecordingReviews source={source} />
-          </View>
+          {!stacked && <View className="shrink">{reviews}</View>}
         </View>
-        <View className="items-end">
-          {!!source.duration && (
-            <RelistenText className="text-lg font-semibold">
-              {trackDuration(source.duration)}
-            </RelistenText>
-          )}
-          <RelistenText className="text-sm text-gray-300">
-            <Plur word="track" count={trackCount} />
+        {!!source.duration && (
+          <RelistenText className="text-lg font-semibold">
+            {trackDuration(source.duration)}
           </RelistenText>
+        )}
+      </View>
+      <View className="flex-row items-center gap-2 pb-2 pt-1">
+        <View className={stacked ? 'flex-1 flex-row items-center' : labelColumn}>
+          {stacked && <View className="shrink">{reviews}</View>}
+          {(favorite || downloaded) && (
+            <View className="flex-row items-center gap-1">
+              {favorite && (
+                <MaterialCommunityIcons name="cards-heart" size={16} color={colors.blue['200']} />
+              )}
+              {downloaded && <SourceTrackSucceededIndicator size={16} />}
+            </View>
+          )}
         </View>
+        <RelistenText className="ml-auto text-sm text-gray-300">
+          <Plur word="track" count={trackCount} />
+        </RelistenText>
       </View>
       {fields.map(([label, value]) => (
         <RecordingField
@@ -295,21 +296,19 @@ export function RecordingOverview({
         />
       ))}
       {details ? (
-        <View
-          className={
-            stacked ? 'items-start py-1' : 'flex-row items-center justify-between gap-3 py-1'
-          }
-        >
+        <View className={stacked ? 'items-start' : 'flex-row items-center py-1'}>
           <Link href={details} asChild>
             <TouchableOpacity
               accessibilityRole="link"
-              accessibilityLabel={['Recording details', provider.identifier || provider.name]
-                .filter(Boolean)
-                .join(', ')}
-              className="min-h-[44px] justify-center"
+              accessibilityLabel="Recording details"
+              className={
+                stacked
+                  ? 'min-h-[44px] justify-center'
+                  : `min-h-[44px] justify-center ${labelColumn}`
+              }
             >
               <RelistenText className="font-medium text-gray-100">
-                Recording details
+                Details
                 <RecordingDisclosure />
               </RelistenText>
             </TouchableOpacity>
@@ -317,7 +316,7 @@ export function RecordingOverview({
           <SourceLink {...provider} compact />
         </View>
       ) : (
-        <View className="pb-4">
+        <View className={stacked ? 'pb-4' : 'pl-24 pb-4'}>
           <SourceLink {...provider} />
           <UpdatedDate updatedAt={source.updatedAt} />
         </View>
