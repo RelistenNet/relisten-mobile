@@ -3,14 +3,14 @@ import { RefreshContextProvider } from '@/relisten/components/refresh_context';
 import { RelistenText } from '@/relisten/components/relisten_text';
 import { DisappearingHeaderScreen } from '@/relisten/components/screens/disappearing_title_screen';
 import { ShowFilterKey, ShowListContainer } from '@/relisten/components/shows_list';
-import { useArtistTopShows } from '@/relisten/realm/models/shows/top_shows_repo';
+import { useRankedShows } from '@/relisten/realm/models/shows/ranked_shows_repo';
 import { useLocalSearchParams, useNavigation } from 'expo-router';
 import { useEffect, useMemo } from 'react';
 
 export default function Page() {
   const navigation = useNavigation();
   const { artistUuid } = useLocalSearchParams();
-  const results = useArtistTopShows(artistUuid as string);
+  const results = useRankedShows(artistUuid as string, 'top');
 
   useEffect(() => {
     navigation.setOptions({
@@ -18,11 +18,7 @@ export default function Page() {
     });
   }, []);
 
-  // The API will only return the 25 top shows so stop it here otherwise it'll just show the 26th top show of
-  // whatever is cached
-  const shows = useMemo(() => {
-    return [{ data: results.data.shows.slice(0, 25) }];
-  }, [results.data.shows]);
+  const shows = useMemo(() => [{ data: results.data }], [results.data]);
 
   return (
     <RefreshContextProvider networkBackedResults={results}>

@@ -6,10 +6,7 @@ import { SubtitleText } from '@/relisten/components/row_subtitle';
 import { DisappearingHeaderScreen } from '@/relisten/components/screens/disappearing_title_screen';
 import { ShowListContainer, ShowListItem } from '@/relisten/components/shows_list';
 import { Show } from '@/relisten/realm/models/show';
-import {
-  RecentShowTabs,
-  useArtistRecentShows,
-} from '@/relisten/realm/models/shows/recent_shows_repo';
+import { RecentShowTabs, useRankedShows } from '@/relisten/realm/models/shows/ranked_shows_repo';
 import { ListRenderItem } from '@shopify/flash-list';
 import dayjs from 'dayjs';
 import { useLocalSearchParams, useNavigation } from 'expo-router';
@@ -20,7 +17,7 @@ export default function Page() {
   const navigation = useNavigation();
   const { artistUuid } = useLocalSearchParams<{ artistUuid: string }>();
   const [activeTab, setActiveTab] = useState(RecentShowTabs.Performed);
-  const results = useArtistRecentShows(artistUuid, activeTab);
+  const results = useRankedShows(artistUuid, activeTab);
 
   useEffect(() => {
     navigation.setOptions({
@@ -40,11 +37,7 @@ export default function Page() {
     );
   };
 
-  // The API will only return the 25 latest shows so stop it here otherwise it'll just show the 26th latest show of
-  // whatever is cached
-  const shows = useMemo(() => {
-    return [{ data: results.data.shows.slice(0, 25) }];
-  }, [results.data.shows]);
+  const shows = useMemo(() => [{ data: results.data }], [results.data]);
 
   return (
     <RefreshContextProvider networkBackedResults={results}>
