@@ -93,7 +93,7 @@ function RecordingReviews({ source }: { source: Source }) {
         ]
           .filter(Boolean)
           .join(', ')}
-        hitSlop={{ vertical: 10 }}
+        hitSlop={{ top: 12, bottom: 12 }}
         className="flex-row flex-wrap items-center self-start"
         style={{ columnGap: 8 }}
       >
