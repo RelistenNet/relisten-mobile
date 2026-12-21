@@ -63,7 +63,7 @@ export const useRefreshContext = (refreshRequired = true) => {
 };
 
 export function LoadNotice({ hasRows = false }: { hasRows?: boolean }) {
-  const { offline, onRefresh } = useRefreshContext();
+  const { offline, onRefresh, refreshing } = useRefreshContext();
   return (
     <View className="items-center gap-2 px-4 py-4">
       <RelistenText>
@@ -74,8 +74,8 @@ export function LoadNotice({ hasRows = false }: { hasRows?: boolean }) {
             : 'Could not load this page.'}
       </RelistenText>
       {!offline && (
-        <RelistenButton intent="outline" onPress={onRefresh}>
-          Try again
+        <RelistenButton intent="outline" disabled={refreshing} onPress={onRefresh}>
+          {refreshing ? 'Retrying...' : 'Try again'}
         </RelistenButton>
       )}
     </View>

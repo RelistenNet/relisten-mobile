@@ -75,7 +75,7 @@ export class TodayShowsNetworkBackedBehavior extends ShowsWithVenueNetworkBacked
   override createLocalUpdatingResults(): RealmQueryValueStream<Show> {
     let query = this.realm
       .objects(Show)
-      .filtered('displayDate ENDSWITH $0 && deletedAt == nil', `-${monthDayOf()}`);
+      .filtered('displayDate ENDSWITH $0 && deletedAt == nil', `-${monthDayOf(this.asOf)}`);
 
     if (this.artistUuids) {
       query = query.filtered('artistUuid in $0', this.artistUuids);
@@ -107,7 +107,7 @@ export const useTodayShows = (artistUuids?: readonly string[]) => {
       {
         fetchStrategy: fetchedTodayKeys.has(fetchedKey)
           ? NetworkBackedBehaviorFetchStrategy.NetworkOnlyIfLocalIsNotShowable
-          : NetworkBackedBehaviorFetchStrategy.NetworkAlwaysFirst,
+          : NetworkBackedBehaviorFetchStrategy.StaleWhileRevalidate,
       },
       fetchedKey
     );

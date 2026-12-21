@@ -96,20 +96,9 @@ export function useYears(artistUuid: string, options?: NetworkBackedBehaviorOpti
 }
 
 export const useArtistYears = (artistUuid: string) => {
-  const artistResults = useArtist(artistUuid);
-  const yearsResults = useYears(artistUuid);
-
-  const results = useMemo(() => {
-    return mergeNetworkBackedResults(
-      {
-        years: yearsResults,
-        artist: artistResults,
-      },
-      'years'
-    );
-  }, [yearsResults, artistResults]);
-
-  return results;
+  const artist = useArtist(artistUuid);
+  const years = useYears(artistUuid);
+  return useMemo(() => mergeNetworkBackedResults({ years, artist }, 'years'), [years, artist]);
 };
 
 export interface YearShows {
@@ -211,18 +200,10 @@ export function useYearShows(
 }
 
 export const useArtistYearShows = (artistUuid: string, yearUuid: string) => {
-  const artistResults = useArtist(artistUuid);
-  const yearShowsResults = useYearShows(artistUuid, yearUuid);
-
-  const results = useMemo(() => {
-    return mergeNetworkBackedResults(
-      {
-        yearShows: yearShowsResults,
-        artist: artistResults,
-      },
-      'yearShows'
-    );
-  }, [yearShowsResults, artistResults]);
-
-  return results;
+  const artist = useArtist(artistUuid);
+  const yearShows = useYearShows(artistUuid, yearUuid);
+  return useMemo(
+    () => mergeNetworkBackedResults({ yearShows, artist }, 'yearShows'),
+    [yearShows, artist]
+  );
 };

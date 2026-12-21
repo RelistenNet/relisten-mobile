@@ -121,7 +121,7 @@ const SourcesList = ({
   const [filter, setFilter] = useState<TapeFilter>('All');
   const [offlineOnly, setOfflineOnly] = useState(false);
   const [favoritesOnly, setFavoritesOnly] = useState(false);
-  const offline = useOfflineCatalogUuids('source');
+  const downloaded = useOfflineCatalogUuids('source');
   const favorites = useFavoriteCatalogUuids('source');
   const recordings = useQuery(
     SourceRecording,
@@ -134,10 +134,10 @@ const SourcesList = ({
   );
   const { visible, chips, active, showSort } = tapeList(sources, recordings, sort, filter, {
     search,
-    offline: offlineOnly ? offline : undefined,
+    offline: offlineOnly ? downloaded : undefined,
     favorites: favoritesOnly ? favorites : undefined,
   });
-  const showOffline = offlineOnly || sources.some((s) => offline.has(s.uuid));
+  const showOffline = offlineOnly || sources.some((s) => downloaded.has(s.uuid));
   const showFavorites = favoritesOnly || sources.some((s) => favorites.has(s.uuid));
   function clearFilters() {
     setSearch('');
@@ -149,7 +149,7 @@ const SourcesList = ({
   useEffect(() => {
     scroll.current?.scrollTo({ y: -headerHeight, animated: false });
   }, [sort, filter, search, offlineOnly, favoritesOnly, headerHeight]);
-  const { loading, failed, showCached } = useRefreshContext();
+  const { loading, failed, offline, showCached } = useRefreshContext();
   const playerBottomScrollViewProps = usePlayerBottomScrollViewProps({
     contentInsetAdjustmentBehavior: props.contentInsetAdjustmentBehavior,
     contentContainerStyle: props.contentContainerStyle,
@@ -163,7 +163,9 @@ const SourcesList = ({
         onShowCached={sources.length ? showCached : undefined}
       />
     );
-  if (!show || !sources.length) return <LoadNotice />;
+  if (!show || !artist || (!sources.length && (failed || offline))) return <LoadNotice />;
+  if (!sources.length)
+    return <RelistenText className="p-4 text-center">No recordings available.</RelistenText>;
 
   return (
     <Animated.ScrollView

@@ -85,6 +85,7 @@ vi.mock('@/relisten/realm/network_backed_behavior_hooks', () => ({
   },
 }));
 
+import { NetworkBackedBehaviorFetchStrategy } from './network_backed_behavior';
 import { TodayShowsNetworkBackedBehavior, useTodayShows } from './models/shows/today_shows_repo';
 import { RelistenApiClient } from '@/relisten/api/client';
 import { encodeUuidCatalogId } from '@/relisten/api/catalog/identity';
@@ -980,13 +981,14 @@ describe('catalog Realm apply', () => {
         fetch: async () => new Response(JSON.stringify(yearWithShowsResource())),
       }),
     });
-    const openYear = () => {
+    const openYear = (fetchStrategy = NetworkBackedBehaviorFetchStrategy.StaleWhileRevalidate) => {
       const executor = new YearShowsNetworkBackedBehavior(
         realm,
         artistUuid,
         yearUuid,
         { isPlayableOffline: null },
-        false
+        false,
+        { fetchStrategy }
       ).sharedExecutor(api);
       executors.push(executor);
       return executor;
@@ -996,6 +998,11 @@ describe('catalog Realm apply', () => {
     expect(first.currentResults().isNetworkLoading).toBe(true);
     await first.refresh();
     expect(first.currentResults().errors).toBeUndefined();
+    // Migration and CarPlay can explicitly require the network answer.
+    expect(
+      openYear(NetworkBackedBehaviorFetchStrategy.NetworkAlwaysFirst).currentResults()
+        .isNetworkLoading
+    ).toBe(true);
     const reopened = openYear();
     expect(reopened.currentResults().isNetworkLoading).toBe(false);
     const refresh = reopened.refresh(true);

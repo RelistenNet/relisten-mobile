@@ -79,7 +79,7 @@ export function useSongShows(artistUuid: string, songId: string) {
   const realm = useRealm();
   const { apiClient } = useRelistenApi();
   const result = useNetworkOnlyResults(
-    `shows/song_shows:${artistUuid}:${songId}`,
+    `songShows:${artistUuid}:${songId}`,
     useCallback(
       (force: boolean) => fetchSongShows(realm, apiClient, artistUuid, songId, force),
       [realm, apiClient, artistUuid, songId]

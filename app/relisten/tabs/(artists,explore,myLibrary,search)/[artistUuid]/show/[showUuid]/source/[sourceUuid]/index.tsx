@@ -329,7 +329,7 @@ const SourceComponent = ({
   onStartSelection?: (sourceTrackUuid: string) => void;
   focusedTrackUuids?: ReadonlySet<string>;
 } & ScrollViewProps) => {
-  const { loading, failed, showCached } = useRefreshContext();
+  const { loading, failed, offline, showCached } = useRefreshContext();
   const { scrollRef, contentRef, attachFocusedRow } = useScrollFocusedRowIntoView();
   const downloadedOnly = useShouldQueueOnlyDownloadedTracks();
   const playerBottomScrollViewProps = usePlayerBottomScrollViewProps({
@@ -342,7 +342,7 @@ const SourceComponent = ({
     return (
       <ListLoadingIndicator layout="track" onShowCached={selectedSource ? showCached : undefined} />
     );
-  if (!show || !artist || (failed && !selectedSource)) return <LoadNotice />;
+  if (!show || !artist || ((offline || failed) && !selectedSource)) return <LoadNotice />;
 
   if (!selectedSource) {
     return <UnavailableRecording show={show} />;
