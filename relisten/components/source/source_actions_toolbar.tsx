@@ -8,6 +8,7 @@ type SourceActionsToolbarProps = {
   isFavorite: boolean;
   isRemovingDownloads: boolean;
   onAddToPlaylist: () => void;
+  onDetails: () => void;
   onDownload: () => void;
   onFavorite: () => void;
   onPlay: () => void;
@@ -23,6 +24,7 @@ export function SourceActionsToolbar({
   isFavorite,
   isRemovingDownloads,
   onAddToPlaylist,
+  onDetails,
   onDownload,
   onFavorite,
   onPlay,
@@ -90,6 +92,9 @@ export function SourceActionsToolbar({
           </Stack.Toolbar.MenuAction>
         </Stack.Toolbar.Menu>
         <Stack.Toolbar.Menu inline>
+          <Stack.Toolbar.MenuAction icon={nativeMenuIcons.info} onPress={onDetails}>
+            Recording Details
+          </Stack.Toolbar.MenuAction>
           <Stack.Toolbar.MenuAction icon={nativeMenuIcons.switchSource} onPress={onSwitchSource}>
             Switch Source
           </Stack.Toolbar.MenuAction>

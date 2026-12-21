@@ -9,7 +9,7 @@ import React, { useState } from 'react';
 import { useObject } from '@/relisten/realm/schema';
 import { SourceRecording } from '@/relisten/realm/models/catalog';
 import { Source } from '@/relisten/realm/models/source';
-import { useGroupSegment } from '@/relisten/util/routes';
+import { type RelistenTabGroupSegment, useGroupSegment } from '@/relisten/util/routes';
 import dayjs from 'dayjs';
 import { openBrowserAsync } from 'expo-web-browser';
 import { showToast } from '@/relisten/components/toast';
@@ -186,6 +186,17 @@ export function RecordingText({ text }: { text: string }) {
   );
 }
 
+export function recordingDetailsHref(source: Source, groupSegment: RelistenTabGroupSegment): Href {
+  return {
+    pathname: `/relisten/tabs/${groupSegment}/[artistUuid]/show/[showUuid]/source/[sourceUuid]/source_details`,
+    params: {
+      artistUuid: source.artistUuid,
+      showUuid: source.showUuid,
+      sourceUuid: source.uuid,
+    },
+  };
+}
+
 export function RecordingOverview({
   source,
   favorite,
@@ -204,20 +215,9 @@ export function RecordingOverview({
   const provider = recordingProvider(links, source.upstreamIdentifier);
   const recording = useObject(SourceRecording, source.uuid);
   const { kind, fields, excerpt, notes } = recordingPreview(source, provider.isArchive, recording);
-  const trackCount = source.sourceSets.reduce((total, set) => total + set.sourceTracks.length, 0);
   const { fontScale, width } = useWindowDimensions();
   const stacked = width / fontScale < 350;
-  const details: Href | undefined =
-    variant === 'summary'
-      ? {
-          pathname: `/relisten/tabs/${groupSegment}/[artistUuid]/show/[showUuid]/source/[sourceUuid]/source_details`,
-          params: {
-            artistUuid: source.artistUuid,
-            showUuid: source.showUuid,
-            sourceUuid: source.uuid,
-          },
-        }
-      : undefined;
+  const details = variant === 'summary' ? recordingDetailsHref(source, groupSegment) : undefined;
   const preview = notes || excerpt;
   if (details && preview) fields.push(['Notes', preview]);
   const summary = [
@@ -228,7 +228,6 @@ export function RecordingOverview({
     selected && 'selected',
     favorite && 'favorite',
     downloaded && 'downloaded',
-    `${trackCount} track${trackCount === 1 ? '' : 's'}`,
   ]
     .filter(Boolean)
     .join(', ');
@@ -267,23 +266,22 @@ export function RecordingOverview({
           </RelistenText>
         )}
       </View>
-      <View className="flex-row items-center pt-1">
-        <View className={stacked ? 'flex-1 flex-row items-center' : labelColumn}>
-          {stacked && reviews}
-          {(favorite || downloaded) && (
-            <View className="flex-row items-center gap-1">
-              {favorite && (
-                <MaterialCommunityIcons name="cards-heart" size={16} color={colors.blue['200']} />
-              )}
-              {downloaded && <SourceTrackSucceededIndicator size={16} />}
-            </View>
-          )}
+      {(stacked || favorite || downloaded || attribution) && (
+        <View className="flex-row items-center pt-1">
+          <View className={stacked ? 'flex-1 flex-row items-center gap-1' : labelColumn}>
+            {stacked && reviews}
+            {(favorite || downloaded) && (
+              <View className="flex-row items-center gap-1">
+                {favorite && (
+                  <MaterialCommunityIcons name="cards-heart" size={16} color={colors.blue['200']} />
+                )}
+                {downloaded && <SourceTrackSucceededIndicator size={16} />}
+              </View>
+            )}
+          </View>
+          {!stacked && attribution}
         </View>
-        {!stacked && <View className="flex-1">{attribution}</View>}
-        <RelistenText className="text-sm text-gray-300">
-          <Plur word="track" count={trackCount} />
-        </RelistenText>
-      </View>
+      )}
       {stacked && attribution}
       <View className="h-2" />
       {fields.map(([label, value]) => (
@@ -295,39 +293,17 @@ export function RecordingOverview({
           details={details}
         />
       ))}
-      {details ? (
-        <View className={stacked ? 'items-start' : 'flex-row items-center py-1'}>
-          <Link href={details} asChild>
-            <TouchableOpacity
-              accessibilityRole="link"
-              accessibilityLabel="Recording details"
-              className={
-                stacked
-                  ? 'min-h-[44px] justify-center'
-                  : `min-h-[44px] justify-center ${labelColumn}`
-              }
-            >
-              <RelistenText className="font-medium text-gray-100">
-                Details
-                <RecordingDisclosure />
-              </RelistenText>
-            </TouchableOpacity>
-          </Link>
-          <SourceLink {...provider} compact />
-        </View>
-      ) : (
-        <View className={stacked ? 'pb-4' : 'pl-24 pb-4'}>
-          <SourceLink {...provider} />
-          <UpdatedDate updatedAt={source.updatedAt} />
-        </View>
-      )}
+      <View className={stacked ? 'items-start' : 'items-start pl-24'}>
+        <SourceLink {...provider} compact={!!details} />
+        {!details && <UpdatedDate updatedAt={source.updatedAt} />}
+      </View>
     </View>
   );
 }
 
 function UpdatedDate({ updatedAt }: { updatedAt: Date }) {
   return (
-    <RelistenText className="text-xs text-gray-400">
+    <RelistenText className="pb-4 text-xs text-gray-400">
       Updated {dayjs(updatedAt).format('YYYY-MM-DD')}
     </RelistenText>
   );

@@ -109,6 +109,10 @@ export const nativeMenuIcons = {
     ios: 'heart',
     android: import('@expo/material-symbols/favorite.xml'),
   }),
+  info: Icon.select({
+    ios: 'info.circle',
+    android: import('@expo/material-symbols/info.xml'),
+  }),
   more: Icon.select({
     ios: 'ellipsis.circle',
     android: import('@expo/material-symbols/more_vert.xml'),

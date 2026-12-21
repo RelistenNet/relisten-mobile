@@ -45,6 +45,7 @@ import Flex from '@/relisten/components/flex';
 import { log } from '@/relisten/util/logging';
 import {
   RecordingOverview,
+  recordingDetailsHref,
   SourceFooter,
   sourceActionHitSlop,
 } from '@/relisten/components/source/source_components';
@@ -280,6 +281,7 @@ export default function Page() {
           canDownload={canDownloadSelectedSource}
           canPlay={canPlaySelectedSource}
           onAddToPlaylist={addShowToPlaylist}
+          onDetails={() => router.push(recordingDetailsHref(selectedSource, groupSegment))}
           onDownload={downloadShow}
           onFavorite={selectedSourceFavorite.toggleFavorite}
           onPlay={playEntireShow}
