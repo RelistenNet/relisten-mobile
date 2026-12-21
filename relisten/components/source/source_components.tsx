@@ -270,7 +270,7 @@ export function RecordingOverview({
           </RelistenText>
         )}
       </View>
-      <View className="flex-row items-center gap-2 pb-2 pt-1">
+      <View className="flex-row items-center justify-between gap-2 pb-2 pt-1">
         <View className={stacked ? 'flex-1 flex-row items-center' : labelColumn}>
           {stacked && <View className="shrink">{reviews}</View>}
           {(favorite || downloaded) && (
@@ -282,7 +282,7 @@ export function RecordingOverview({
             </View>
           )}
         </View>
-        <RelistenText className="ml-auto text-sm text-gray-300">
+        <RelistenText className="text-sm text-gray-300">
           <Plur word="track" count={trackCount} />
         </RelistenText>
       </View>
