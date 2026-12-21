@@ -649,6 +649,16 @@ describe('catalog Realm apply', () => {
     }
   );
 
+  it('shows the first trending cards as soon as loading ends', async () => {
+    realm.write(() => seedArtistAndYear(realm));
+    const tray = new ShowsByMomentumNetworkBackedBehavior(realm, artistUuid);
+    const api = catalogApi(async () => Response.json([showSummaryResource()]));
+    const executor = tray.sharedExecutor(api);
+    executors.push(executor);
+    const ready = await executor.start().firstMatch((result) => !result.isNetworkLoading);
+    expect(ready.data.map((show) => show.uuid)).toEqual([showUuid]);
+  });
+
   it('replaces trending cards in response order without deleting other cached shows', async () => {
     const stale = { ...showSummaryResource({ sourceCount: 1 }), popularity: popularityResource() };
     const current = { ...stale, source_count: 11 };

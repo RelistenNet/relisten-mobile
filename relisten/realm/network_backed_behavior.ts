@@ -231,7 +231,7 @@ export class NetworkBackedBehaviorExecutor<TLocalData, TApiData> {
       this.errors = [{ error: cause, message: cause.message }];
       if (!this.tornDown) failedRequests(this.behavior.realm).add(this.refresh);
     } finally {
-      if (generation === this.refreshGeneration) {
+      if (generation === this.refreshGeneration && !this.behavior.realm.isClosed) {
         this.isNetworkLoading = false;
         this.buildAndEmit();
       }
