@@ -65,13 +65,6 @@ export interface NetworkBackedBehaviorOptions {
 
 const logger = log.extend('NetworkBackedBehaviorExecutor');
 
-export const defaultNetworkLoadingValue = (
-  fetchStrategy: NetworkBackedBehaviorFetchStrategy,
-  dataExists: boolean
-) => {
-  return fetchStrategy === NetworkBackedBehaviorFetchStrategy.NetworkAlwaysFirst || !dataExists;
-};
-
 export class NetworkBackedResultValueStream<TLocalData> extends EmittableValueStream<
   NetworkBackedResults<TLocalData>
 > {
@@ -107,18 +100,16 @@ export class NetworkBackedBehaviorExecutor<TLocalData, TApiData> {
   ) {
     this.localData = this.behavior.createLocalUpdatingResults();
 
-    const dataExists = this.behavior.isLocalDataShowable(this.localData.currentValue);
     const { browseKey, realm, fetchStrategy } = behavior;
-    if (fetchStrategy === NetworkBackedBehaviorFetchStrategy.LocalOnly) {
-      this.isNetworkLoading = false;
-    } else if (
-      browseKey &&
-      fetchStrategy === NetworkBackedBehaviorFetchStrategy.StaleWhileRevalidate
-    ) {
+    const hasData = behavior.isLocalDataShowable(this.localData.currentValue);
+    // Other endpoints can populate these rows before this list has ever loaded.
+    if (browseKey && fetchStrategy === NetworkBackedBehaviorFetchStrategy.StaleWhileRevalidate) {
       const previous = realm.objectForPrimaryKey(BrowseLoad, browseKey);
-      this.isNetworkLoading = !previous || (previous.hasResults && !dataExists);
+      this.isNetworkLoading = !previous || (previous.hasResults && !hasData);
     } else {
-      this.isNetworkLoading = defaultNetworkLoadingValue(fetchStrategy, dataExists);
+      this.isNetworkLoading =
+        fetchStrategy === NetworkBackedBehaviorFetchStrategy.NetworkAlwaysFirst ||
+        (fetchStrategy !== NetworkBackedBehaviorFetchStrategy.LocalOnly && !hasData);
     }
 
     this.output = new NetworkBackedResultValueStream<TLocalData>(this.buildResult());
