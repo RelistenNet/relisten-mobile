@@ -2,14 +2,7 @@ import type { RecordingKind } from '@/relisten/realm/models/recording_kind';
 import { MaterialCommunityIcons } from '@expo/vector-icons';
 import colors from 'tailwindcss/colors';
 import { SourceTrackSucceededIndicator } from '@/relisten/components/source/source_track_offline_indicator';
-import {
-  Clipboard,
-  PixelRatio,
-  TouchableOpacity,
-  View,
-  Text,
-  useWindowDimensions,
-} from 'react-native';
+import { Clipboard, TouchableOpacity, View, Text, useWindowDimensions } from 'react-native';
 import { RelistenText } from '@/relisten/components/relisten_text';
 import { Link, type Href } from 'expo-router';
 import React, { useState } from 'react';
@@ -97,28 +90,32 @@ function RecordingField({
   details?: Href;
 }) {
   const [overflow, setOverflow] = useState(false);
-  const measuring = details && !overflow;
   return (
     <View className={stacked ? 'py-1' : 'flex-row pb-1'}>
       <View className={stacked ? 'pb-1' : labelColumn}>
         <RelistenText className="text-sm leading-5 text-gray-300">{label}</RelistenText>
       </View>
       <View className={stacked ? 'flex-row items-end' : 'flex-1 flex-row items-end'}>
-        {/* Measure a third line for More, keeping only two 20-point lines visible. */}
-        <View
-          className="flex-1 overflow-hidden"
-          style={measuring ? { maxHeight: 40 * PixelRatio.getFontScale() } : undefined}
-        >
+        <View className="flex-1">
           <RelistenText
             className="leading-5"
             selectable={!details}
-            numberOfLines={details ? (overflow ? 2 : 3) : undefined}
-            onTextLayout={
-              measuring ? ({ nativeEvent }) => setOverflow(nativeEvent.lines.length > 2) : undefined
-            }
+            numberOfLines={details ? 2 : undefined}
           >
             {value}
           </RelistenText>
+          {/* iOS reports only visible lines. Measure one extra without moving the rows below. */}
+          {details && !overflow && (
+            <RelistenText
+              accessible={false}
+              pointerEvents="none"
+              className="absolute inset-x-0 top-0 leading-5 opacity-0"
+              numberOfLines={3}
+              onTextLayout={({ nativeEvent }) => setOverflow(nativeEvent.lines.length > 2)}
+            >
+              {value}
+            </RelistenText>
+          )}
         </View>
         {overflow && details && (
           <Link href={details} asChild>
