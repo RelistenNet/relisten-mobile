@@ -156,7 +156,7 @@ function spokenDuration(seconds: number) {
 
 function RecordingBadge({ kind }: { kind: RecordingKind }) {
   return (
-    <View className="rounded-full bg-white/10 px-2 py-0.5">
+    <View className="rounded-full bg-white/10 px-1.5 py-0.5">
       <RelistenText
         accessibilityLabel={recordingLabels[kind]}
         className="text-xs font-semibold text-gray-100"
@@ -253,12 +253,12 @@ export function RecordingOverview({
             accessibilityLabel={summary}
             className={stacked ? 'items-start' : labelColumn}
           >
-            <View className="flex-row items-center gap-0.5">
+            <View className="flex-row items-center" style={{ gap: 6 }}>
+              {kind && <RecordingBadge kind={kind} />}
               {favorite && (
                 <MaterialCommunityIcons name="cards-heart" size={14} color={colors.blue['200']} />
               )}
               {downloaded && <SourceTrackSucceededIndicator size={14} />}
-              {kind && <RecordingBadge kind={kind} />}
             </View>
           </View>
           {!stacked && reviews}
