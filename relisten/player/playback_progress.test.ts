@@ -342,6 +342,15 @@ describe('native requests and confirmation', () => {
     expect(player.queue.displayedTrack).toBe(minglewood);
   });
 
+  it('starts a replacement queue at the linked file and timestamp', async () => {
+    player.queue.replaceQueue([minglewood, loser], 1, { resetShuffle: true, startSeconds: 90 });
+    await vi.advanceTimersByTimeAsync(0);
+    expect(scenario.lastNativePlay).toMatchObject({
+      entryId: loser.identifier,
+      startTimeMs: 90000,
+    });
+  });
+
   it('keeps a new queue’s requested track selected when its first play stops before starting', async () => {
     player.queue.replaceQueue([minglewood, loser], 1);
     await vi.advanceTimersByTimeAsync(0);

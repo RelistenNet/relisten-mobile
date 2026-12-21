@@ -14,10 +14,10 @@ import { Show } from '@/relisten/realm/models/show';
 import { useFullShowWithSelectedSource } from '@/relisten/realm/models/show_repo';
 import { useScrollFocusedRowIntoView } from '@/relisten/components/source/use_scroll_focused_row';
 import { Source } from '@/relisten/realm/models/source';
-import { SourceTrack } from '@/relisten/realm/models/source_track';
+import type { SourceTrack } from '@/relisten/realm/models/source_track';
 import { RelistenBlue } from '@/relisten/relisten_blue';
 import { MaterialIcons } from '@expo/vector-icons';
-import { Link, Stack, useLocalSearchParams, useRouter } from 'expo-router';
+import { Link, Stack, useIsFocused, useLocalSearchParams, useRouter } from 'expo-router';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { List as ListContentLoader } from 'react-content-loader/native';
 import {
@@ -70,8 +70,15 @@ export default function Page() {
   // `playTrackUuid` starts playback at a file. A search result instead sends
   // `focusTrackUuid`, which only scrolls to the file and highlights it, and
   // `exactSource`, so a gone recording reads as unavailable.
-  const { showUuid, sourceUuid, playTrackUuid, focusTrackUuid, exactSource, preferOffline } =
-    useLocalSearchParams();
+  const {
+    showUuid,
+    sourceUuid,
+    playTrackUuid,
+    startSeconds,
+    focusTrackUuid,
+    exactSource,
+    preferOffline,
+  } = useLocalSearchParams();
   const focusedTrackUuids = useMemo(
     () =>
       typeof focusTrackUuid === 'string' && focusTrackUuid ? new Set([focusTrackUuid]) : undefined,
@@ -80,7 +87,8 @@ export default function Page() {
   const router = useRouter();
   const groupSegment = useGroupSegment();
 
-  const [hasAutoplayed, setHasAutoplayed] = useState(false);
+  const focused = useIsFocused();
+  const hasAutoplayed = useRef(false);
   const [isRemovingDownloads, setIsRemovingDownloads] = useState(false);
   const [selectedTrackUuids, setSelectedTrackUuids] = useState<ReadonlySet<string> | null>(null);
   const playlistsEnabled = usePlaylistsEnabled();
@@ -106,29 +114,25 @@ export default function Page() {
     selectedSource?.uuid ?? '__missing__'
   );
 
-  const playShow = ((sourceTrack?: SourceTrack) => {
-    if (!sourceTrack || !sourceTrack.uuid || !selectedSource) {
-      logger.warn(
-        `Missing value when trying to play source track: sourceTrack=${sourceTrack} sourceUuid=${sourceUuid} uuid=${sourceTrack?.uuid} artist=${artist} show=${show} selectedSource=${selectedSource}`
-      );
-      return;
-    }
+  function playFrom(trackUuid: string, seconds = 0) {
+    if (!selectedSource) return false;
+    const tracks = getQueueableSourceTracks(selectedSource, downloadedOnly);
+    const index = tracks.findIndex((track) => track.uuid === trackUuid);
+    if (index < 0) return false;
 
-    const showTracks = getQueueableSourceTracks(selectedSource, downloadedOnly);
-
-    const trackIndex = Math.max(
-      showTracks.findIndex((st) => st.uuid === sourceTrack?.uuid),
-      0
+    const duration = tracks[index].duration;
+    const startSeconds = seconds > 0 && seconds < (duration || Infinity) ? seconds : undefined;
+    player.queue.replaceQueue(
+      tracks.map((track) => PlayerQueueTrack.fromSourceTrack(track)),
+      index,
+      { resetShuffle: true, startSeconds }
     );
+    return true;
+  }
 
-    if (showTracks.length > 0) {
-      player.queue.replaceQueue(
-        showTracks.map((t) => PlayerQueueTrack.fromSourceTrack(t)),
-        trackIndex,
-        { resetShuffle: true }
-      );
-    }
-  }) satisfies PlayShow;
+  const playShow: PlayShow = (track) => {
+    if (track) playFrom(track.uuid);
+  };
 
   const downloadShow = () => {
     if (!selectedSource) {
@@ -216,28 +220,9 @@ export default function Page() {
   };
 
   useEffect(() => {
-    if (!selectedSource || hasAutoplayed) {
-      return;
-    }
-
-    for (const track of getQueueableSourceTracks(selectedSource, downloadedOnly)) {
-      if (track.uuid === playTrackUuid) {
-        playShow(track);
-
-        // Prevent autoplaying again if they switch sources and switch back
-        setHasAutoplayed(true);
-        break;
-      }
-    }
-  }, [
-    hasAutoplayed,
-    downloadedOnly,
-    playTrackUuid,
-    playShow,
-    selectedSource,
-    setHasAutoplayed,
-    show,
-  ]);
+    if (!focused || hasAutoplayed.current || typeof playTrackUuid !== 'string') return;
+    hasAutoplayed.current = playFrom(playTrackUuid, Number(startSeconds));
+  }, [focused, playTrackUuid, startSeconds, playFrom]);
 
   const addShowToPlaylist = () => {
     if (!selectedSource) return;

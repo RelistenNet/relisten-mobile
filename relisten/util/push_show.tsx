@@ -13,6 +13,7 @@ export interface PushShowOptions {
   showUuid: string;
   sourceUuid?: string;
   playTrackUuid?: string;
+  startSeconds?: number;
   /** Scrolls to and highlights this track without playing it. Needs `sourceUuid`. */
   focusTrackUuid?: string;
 
@@ -43,6 +44,7 @@ function showHref(
     showUuid,
     sourceUuid,
     playTrackUuid,
+    startSeconds,
     focusTrackUuid,
     overrideGroupSegment,
     downloadedOnly,
@@ -73,6 +75,7 @@ function showHref(
         showUuid,
         sourceUuid,
         playTrackUuid,
+        startSeconds,
         focusTrackUuid,
       },
     };

@@ -329,7 +329,7 @@ export class RelistenPlayerQueue {
   replaceQueue(
     newQueue: PlayerQueueTrack[],
     playingTrackAtIndex: number | undefined,
-    options?: { resetShuffle?: boolean }
+    options?: { resetShuffle?: boolean; startSeconds?: number }
   ) {
     this.player.cancelPendingPlayRequests('replaceQueue');
     // Replacing a queue invalidates native callbacks, including reused entry objects.
@@ -349,7 +349,7 @@ export class RelistenPlayerQueue {
     }
 
     if (playingTrackAtIndex !== undefined) {
-      this.player.playTrackAtIndex(playingTrackAtIndex);
+      this.player.playTrackAtIndex(playingTrackAtIndex, options?.startSeconds);
     } else {
       // No selection yet: the caller starts playback next (a shuffled start, a
       // timestamp link), or the queue is being cleared. Selecting the first
