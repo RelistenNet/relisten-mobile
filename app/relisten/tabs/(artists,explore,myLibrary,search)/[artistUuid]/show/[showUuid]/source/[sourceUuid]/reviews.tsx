@@ -1,45 +1,47 @@
+import { LoadNotice, RefreshContextProvider } from '@/relisten/components/refresh_context';
+import { ListLoadingIndicator } from '@/relisten/components/list_loading_indicator';
 import { SourceReviewResource as SourceReview } from '@/relisten/api/catalog/resources';
 import { RelistenFlatList } from '@/relisten/components/relisten_flat_list';
 import { RelistenText } from '@/relisten/components/relisten_text';
 import { ScrollScreen } from '@/relisten/components/screens/ScrollScreen';
 import { useSourceReviews } from '@/relisten/realm/models/source_repo';
-import { RelistenBlue } from '@/relisten/relisten_blue';
 import { memo } from '@/relisten/util/memo';
 import dayjs from 'dayjs';
 import { Stack, useLocalSearchParams } from 'expo-router';
-import { List as ListContentLoader } from 'react-content-loader/native';
 import { View } from 'react-native';
 
 export default function Page() {
   const { sourceUuid } = useLocalSearchParams();
-  const { isNetworkLoading, data } = useSourceReviews(sourceUuid as string);
+  const results = useSourceReviews(sourceUuid as string);
+  const { data } = results;
   const title = data ? `${data.length} Reviews` : 'Reviews';
 
-  if (isNetworkLoading || !data) {
-    return (
-      <>
-        <Stack.Screen options={{ title }} />
-        <View className="w-full p-4">
-          <ListContentLoader
-            backgroundColor={RelistenBlue[800]}
-            foregroundColor={RelistenBlue[700]}
-          />
-        </View>
-      </>
-    );
-  }
-
   return (
-    <>
+    <RefreshContextProvider networkBackedResults={results}>
       <Stack.Screen options={{ title }} />
       <ScrollScreen>
-        <RelistenFlatList
-          data={data}
-          renderItem={({ item }) => <ReviewItem review={item} />}
-          className="w-full flex-1"
-        />
+        {results.isNetworkLoading ? (
+          <ListLoadingIndicator />
+        ) : !data ? (
+          <LoadNotice />
+        ) : (
+          <RelistenFlatList
+            data={data}
+            pullToRefresh
+            ListHeaderComponent={
+              results.errors ? <LoadNotice hasRows={!!data.length} /> : undefined
+            }
+            ListEmptyComponent={
+              results.errors ? undefined : (
+                <RelistenText className="p-4">No reviews yet.</RelistenText>
+              )
+            }
+            renderItem={({ item }) => <ReviewItem review={item} />}
+            className="w-full flex-1"
+          />
+        )}
       </ScrollScreen>
-    </>
+    </RefreshContextProvider>
   );
 }
 

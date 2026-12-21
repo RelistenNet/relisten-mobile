@@ -5,59 +5,53 @@ import { useRelistenApi } from '../api/context';
 import { NetworkBackedBehavior } from './network_backed_behavior';
 import { NetworkBackedResults } from './network_backed_results';
 
-/** Network-only data is scoped to the current request and never reconstructed from Realm. */
-export function useNetworkOnlyResults<TApiData>(
-  fetchFromNetwork: (force?: boolean) => Promise<RelistenApiResponse<TApiData | undefined>>
-): NetworkBackedResults<TApiData | undefined> {
+function requestError(error: unknown): Partial<RelistenApiResponse<never>> {
+  const cause = error instanceof Error ? error : new Error(String(error));
+  return { error: { error: cause, message: cause.message } };
+}
+
+/** Keep the last successful public selections for back navigation, only while online. */
+export function useNetworkOnlyResults<T>(
+  key: string,
+  fetchFromNetwork: (force: boolean) => Promise<RelistenApiResponse<T | undefined>>
+): NetworkBackedResults<T | undefined> {
+  const { selections } = useRelistenApi();
+  const online = useShouldMakeNetworkRequests();
   const generation = useRef(0);
   const [state, setState] = useState<{
-    request: typeof fetchFromNetwork;
-    data?: TApiData;
+    key: string;
+    data?: T;
     errors?: RelistenApiClientError[];
-    isNetworkLoading: boolean;
-  }>({ request: fetchFromNetwork, isNetworkLoading: true });
+  }>();
 
   const refresh = useCallback(
-    (force = true) => {
+    async (force = true) => {
+      if (!online) return;
       const current = ++generation.current;
-      setState((state) => ({
-        ...state,
-        request: fetchFromNetwork,
-        data: state.request === fetchFromNetwork ? state.data : undefined,
-        isNetworkLoading: true,
+      const cached = () => selections.get(key) as T | undefined;
+      setState((previous) => ({
+        key,
+        data: cached() ?? (previous?.key === key ? previous.data : undefined),
       }));
-      return Promise.resolve()
-        .then(async () => {
-          let response = await fetchFromNetwork(force);
-          // Another screen can force a newer request for this same resource.
-          // Join that request so this screen also receives its online selection.
-          while (response.superseded && generation.current === current) {
-            response = await fetchFromNetwork(false);
-          }
-          return response;
-        })
-        .then(
-          (response) => {
-            if (generation.current !== current || response.superseded) return;
-            setState({
-              request: fetchFromNetwork,
-              data: response.data,
-              errors: response.error ? [response.error] : undefined,
-              isNetworkLoading: false,
-            });
-          },
-          (error: unknown) => {
-            if (generation.current !== current) return;
-            const cause = error instanceof Error ? error : new Error(String(error));
-            setState({
-              request: fetchFromNetwork,
-              errors: [{ error: cause, message: cause.message }],
-              isNetworkLoading: false,
-            });
-          }
-        );
+      let response = await fetchFromNetwork(force).catch(requestError);
+      // Join a newer request forced by another screen.
+      while (response.superseded && current === generation.current) {
+        response = await fetchFromNetwork(false).catch(requestError);
+      }
+      if (current !== generation.current) return;
+      const { data, error } = response;
+      if (data !== undefined) {
+        selections.delete(key);
+        selections.set(key, data);
+        if (selections.size > 24) selections.delete(selections.keys().next().value!);
+      }
+      setState((previous) => ({
+        key,
+        data: data ?? cached() ?? previous?.data,
+        errors: error ? [error] : undefined,
+      }));
     },
-    [fetchFromNetwork]
+    [fetchFromNetwork, key, online, selections]
   );
 
   useEffect(() => {
@@ -67,12 +61,13 @@ export function useNetworkOnlyResults<TApiData>(
     };
   }, [refresh]);
 
-  if (state.request !== fetchFromNetwork)
-    return { data: undefined, isNetworkLoading: true, refresh };
+  if (!online) return { data: undefined, isNetworkLoading: false, refresh };
+  const result = state?.key === key ? state : undefined;
+  const data = result?.data ?? (selections.get(key) as T | undefined);
   return {
-    data: state.data,
-    errors: state.errors,
-    isNetworkLoading: state.isNetworkLoading,
+    data,
+    errors: result?.errors,
+    isNetworkLoading: data === undefined && !result?.errors,
     refresh,
   };
 }

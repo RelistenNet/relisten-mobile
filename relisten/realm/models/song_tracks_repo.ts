@@ -14,7 +14,6 @@ import { useArtist } from './artist_repo';
 import { fetchSongShows } from './shows/song_shows_repo';
 import { SongItem } from './song_view';
 import { SourceTrack } from './source_track';
-import { useShouldMakeNetworkRequests } from '@/relisten/util/netinfo';
 
 export interface SongTracks {
   song: SongItem | null;
@@ -53,15 +52,13 @@ export async function fetchSongTracks(
 export function useSongTracks(artistUuid: string, songId: string) {
   const realm = useRealm();
   const { apiClient } = useRelistenApi();
-  const online = useShouldMakeNetworkRequests();
-  const fetch = useCallback(
-    (force = false) => {
-      if (!online) return Promise.resolve({ type: RelistenApiResponseType.Offline });
-      return fetchSongTracks(realm, apiClient, artistUuid, songId, force);
-    },
-    [realm, apiClient, artistUuid, songId, online]
+  const result = useNetworkOnlyResults(
+    `song_tracks:${artistUuid}:${songId}`,
+    useCallback(
+      (force: boolean) => fetchSongTracks(realm, apiClient, artistUuid, songId, force),
+      [realm, apiClient, artistUuid, songId]
+    )
   );
-  const result = useNetworkOnlyResults<SongTracks>(fetch);
   return { ...result, data: result.data ?? EMPTY_SONG_TRACKS };
 }
 export function useArtistSongTracks(artistUuid: string, songId: string) {

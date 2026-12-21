@@ -9,9 +9,12 @@ export function useSourceReviews(
 ): NetworkBackedResults<SourceReviewResource[] | undefined> {
   const { apiClient } = useRelistenApi();
 
-  const apiCall = useCallback(() => {
-    return apiClient.sourceReviews(sourceUuid);
-  }, [apiClient, sourceUuid]);
+  const apiCall = useCallback(
+    (force: boolean) => {
+      return apiClient.sourceReviews(sourceUuid, { force });
+    },
+    [apiClient, sourceUuid]
+  );
 
-  return useNetworkOnlyResults(apiCall);
+  return useNetworkOnlyResults(`reviews:${sourceUuid}`, apiCall);
 }

@@ -23,7 +23,7 @@ export default function CollectionYearPage() {
     [results.data]
   );
   const selected = artists.has(artist) ? artist : '';
-  if (!results.data) return <CollectionStatus results={results} />;
+  if (!results.data) return <CollectionStatus shows results={results} />;
 
   return (
     <RefreshContextProvider networkBackedResults={results}>

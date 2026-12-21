@@ -5,9 +5,18 @@ import { RelistenText } from '@/relisten/components/relisten_text';
 import type { NetworkBackedResults } from '@/relisten/realm/network_backed_results';
 import { useShouldMakeNetworkRequests } from '@/relisten/util/netinfo';
 
-export function CollectionStatus({ results }: { results: NetworkBackedResults<unknown> }) {
+export function CollectionStatus({
+  results,
+  rows,
+  shows,
+}: {
+  results: NetworkBackedResults<unknown>;
+  rows?: number;
+  shows?: boolean;
+}) {
   const online = useShouldMakeNetworkRequests();
-  if (results.isNetworkLoading) return <ListLoadingIndicator />;
+  if (results.isNetworkLoading)
+    return <ListLoadingIndicator rows={rows} layout={shows ? 'show' : 'compact'} />;
 
   return (
     <View className="flex-1 items-center justify-center gap-4 px-4">

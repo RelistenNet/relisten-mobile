@@ -83,9 +83,8 @@ export function useArtistList(artists: NetworkBackedResults<Realm.Results<Artist
   );
 
   // A missing or failed collections endpoint must not hide the artist list.
-  const refresh = (force?: boolean) => {
-    artists.refresh(force);
-    collections.refresh(force);
+  const refresh = async (force?: boolean) => {
+    await Promise.all([artists.refresh(force), collections.refresh(force)]);
   };
 
   return { ...artists, collectionRows, refresh };

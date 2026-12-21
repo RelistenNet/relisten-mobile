@@ -19,9 +19,7 @@ export default function Page() {
   const results = useArtistSongShows(String(artistUuid), String(songUuid));
   const songResult = results.data.song;
   const { song, shows } = songResult;
-  const visibleResults = songResult.isAvailable ? { ...results, errors: undefined } : results;
-  const isLoading =
-    results.isNetworkLoading || (!songResult.isAvailable && !results.errors?.length);
+  const isLoading = results.isNetworkLoading;
 
   useEffect(() => {
     navigation.setOptions({
@@ -46,7 +44,7 @@ export default function Page() {
   return (
     <View style={{ flex: 1, width: '100%' }}>
       {song && <FavoriteHeaderButtons favorite={song.favorite} />}
-      <RefreshContextProvider networkBackedResults={visibleResults}>
+      <RefreshContextProvider networkBackedResults={results}>
         <DisappearingHeaderScreen
           ScrollableComponent={ShowListContainer}
           isLoading={isLoading}

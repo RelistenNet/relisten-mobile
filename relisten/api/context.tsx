@@ -13,11 +13,18 @@ import {
 } from '@/relisten/accounts/account_context';
 
 export const RelistenApiContext = React.createContext<
-  { apiClient: RelistenApiClient; playbackHistoryReporter: PlaybackHistoryReporter } | undefined
+  | {
+      apiClient: RelistenApiClient;
+      playbackHistoryReporter: PlaybackHistoryReporter;
+      selections: Map<string, unknown>;
+    }
+  | undefined
 >(undefined);
 
 export const RelistenApiProvider: React.FC<PropsWithChildren> = ({ children }) => {
   const realm = useRealm();
+  // Public catalog selections can contain managed objects from this Realm.
+  const selections = useMemo(() => new Map<string, unknown>(), [realm]);
   const apiClient = useMemo(() => new RelistenApiClient(), []);
   const shouldMakeNetworkRequests = useShouldMakeNetworkRequests();
 
@@ -51,7 +58,7 @@ export const RelistenApiProvider: React.FC<PropsWithChildren> = ({ children }) =
   }, [playbackHistoryReporter, shouldMakeNetworkRequests, realm]);
 
   return (
-    <RelistenApiContext.Provider value={{ apiClient, playbackHistoryReporter }}>
+    <RelistenApiContext.Provider value={{ apiClient, playbackHistoryReporter, selections }}>
       {children}
     </RelistenApiContext.Provider>
   );

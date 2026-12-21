@@ -64,14 +64,13 @@ const filters: Filter<'year' | 'shows' | 'artists' | 'search', YearRow>[] = [
 export default function CollectionPage() {
   const { collectionUuid } = useLocalSearchParams<{ collectionUuid: string }>();
   const group = useGroupSegment();
-  const results = useCollection(collectionUuid);
-  const { summary, artists, years } = results.data;
-  if (!summary || !artists || !years) return <CollectionStatus results={results} />;
-
-  const rows = years.map((row) => ({ ...row, uuid: String(row.year) }));
+  const { summary, artists, years, results } = useCollection(collectionUuid);
+  const rows = (years.data ?? []).map((row) => ({ ...row, uuid: String(row.year) }));
   return (
     <RefreshContextProvider networkBackedResults={results}>
-      <Stack.Screen options={{ title: collectionTitle(summary) }} />
+      <Stack.Screen
+        options={{ title: summary.data ? collectionTitle(summary.data) : 'Collection' }}
+      />
       <FilteringProvider
         browse={{
           noun: 'year',
@@ -90,7 +89,19 @@ export default function CollectionPage() {
         <FilterableList
           data={[{ data: rows }]}
           ListHeaderComponent={
-            <CollectionHeader collectionUuid={collectionUuid} summary={summary} artists={artists} />
+            <>
+              {summary.data ? (
+                <CollectionDescription summary={summary.data} />
+              ) : (
+                <CollectionStatus results={summary} rows={2} />
+              )}
+              {artists.data ? (
+                <CollectionArtists collectionUuid={collectionUuid} artists={artists.data} />
+              ) : (
+                <CollectionStatus results={artists} rows={3} />
+              )}
+              <SectionHeader title="Years" />
+            </>
           }
           renderItem={({ item }) => (
             <Link
@@ -115,39 +126,40 @@ export default function CollectionPage() {
   );
 }
 
-function CollectionHeader({
+function CollectionDescription({ summary }: { summary: CollectionResource }) {
+  return (
+    <View className="px-4 py-3">
+      <RelistenText>{summary.description}</RelistenText>
+      {summary.links?.map((link) => (
+        <TouchableOpacity
+          key={link.url}
+          accessibilityRole="link"
+          className="pt-2"
+          onPress={() => openBrowserAsync(link.url)}
+        >
+          <RelistenLink className="font-semibold text-relisten-blue-400">{link.label}</RelistenLink>
+        </TouchableOpacity>
+      ))}
+      <RelistenText className="pt-2 text-gray-400">
+        <Plur word="show" count={summary.show_count} /> ·{' '}
+        <Plur word="artist" count={summary.artist_count} />
+      </RelistenText>
+    </View>
+  );
+}
+function CollectionArtists({
   collectionUuid,
-  summary,
   artists,
 }: {
   collectionUuid: string;
-  summary: CollectionResource;
   artists: CollectionArtist[];
 }) {
   const group = useGroupSegment();
   const hasMoreArtists = artists.length > TOP_ARTISTS;
 
+  if (!artists.length) return null;
   return (
     <View>
-      <View className="px-4 py-3">
-        <RelistenText>{summary.description}</RelistenText>
-        {summary.links?.map((link) => (
-          <TouchableOpacity
-            key={link.url}
-            accessibilityRole="link"
-            className="pt-2"
-            onPress={() => openBrowserAsync(link.url)}
-          >
-            <RelistenLink className="font-semibold text-relisten-blue-400">
-              {link.label}
-            </RelistenLink>
-          </TouchableOpacity>
-        ))}
-        <RelistenText className="pt-2 text-gray-400">
-          <Plur word="show" count={summary.show_count} /> ·{' '}
-          <Plur word="artist" count={summary.artist_count} />
-        </RelistenText>
-      </View>
       <SectionHeader
         title={hasMoreArtists ? 'Top Artists' : 'Artists'}
         seeAll={
@@ -166,7 +178,6 @@ function CollectionHeader({
           <CollectionArtistLink artist={artist} />
         </Fragment>
       ))}
-      <SectionHeader title="Years" />
     </View>
   );
 }

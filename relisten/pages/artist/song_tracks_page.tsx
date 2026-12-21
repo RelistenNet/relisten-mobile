@@ -26,9 +26,7 @@ export default function SongTracksPage() {
   const { artistUuid, songUuid } = useLocalSearchParams();
   const results = useArtistSongTracks(String(artistUuid), String(songUuid));
   const { artist, songTracks } = results.data;
-  const visibleResults = songTracks.isAvailable ? { ...results, errors: undefined } : results;
-  const isLoading =
-    results.isNetworkLoading || (!songTracks.isAvailable && !results.errors?.length);
+  const isLoading = results.isNetworkLoading;
 
   useEffect(() => {
     navigation.setOptions({
@@ -47,7 +45,7 @@ export default function SongTracksPage() {
   }
 
   return (
-    <RefreshContextProvider networkBackedResults={visibleResults}>
+    <RefreshContextProvider networkBackedResults={results}>
       {songTracks.song && <FavoriteHeaderButtons favorite={songTracks.song.favorite} />}
       <DisappearingHeaderScreen
         ScrollableComponent={TrackList}

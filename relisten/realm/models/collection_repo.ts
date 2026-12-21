@@ -1,13 +1,8 @@
 import { useCallback } from 'react';
 import type Realm from 'realm';
-import {
-  RelistenApiClient,
-  RelistenApiResponse,
-  RelistenApiResponseType,
-} from '@/relisten/api/client';
+import { RelistenApiClient, RelistenApiResponse } from '@/relisten/api/client';
 import { useRelistenApi } from '@/relisten/api/context';
 import { withResponseData } from '@/relisten/api/response_data';
-import { useShouldMakeNetworkRequests } from '@/relisten/util/netinfo';
 import { applyShowSummaries } from '../catalog_apply';
 import { keepRowsWithStoredArtists } from '../catalog_artists';
 import { useNetworkOnlyResults } from '../network_backed_behavior_hooks';
@@ -34,29 +29,26 @@ export async function fetchCollectionShows(
 }
 
 function useOnlineList<T>(
+  key: string,
   request: (api: RelistenApiClient, force: boolean) => Promise<RelistenApiResponse<T>>
 ) {
   const { apiClient } = useRelistenApi();
-  const online = useShouldMakeNetworkRequests();
   return useNetworkOnlyResults<T>(
-    useCallback(
-      (force = false) =>
-        online
-          ? request(apiClient, force)
-          : Promise.resolve({ type: RelistenApiResponseType.Offline }),
-      [apiClient, online, request]
-    )
+    key,
+    useCallback((force: boolean) => request(apiClient, force), [apiClient, request])
   );
 }
 
 export function useCollections() {
   return useOnlineList(
+    `collections`,
     useCallback((api: RelistenApiClient, force: boolean) => api.collections({ force }), [])
   );
 }
 
 export function useCollectionArtists(uuid: string) {
   return useOnlineList(
+    `performers:${uuid}`,
     useCallback(
       (api: RelistenApiClient, force: boolean) => api.collectionArtists(uuid, { force }),
       [uuid]
@@ -66,21 +58,29 @@ export function useCollectionArtists(uuid: string) {
 
 export function useCollection(uuid: string) {
   const summary = useOnlineList(
+    `collection:${uuid}`,
     useCallback((api: RelistenApiClient, force: boolean) => api.collection(uuid, { force }), [uuid])
   );
   const artists = useCollectionArtists(uuid);
   const years = useOnlineList(
+    `collectionYears:${uuid}`,
     useCallback(
       (api: RelistenApiClient, force: boolean) => api.collectionYears(uuid, { force }),
       [uuid]
     )
   );
-  return mergeNetworkBackedResults({ summary, artists, years });
+  return {
+    summary,
+    artists,
+    years,
+    results: mergeNetworkBackedResults({ years, summary, artists }),
+  };
 }
 
 export function useCollectionShows(uuid: string, year: number) {
   const realm = useRealm();
   return useOnlineList(
+    `collectionShows:${uuid}:${year}`,
     useCallback(
       (api: RelistenApiClient, force: boolean) =>
         fetchCollectionShows(realm, api, uuid, year, force),
