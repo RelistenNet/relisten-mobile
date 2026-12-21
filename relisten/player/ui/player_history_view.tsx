@@ -77,13 +77,6 @@ export function PlayerHistoryView() {
       )}
       <ListeningHistoryList
         adjustsForPlayerBottomBar={false}
-        ListEmptyComponent={
-          <View className="items-center p-8">
-            <RelistenText className="text-center text-gray-300">
-              No listening history yet
-            </RelistenText>
-          </View>
-        }
         ListHeaderComponent={<PlayerHistorySummary totalCount={history.totalCount} />}
         contentContainerStyle={{ paddingBottom: Math.max(insets.bottom, 24) }}
         contentInsetAdjustmentBehavior="automatic"

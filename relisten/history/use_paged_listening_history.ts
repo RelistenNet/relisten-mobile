@@ -1,13 +1,17 @@
+import { useAccountScope } from '@/relisten/accounts/account_context';
+import { useShouldMakeNetworkRequests } from '@/relisten/util/netinfo';
+import type { NetworkBackedResults } from '@/relisten/realm/network_backed_results';
 import { PlaybackHistoryEntry } from '@/relisten/realm/models/history/playback_history_entry';
 import { useQuery } from '@/relisten/realm/schema';
 import { useVisibleAccountUserId } from '@/relisten/accounts/visible_account';
 import { filterVisibleHistory } from '@/relisten/history/visible_history';
 import { useLibrarySyncService } from '@/relisten/realm/root_services';
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 
 export const LISTENING_HISTORY_PAGE_SIZE = 100;
 
 export type PagedListeningHistory = {
+  sync?: NetworkBackedResults<readonly PlaybackHistoryEntry[]>;
   entries: readonly PlaybackHistoryEntry[];
   hasMore: boolean;
   loadMore: () => void;
@@ -19,10 +23,13 @@ export function usePagedListeningHistory(
 ): PagedListeningHistory {
   const owner = useVisibleAccountUserId();
   const syncService = useLibrarySyncService();
+  const { isAuthenticated } = useAccountScope();
+  const online = useShouldMakeNetworkRequests();
+  const status = useSyncExternalStore(syncService.subscribeHistory, syncService.getHistoryStatus);
   // Opening history fetches plays from the account's other devices and Sonos.
   useEffect(() => {
     syncService.requestPlayHistoryPull();
-  }, [syncService]);
+  }, [syncService, owner]);
 
   const results = useQuery(
     {
@@ -56,6 +63,18 @@ export function usePagedListeningHistory(
 
   return {
     entries,
+    sync:
+      isAuthenticated && online
+        ? {
+            data: entries,
+            isNetworkLoading: totalCount === 0 && (status === 'loading' || status === 'idle'),
+            errors:
+              status === 'failed'
+                ? [{ message: 'Could not refresh listening history.' }]
+                : undefined,
+            refresh: () => syncService.requestPlayHistoryPull(),
+          }
+        : undefined,
     hasMore: visibleCount < totalCount,
     loadMore,
     totalCount,

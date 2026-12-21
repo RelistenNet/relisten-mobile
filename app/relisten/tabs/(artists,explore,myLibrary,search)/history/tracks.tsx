@@ -1,7 +1,6 @@
 import { TrackSelectionToolbar } from '@/relisten/components/header_buttons';
 import { useHistorySelection } from '@/relisten/history/history_selection';
 import { nativeMenuIcons } from '@/relisten/components/menus/native_menu_icons';
-import { RefreshContextProvider } from '@/relisten/components/refresh_context';
 import { RelistenText } from '@/relisten/components/relisten_text';
 import Plur from '@/relisten/components/plur';
 import { DisappearingHeaderScreen } from '@/relisten/components/screens/disappearing_title_screen';
@@ -84,16 +83,14 @@ export default function Page() {
           onClear={() => confirmClearListeningHistory(realm)}
         />
       )}
-      <RefreshContextProvider>
-        <DisappearingHeaderScreen
-          ScrollableComponent={ListeningHistoryList}
-          ListHeaderComponent={<HistoryHeader totalPlayed={history.totalCount} />}
-          history={history}
-          selection={selecting.selection}
-          onStartSelection={selecting.start}
-          pullToRefresh
-        />
-      </RefreshContextProvider>
+      <DisappearingHeaderScreen
+        ScrollableComponent={ListeningHistoryList}
+        ListHeaderComponent={<HistoryHeader totalPlayed={history.totalCount} />}
+        history={history}
+        selection={selecting.selection}
+        onStartSelection={selecting.start}
+        pullToRefresh
+      />
     </>
   );
 }

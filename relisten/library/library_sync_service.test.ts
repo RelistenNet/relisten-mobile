@@ -97,6 +97,7 @@ describe('library sync steps', () => {
 
     await start();
 
+    expect(service.getHistoryStatus()).toBe('failed');
     expect(favoritesStatus()).toBe(FavoriteSyncRunStatus.Saved);
     expect(playPull.pull).toHaveBeenCalledTimes(1);
 
@@ -109,6 +110,7 @@ describe('library sync steps', () => {
     expect(playPull.pull.mock.calls.length).toBeGreaterThan(1);
     expect(favoritesStatus()).toBe(FavoriteSyncRunStatus.Saved);
 
+    expect(service.getHistoryStatus()).toBe('ready');
     // Once it succeeds, nothing pulls again until something asks.
     const settled = playPull.pull.mock.calls.length;
     await vi.advanceTimersByTimeAsync(300_000);

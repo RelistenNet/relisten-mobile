@@ -1,3 +1,5 @@
+import { RefreshContextProvider } from '@/relisten/components/refresh_context';
+import { RelistenText } from '@/relisten/components/relisten_text';
 import { type HistorySelection } from '@/relisten/history/history_selection';
 import { usePlaylistsEnabled } from '@/relisten/feature_gates/playlists_gate';
 import {
@@ -64,14 +66,23 @@ export function ListeningHistoryList({
   );
 
   return (
-    <RelistenSectionList
-      {...props}
-      data={sections}
-      onEndReached={history.hasMore ? history.loadMore : undefined}
-      onEndReachedThreshold={0.4}
-      renderItem={renderItem}
-      extraData={selection}
-      stickySectionHeadersEnabled={stickySectionHeadersEnabled}
-    />
+    <RefreshContextProvider networkBackedResults={history.sync}>
+      <RelistenSectionList
+        loadingLayout="track"
+        ListFooterComponent={
+          !history.totalCount && !history.sync?.isNetworkLoading && !history.sync?.errors ? (
+            <RelistenText className="p-6 text-center">No listening history yet</RelistenText>
+          ) : undefined
+        }
+        {...props}
+        pullToRefresh={!!history.sync && props.pullToRefresh}
+        data={sections}
+        onEndReached={history.hasMore ? history.loadMore : undefined}
+        onEndReachedThreshold={0.4}
+        renderItem={renderItem}
+        extraData={selection}
+        stickySectionHeadersEnabled={stickySectionHeadersEnabled}
+      />
+    </RefreshContextProvider>
   );
 }

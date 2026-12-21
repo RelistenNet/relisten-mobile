@@ -72,6 +72,21 @@ const INITIAL_ENVIRONMENT: LibrarySyncEnvironment = {
  * retry timer fires at the earliest deadline.
  */
 export class LibrarySyncService {
+  private readonly historyListeners = new Set<() => void>();
+  private historyStatus: 'idle' | 'loading' | 'ready' | 'failed' = 'idle';
+  readonly getHistoryStatus = () => this.historyStatus;
+  readonly subscribeHistory = (listener: () => void) => {
+    this.historyListeners.add(listener);
+    return () => {
+      this.historyListeners.delete(listener);
+    };
+  };
+
+  private setHistoryStatus(status: LibrarySyncService['historyStatus']) {
+    this.historyStatus = status;
+    for (const listener of this.historyListeners) listener();
+  }
+
   private readonly mutations;
   private environment = INITIAL_ENVIRONMENT;
   private started = false;
@@ -110,6 +125,7 @@ export class LibrarySyncService {
     }
 
     this.started = false;
+    this.setHistoryStatus('idle');
     this.mutations.removeListener(this.handleOutboxChanged);
     this.clearRetryTimer();
   };
@@ -121,6 +137,7 @@ export class LibrarySyncService {
     const becameRunnable = !this.canRun(this.environment) && this.canRun(environment);
     this.environment = environment;
 
+    if (accountChanged || !this.canRun(environment)) this.setHistoryStatus('idle');
     if (accountChanged || becameRunnable) {
       this.favorites.retryAt = undefined;
       this.plays.retryAt = undefined;
@@ -144,8 +161,16 @@ export class LibrarySyncService {
 
   /** Pulls the account's play history now, as when Recent Listening opens. Favorites aren't touched. */
   requestPlayHistoryPull() {
+    if (!this.playPull || !this.started || !this.canRun(this.environment)) return;
     this.plays.retryAt = undefined;
     this.requestRun([this.plays]);
+    return new Promise<void>((resolve) => {
+      const unsubscribe = this.subscribeHistory(() => {
+        if (this.historyStatus === 'loading') return;
+        unsubscribe();
+        resolve();
+      });
+    });
   }
 
   private readonly handleOutboxChanged = () => {
@@ -280,10 +305,13 @@ export class LibrarySyncService {
       return;
     }
 
+    if (this.historyStatus !== 'ready') this.setHistoryStatus('loading');
     try {
       const isCurrent = () =>
         this.repository.isCaptureCurrent(capture) && this.captureMatchesEnvironment(capture);
       const outcome = await playPull.pull(capture.userId, isCurrent, () => this.rerunRequested);
+      if (!isCurrent()) return;
+      if (outcome === 'complete') this.setHistoryStatus('ready');
       this.plays.retryAt = undefined;
       // It stopped for other work; the next loop iteration continues from the saved cursor.
       if (outcome === 'yielded') {
@@ -293,6 +321,8 @@ export class LibrarySyncService {
       if (isStaleScopeError(error)) {
         return;
       }
+      if (!this.captureMatchesEnvironment(capture)) return;
+      this.setHistoryStatus('failed');
       logger.warn(`play history pull paused: ${errorName(error)}`);
       // A refusal (a 4xx) won't change in 30 seconds, so it waits for the next
       // trigger (foreground, sign-in, opening history) instead of a timer.
