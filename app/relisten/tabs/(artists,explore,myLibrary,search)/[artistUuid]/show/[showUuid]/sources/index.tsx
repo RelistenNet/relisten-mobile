@@ -132,7 +132,11 @@ const SourcesList = ({
       ),
     [sources]
   );
+  const { loading, failed, offline, showCached } = useRefreshContext();
+  // Keep search and sort in place while the show summary is all we have.
+  const tapeCount = loading && show ? show.sourceCount : sources.length;
   const { visible, chips, active, showSort } = tapeList(sources, recordings, sort, filter, {
+    tapeCount,
     search,
     offline: offlineOnly ? downloaded : undefined,
     favorites: favoritesOnly ? favorites : undefined,
@@ -149,23 +153,23 @@ const SourcesList = ({
   useEffect(() => {
     scroll.current?.scrollTo({ y: -headerHeight, animated: false });
   }, [sort, filter, search, offlineOnly, favoritesOnly, headerHeight]);
-  const { loading, failed, offline, showCached } = useRefreshContext();
   const playerBottomScrollViewProps = usePlayerBottomScrollViewProps({
     contentInsetAdjustmentBehavior: props.contentInsetAdjustmentBehavior,
     contentContainerStyle: props.contentContainerStyle,
     scrollIndicatorInsets: props.scrollIndicatorInsets,
   });
 
-  if (loading)
-    return (
-      <ListLoadingIndicator
-        layout="recording"
-        onShowCached={sources.length ? showCached : undefined}
-      />
-    );
-  if (!show || !artist || (!sources.length && (failed || offline))) return <LoadNotice />;
-  if (!sources.length)
+  const placeholder = (
+    <ListLoadingIndicator
+      layout="recording"
+      onShowCached={sources.length ? showCached : undefined}
+    />
+  );
+  if (!show || !artist) return loading ? placeholder : <LoadNotice />;
+  if (!loading && !sources.length) {
+    if (failed || offline) return <LoadNotice />;
     return <RelistenText className="p-4 text-center">No recordings available.</RelistenText>;
+  }
 
   return (
     <Animated.ScrollView
@@ -187,9 +191,9 @@ const SourcesList = ({
           style={{ columnGap: 16 }}
         >
           <RelistenText className="italic text-gray-300">{artist.name}</RelistenText>
-          {!chips.length && (
+          {!chips.length && !(loading && showSort) && (
             <RelistenText className="text-sm font-semibold">
-              <Plur word="tape" count={sources.length} />
+              <Plur word="tape" count={tapeCount} />
             </RelistenText>
           )}
         </View>
@@ -228,16 +232,21 @@ const SourcesList = ({
       ) : (
         <ItemSeparator />
       )}
-      {!visible.length && <FilterMessage noun="tape" onClear={clearFilters} />}
-      {visible.map((source) => (
-        <SourceDetail
-          key={source.uuid}
-          source={source}
-          show={show}
-          artist={artist}
-          selected={source.uuid === selectedUuid}
-        />
-      ))}
+      {loading ? (
+        placeholder
+      ) : !visible.length ? (
+        <FilterMessage noun="tape" onClear={clearFilters} />
+      ) : (
+        visible.map((source) => (
+          <SourceDetail
+            key={source.uuid}
+            source={source}
+            show={show}
+            artist={artist}
+            selected={source.uuid === selectedUuid}
+          />
+        ))
+      )}
     </Animated.ScrollView>
   );
 };

@@ -53,16 +53,18 @@ export function tapeList<T extends Tape>(
   sort: TapeSort,
   filter: TapeFilter,
   {
+    tapeCount = sources.length,
     search,
     offline,
     favorites,
   }: {
+    tapeCount?: number;
     search?: string;
     offline?: ReadonlySet<string>;
     favorites?: ReadonlySet<string>;
   } = {}
 ) {
-  if (sources.length < 4)
+  if (tapeCount < 4)
     return { visible: sources, showSort: false, chips: [], active: 'All' as const };
   const bySource = new Map(Array.from(recordings, (row) => [row.sourceUuid, row] as const));
   const groups = new Map<TapeFilter, T[]>([['All', sources]]);

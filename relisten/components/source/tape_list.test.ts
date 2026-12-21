@@ -41,6 +41,13 @@ it.each([
   expect(order(tapeList(sources, recordings, 'Recommended', 'All').visible)).toBe('abcd');
 });
 
+it('shows search and sort before the individual tapes arrive', () => {
+  expect(tapeList([], [], 'Recommended', 'All', { tapeCount: 4 })).toMatchObject({
+    showSort: true,
+    chips: [],
+  });
+});
+
 it('hides unavailable controls and restores all tapes if a refresh removes the selected type', () => {
   expect(tapeList(sources.slice(0, 3), recordings, 'Rating', 'MATRIX')).toMatchObject({
     showSort: false,
