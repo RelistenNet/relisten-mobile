@@ -39,7 +39,6 @@ export type FilterableListProps<T extends RelistenObject> = {
 
 const EMPTY_SECTION_SENTINEL = '__EMPTY__';
 const FILTER_WARNING_SECTION_SENTINEL = '__FILTER_WARNING__';
-const HIDDEN_SECTION_SENTINEL = '__HIDDEN__';
 type SectionHeaderProps<T extends RelistenObject> = Parameters<
   NonNullable<RelistenSectionListProps<T>['renderSectionHeader']>
 >[0];
@@ -57,7 +56,7 @@ export const FilterableList = <K extends string, T extends RelistenObject>(
     ...props
   } = filterableListProps;
   const { filters, filter, clearFilters, searchText, browse } = useFilters<K, T>();
-  const filteringEnabled = filtering !== undefined ? filtering : true;
+  const filteringEnabled = filtering ?? true;
   const shouldHideFilterBar = !filteringEnabled || hideFilterBar;
 
   const resetFilters = () => {
@@ -75,18 +74,15 @@ export const FilterableList = <K extends string, T extends RelistenObject>(
 
       return { ...section, data: filteredData, itemsHidden };
     });
-    const noDataIsVisible = !filteredData.some((x) => x.data.length > 0);
-    const itemsHidden = filteredData.reduce((memo, next) => memo + next.itemsHidden, 0);
-
+    const visible = filteredData.filter((section) => section.data.length);
+    const hidden = filteredData.reduce((total, section) => total + section.itemsHidden, 0);
+    if (!visible.length)
+      return [{ sectionTitle: EMPTY_SECTION_SENTINEL, data: [], metadata: hidden }];
+    if (!hidden) return visible;
     return [
-      ...filteredData.filter((f) => f.data.length > 0),
-      noDataIsVisible
-        ? { sectionTitle: EMPTY_SECTION_SENTINEL, data: [], metadata: itemsHidden }
-        : { sectionTitle: HIDDEN_SECTION_SENTINEL, data: [] },
-      !noDataIsVisible && itemsHidden > 0
-        ? { sectionTitle: FILTER_WARNING_SECTION_SENTINEL, data: [], metadata: itemsHidden }
-        : { sectionTitle: HIDDEN_SECTION_SENTINEL, data: [] },
-    ].filter((x) => x);
+      ...visible,
+      { sectionTitle: FILTER_WARNING_SECTION_SENTINEL, data: [], metadata: hidden },
+    ];
   }, [data, filter, filters, searchText, filteringEnabled, extraFilter]);
 
   const filterConfig = filters
@@ -139,10 +135,6 @@ export const FilterableList = <K extends string, T extends RelistenObject>(
               description={nonIdealState?.noData?.description ?? 'There are no results to display.'}
             />
           );
-        }
-
-        if (sectionTitle === HIDDEN_SECTION_SENTINEL) {
-          return <></>;
         }
 
         if (headerProps.headerComponent) {

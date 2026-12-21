@@ -6,7 +6,7 @@ import { RelistenButton } from './relisten_button';
 
 export type ListLayout = 'compact' | 'show' | 'track' | 'recording';
 
-const heights = { compact: 64, show: 88, track: 54, recording: 206 };
+const heights = { compact: 64, show: 62, track: 54, recording: 206 };
 const widths = [42, 54, 33, 48, 38];
 
 export function ListLoadingIndicator({
@@ -23,10 +23,12 @@ export function ListLoadingIndicator({
   const pitch = Math.round(heights[layout] * Math.min(fontScale, 1.5));
   const count = rows ?? Math.min(16, Math.ceil(height / pitch));
   const [waiting, setWaiting] = useState(false);
+  const hasCached = !!onShowCached;
   useEffect(() => {
+    if (!hasCached) return;
     const timer = setTimeout(() => setWaiting(true), 1500);
     return () => clearTimeout(timer);
-  }, []);
+  }, [hasCached]);
 
   return (
     <View className="w-full px-4">
@@ -45,26 +47,26 @@ export function ListLoadingIndicator({
           speed={2}
         >
           {Array.from({ length: count }, (_, i) => {
-            const y = pitch * i + 16;
+            const y = pitch * i + 12;
             const width = widths[i % widths.length] + '%';
             switch (layout) {
               case 'recording':
                 return [
-                  <Rect key={i + 'type'} x="5%" y={y} width="18%" height={20} rx={6} />,
-                  <Rect key={i + 'rating'} x="27%" y={y + 4} width="31%" height={12} rx={4} />,
+                  <Rect key={i + 'type'} x={44} y={y} width={40} height={20} rx={6} />,
+                  <Rect key={i + 'rating'} x={96} y={y + 4} width="31%" height={12} rx={4} />,
                   <Rect key={i + 'time'} x="82%" y={y} width="18%" height={14} rx={4} />,
                   ...[0, 1, 2, 3].flatMap((j) => [
                     <Rect
                       key={i + 'label' + j}
-                      x="8%"
+                      x={24}
                       y={y + 46 + j * 30}
-                      width="15%"
+                      width={60}
                       height={9}
                       rx={3}
                     />,
                     <Rect
                       key={i + 'value' + j}
-                      x="27%"
+                      x={96}
                       y={y + 46 + j * 30}
                       width={widths[(i + j) % widths.length] + '%'}
                       height={10}
@@ -96,7 +98,7 @@ export function ListLoadingIndicator({
                   />,
                   <Rect key={i + 'count'} x="83%" y={y} width="16%" height={13} rx={5} />,
                   layout === 'show' && (
-                    <Rect key={i + 'city'} y={y + 40} width="37%" height={9} rx={3} />
+                    <Rect key={i + 'tapes'} x="73%" y={y + 23} width="26%" height={9} rx={3} />
                   ),
                 ];
             }

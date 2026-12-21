@@ -27,13 +27,13 @@ export type RelistenSectionHeader = {
 
 export type RelistenSectionData<T> = ReadonlyArray<RelistenSection<T>>;
 
-export type FlashListRelistenRawItem<T> = { rawItem: T; keyPrefix?: string };
-export type FlashListRelistenData<T> = ReadonlyArray<
-  FlashListRelistenRawItem<T> | RelistenSectionHeader
->;
+type ListItem<T> =
+  | { rawItem: T; keyPrefix?: string }
+  | RelistenSectionHeader
+  | { slot: 'header' | 'controls' | 'loading' | 'notice' | 'spacer' };
 
 export type RelistenSectionListProps<T> = Omit<
-  FlashListProps<FlashListRelistenRawItem<T> | RelistenSectionHeader>,
+  FlashListProps<ListItem<T>>,
   'data' | 'renderItem'
 > & {
   data: RelistenSectionData<T>;
@@ -46,10 +46,6 @@ export type RelistenSectionListProps<T> = Omit<
   pullToRefresh?: boolean;
   stickySectionHeadersEnabled?: boolean;
 };
-
-export const FAKE_SENTINEL = '__FAKE__';
-export const LOADING_SENTINEL = '__LOADING__';
-export const ERROR_SENTINEL = '__ERROR__';
 
 const ReanimatedFlashList = Animated.createAnimatedComponent(FlashList) as typeof FlashList;
 
@@ -77,64 +73,33 @@ export const RelistenSectionList = <T extends RelistenObject>({
   const hasUnfilteredRows = unfiltered ?? data.some((section) => section.data.length > 0);
   const showNotice = failed || (offline && !hasUnfilteredRows);
   const shouldPullToRefresh = pullToRefresh && !offline;
-  // you might ask why we need this
-  // and you'd be correct
-  // ..
-  // it's to fix a flashlist bug: https://github.com/Shopify/flash-list/issues/727
-  const internalData = useMemo<FlashListRelistenData<T>>(() => {
-    const internalData: Array<FlashListRelistenRawItem<T> | RelistenSectionHeader> = [];
-
-    if (ListHeaderComponent) {
-      internalData.push({ sectionTitle: 'ListHeaderComponent' });
+  const internalData = useMemo(() => {
+    const items: ListItem<T>[] = [];
+    if (ListHeaderComponent) items.push({ slot: 'header' });
+    if (controls) items.push({ slot: 'controls' });
+    if (loading || showNotice) {
+      // Keep the FlashList workaround for a single status row (Shopify/flash-list#727).
+      items.push({ slot: 'spacer' }, { slot: loading ? 'loading' : 'notice' });
+      if (loading || !hasUnfilteredRows) return items;
     }
 
-    if (controls) internalData.push({ sectionTitle: 'ListControls' });
-
-    if (loading) {
-      internalData.push({ sectionTitle: FAKE_SENTINEL });
-      internalData.push({ sectionTitle: LOADING_SENTINEL });
-    } else if (showNotice) {
-      internalData.push({ sectionTitle: FAKE_SENTINEL });
-      internalData.push({ sectionTitle: ERROR_SENTINEL });
-    }
-    if (!loading && (!showNotice || hasUnfilteredRows)) {
-      for (const section of data) {
-        if (section.sectionTitle) {
-          const sectionKey = section.sectionKey ?? section.sectionTitle;
-          internalData.push({
-            headerComponent: section.headerComponent,
-            metadata: section.metadata,
-            sectionKey,
-            sectionTitle: section.sectionTitle,
-          });
-        }
-
-        const keyPrefix = section.sectionTitle
-          ? (section.sectionKey ?? section.sectionTitle)
-          : undefined;
-        for (const rawItem of section.data) {
-          internalData.push({ rawItem, keyPrefix });
-        }
+    for (const section of data) {
+      const { sectionTitle, metadata, headerComponent } = section;
+      const keyPrefix = section.sectionKey ?? sectionTitle;
+      if (sectionTitle) {
+        items.push({ sectionTitle, sectionKey: keyPrefix, metadata, headerComponent });
       }
+      for (const rawItem of section.data) items.push({ rawItem, keyPrefix });
     }
-    return internalData;
+    return items;
   }, [ListHeaderComponent, controls, data, showNotice, loading, hasUnfilteredRows]);
 
   const stickyHeaderIndices = useMemo(
     () =>
       stickySectionHeadersEnabled
-        ? internalData.flatMap((item, index) => {
-            if (!('sectionTitle' in item)) return [];
-            if (
-              item.sectionTitle === 'ListHeaderComponent' ||
-              item.sectionTitle === FAKE_SENTINEL ||
-              item.sectionTitle === LOADING_SENTINEL ||
-              item.sectionTitle === ERROR_SENTINEL
-            ) {
-              return [];
-            }
-            return [index];
-          })
+        ? internalData.flatMap((item, index) =>
+            'sectionTitle' in item || ('slot' in item && item.slot === 'controls') ? [index] : []
+          )
         : undefined,
     [internalData, stickySectionHeadersEnabled]
   );
@@ -145,58 +110,42 @@ export const RelistenSectionList = <T extends RelistenObject>({
       data={internalData}
       keyboardShouldPersistTaps="handled"
       ItemSeparatorComponent={ItemSeparator}
-      getItemType={(item) => {
-        // To achieve better performance, specify the type based on the item
-        return 'rawItem' in item ? 'row' : 'sectionHeader';
-      }}
-      // stickyHeaderIndices={stickyHeaderIndices}
-      keyExtractor={(item, index) => {
-        if ('sectionTitle' in item) {
-          return item.sectionKey ?? [item.sectionTitle, index].join(':');
-        } else if ('uuid' in item.rawItem) {
-          // keyPrefix is for situations where multiple sections contain the same object,
-          // such as an artist appearing in both Favorites and Featured.
-          return item.keyPrefix ? [item.keyPrefix, item.rawItem.uuid].join(':') : item.rawItem.uuid;
-        }
-
-        throw new Error('missing key');
+      getItemType={(item) =>
+        'rawItem' in item ? 'row' : 'slot' in item ? item.slot : 'sectionHeader'
+      }
+      keyExtractor={(item) => {
+        if ('slot' in item) return item.slot;
+        if ('sectionTitle' in item) return item.sectionKey ?? item.sectionTitle;
+        // The same artist can appear in both Favorites and Featured.
+        return item.keyPrefix ? [item.keyPrefix, item.rawItem.uuid].join(':') : item.rawItem.uuid;
       }}
       renderItem={(props) => {
-        if (!props?.item) return null;
-
-        if ('sectionTitle' in props.item) {
-          // see comment above
-          if (props.item.sectionTitle === 'ListHeaderComponent') {
+        const { item } = props;
+        if ('rawItem' in item) return renderItem({ ...props, item: item.rawItem });
+        if ('sectionTitle' in item) {
+          return renderSectionHeader ? (
+            renderSectionHeader(item)
+          ) : (
+            <SectionHeader title={item.sectionTitle} />
+          );
+        }
+        switch (item.slot) {
+          case 'header':
             return ListHeaderComponent as ReactElement;
-          }
-          if (props.item.sectionTitle === 'ListControls') return controls ?? null;
-          if (props.item.sectionTitle === FAKE_SENTINEL) {
+          case 'controls':
+            return controls ?? null;
+          case 'spacer':
             return null;
-          }
-          if (props.item.sectionTitle === LOADING_SENTINEL) {
+          case 'loading':
             return (
               <ListLoadingIndicator
                 layout={loadingLayout}
                 onShowCached={hasUnfilteredRows ? showCached : undefined}
               />
             );
-          }
-          if (props.item.sectionTitle === ERROR_SENTINEL) {
+          case 'notice':
             return <LoadNotice hasRows={hasUnfilteredRows} />;
-          }
-          if (renderSectionHeader) {
-            return renderSectionHeader(props.item);
-          }
-
-          return <SectionHeader title={props.item.sectionTitle} />;
-        } else if (renderItem && 'rawItem' in props.item && 'uuid' in props.item.rawItem) {
-          return renderItem({
-            ...props,
-            item: props.item.rawItem,
-          });
         }
-
-        return null;
       }}
       refreshing={refreshing}
       refreshControl={
