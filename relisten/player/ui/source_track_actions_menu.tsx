@@ -1,3 +1,4 @@
+import { useShareTrack } from './share_track';
 import { nativeMenuIcons } from '@/relisten/components/menus/native_menu_icons';
 import {
   usePlaylistsEnabled,
@@ -14,7 +15,6 @@ import {
 } from '@/relisten/realm/models/source_track_offline_info';
 import { SourceTrack } from '@/relisten/realm/models/source_track';
 import { useCallback, useMemo } from 'react';
-import { Platform, Share } from 'react-native';
 import { playerTrackAccessibilityLabel } from './player_display_helpers';
 import { useFavorite } from '@/relisten/library/favorite_hooks';
 import { trackIdForSourceTrack } from '@/relisten/playlists/playlist_hooks';
@@ -91,6 +91,7 @@ export function SourceTrackActionsMenu({
 }: SourceTrackActionsMenuProps) {
   const playlistsEnabled = usePlaylistsEnabled();
   const player = useRelistenPlayer();
+  const shareTrack = useShareTrack();
   const router = useRouter();
   const favorite = useFavorite('track', sourceTrack.uuid);
   const queueTrack = useMemo(() => PlayerQueueTrack.fromSourceTrack(sourceTrack), [sourceTrack]);
@@ -177,19 +178,12 @@ export function SourceTrackActionsMenu({
         case ACTION_IDS.removeDownload:
           await DownloadManager.SHARED_INSTANCE.removeDownload(sourceTrack);
           break;
-        case ACTION_IDS.share: {
-          const [year, month, day] = sourceTrack.show.displayDate.split('-');
-          const url = `https://relisten.net/${sourceTrack.artist.slug}/${year}/${month}/${day}/${sourceTrack.slug}?source=${sourceTrack.source.uuid}`;
-
-          await Share.share({
-            message: `Check out ${sourceTrack.title} (${sourceTrack.humanizedDuration}) from ${sourceTrack.show.displayDate} by ${sourceTrack.artist?.name} on @relistenapp${Platform.OS === 'ios' ? '' : `: ${url}`}`,
-            url,
-          });
+        case ACTION_IDS.share:
+          await shareTrack(sourceTrack);
           break;
-        }
       }
     },
-    [favorite, onSelect, playShow, player, queueTrack, router, sourceTrack]
+    [favorite, onSelect, playShow, player, queueTrack, router, shareTrack, sourceTrack]
   );
 
   return (

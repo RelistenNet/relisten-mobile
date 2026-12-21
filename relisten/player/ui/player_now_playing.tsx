@@ -1,3 +1,4 @@
+import { useShareTrack } from './share_track';
 import { RelistenPlaybackState } from '@/modules/relisten-audio-player';
 import { RelistenText } from '@/relisten/components/relisten_text';
 import { audioAdjustmentNative } from '@/relisten/player/audio_adjustments/audio_adjustment_native';
@@ -38,7 +39,6 @@ import * as Haptics from 'expo-haptics';
 import { type ReactNode, type Ref } from 'react';
 import {
   Platform,
-  Share,
   TouchableOpacity,
   useWindowDimensions,
   View,
@@ -160,12 +160,12 @@ function CurrentTrackInfo({ headingRef }: { headingRef?: Ref<ViewInstance> }) {
   const { fontScale } = useWindowDimensions();
   const isAccessibilityLayout = fontScale >= 1.4;
 
+  const shareTrack = useShareTrack();
   const track = currentPlayerTrack?.sourceTrack;
   const artist = track?.artist;
   const show = track?.show;
-  const source = track?.source;
 
-  if (!track || !artist || !show || !source) {
+  if (!track || !artist || !show) {
     return null;
   }
 
@@ -180,21 +180,12 @@ function CurrentTrackInfo({ headingRef }: { headingRef?: Ref<ViewInstance> }) {
     .filter(Boolean)
     .join(', ');
 
-  const onShare = () => {
-    const [year, month, day] = show.displayDate.split('-');
-    const url = `https://relisten.net/${artist.slug}/${year}/${month}/${day}/${track.slug}?source=${source.uuid}`;
-    void Share.share({
-      message: `Check out ${track.title} (${track.humanizedDuration}) by ${artist.name} (${show.displayDate}) on @relistenapp${Platform.OS === 'ios' ? '' : `: ${url}`}`,
-      url,
-    });
-  };
-
   const shareButton = (
     <TouchableOpacity
       accessibilityLabel={`Share ${playerTrackAccessibilityLabel(track)}`}
       accessibilityRole="button"
       className="h-11 w-11 items-center justify-center"
-      onPress={onShare}
+      onPress={() => void shareTrack(track)}
     >
       <MaterialIcons color="white" name={Platform.OS === 'ios' ? 'ios-share' : 'share'} size={21} />
     </TouchableOpacity>

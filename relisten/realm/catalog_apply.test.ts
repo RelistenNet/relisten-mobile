@@ -5,6 +5,8 @@ import { join } from 'node:path';
 import Realm from 'realm';
 import type { ReactElement } from 'react';
 import type { NetworkBackedResults } from './network_backed_results';
+import type { TrackLink } from '@/relisten/util/track_link';
+import { openTrackLink, trackShareLink } from './track_links';
 import { LibraryIndex } from './library_index';
 import { CatalogIdentity, CatalogRedirect, applyCatalogResolutions } from './catalog_identity';
 import { OfflineAvailabilityProjection } from '@/relisten/library/offline_availability_projection';
@@ -85,7 +87,7 @@ vi.mock('@/relisten/realm/network_backed_behavior_hooks', () => ({
 
 import { RelistenApiClient } from '@/relisten/api/client';
 import { encodeUuidCatalogId } from '@/relisten/api/catalog/identity';
-import { CatalogTransport } from '@/relisten/api/catalog/transport';
+import { CatalogTransport, type CatalogFetch } from '@/relisten/api/catalog/transport';
 import type {
   ArtistResource,
   ArtistSongEntryResource,
@@ -1485,15 +1487,134 @@ describe('catalog Realm apply', () => {
     });
   });
 
-  it('applies shallow song tracks without taking source, set, or offline ownership', () => {
-    const fullShow = fullShowResource([
-      sourceResource(sourceAId, [sourceSetResource(setAId, sourceAId, [trackResource()])]),
-    ]);
-    fullShow.source_count = 1;
+  // Older cached JSON predates the required v4 link fields.
+  function legacyTrack(track = trackResource()): TrackResource {
+    const payload: Partial<TrackResource> = { ...track };
+    delete payload.short_id;
+    delete payload.upstream_slug;
+    delete payload.normalized_slug;
+    return payload as TrackResource;
+  }
 
+  const linkDate = '2026-10-31';
+  const showLink = { artistSlug: 'test-artist', date: linkDate };
+  const linkShow = (track: TrackResource) => ({
+    ...fullShowResource([
+      sourceResource(sourceAId, [sourceSetResource(setAId, sourceAId, [track])]),
+    ]),
+    source_count: 1,
+  });
+  const renamed = {
+    ...trackResource(),
+    slug: 'mikes-song',
+    short_id: '057akh',
+    normalized_slug: 'mikes-song',
+    upstream_slug: '02-mike-s-songmp3',
+  };
+
+  function seedLegacyShow() {
     realm.write(() => {
       seedArtistAndYear(realm);
-      applyFullShow(realm, fullShow);
+      applyFullShow(realm, linkShow(legacyTrack()));
+    });
+    return realm.objectForPrimaryKey(SourceTrack, trackAUuid)!;
+  }
+
+  function linkApi(fetch: CatalogFetch) {
+    return new RelistenApiClient({
+      transport: new CatalogTransport({ apiBase: 'https://catalog.test/api', fetch }),
+    });
+  }
+
+  it('refreshes an old show once, then opens both exact spellings and the filename offline', async () => {
+    const track = seedLegacyShow();
+    const api = linkApi(async () => Response.json(linkShow(renamed)));
+    const get = vi.spyOn(api, 'showWithSources');
+    const offline = (link: TrackLink) => openTrackLink(realm, null, { ...showLink, ...link });
+    const target = {
+      artist: expect.objectContaining({ uuid: artistUuid }),
+      showUuid,
+      sourceUuid: sourceAUuid,
+      trackUuid: trackAUuid,
+    };
+    const exact = { trackSlug: 'old~057akh' };
+    expect(await offline(exact)).toMatchObject({ showUuid, trackUuid: undefined });
+    expect(await offline({ ...exact, source: sourceAUuid })).toMatchObject({
+      trackUuid: undefined,
+      showUuid,
+      sourceUuid: sourceAUuid,
+    });
+    expect(await trackShareLink(realm, null, track)).toEqual({
+      exact: false,
+      url: 'https://relisten.net/test-artist/2026/10/31?source=' + sourceAId.slice(7),
+    });
+    expect(await openTrackLink(realm, api, { ...showLink, ...exact })).toEqual(target);
+    expect(get).toHaveBeenCalledWith(showUuid, { force: true });
+    expect(
+      await offline({
+        trackSlug: '02-mike-s-songmp3',
+        source: sourceAId.slice(7),
+      })
+    ).toEqual(target);
+    expect(await offline({ trackSlug: 'old-spelling', tid: '057akh' })).toEqual(target);
+    expect(await openTrackLink(realm, api, { ...showLink, ...exact })).toEqual(target);
+    expect(await trackShareLink(realm, api, track)).toEqual({
+      exact: true,
+      url: 'https://relisten.net/test-artist/2026/10/31/mikes-song~057akh',
+    });
+    expect(get).toHaveBeenCalledTimes(1);
+  });
+
+  it('opens a cold filename link with a legacy source through the date endpoint', async () => {
+    realm.write(() => seedArtistAndYear(realm));
+    const api = linkApi(async (input) => {
+      const path = new URL(String(input)).pathname;
+      if (path === '/api/v4/catalog/resolve') {
+        return Response.json({ references: [{ target: { kind: 'source', id: sourceAId } }] });
+      }
+      if (path === `/api/v4/artists/${artistId}/shows/by-date/${linkDate}`) {
+        return Response.json(linkShow(renamed));
+      }
+      throw new Error(path);
+    });
+    const link = { trackSlug: '02-mike-s-songmp3', source: '1234' };
+    expect(await openTrackLink(realm, api, { ...showLink, ...link })).toMatchObject({
+      showUuid,
+      sourceUuid: sourceAUuid,
+      trackUuid: trackAUuid,
+    });
+  });
+
+  it('uses a provisional spelling offline but does not autoplay it after a failed refresh', async () => {
+    const track = seedLegacyShow();
+    const api = linkApi(async () => new Response(null, { status: 503 }));
+    const link = { ...showLink, trackSlug: 'imported-track-title' };
+    expect(await openTrackLink(realm, null, link)).toMatchObject({ trackUuid: trackAUuid });
+    expect(await openTrackLink(realm, api, link)).toMatchObject({ showUuid, trackUuid: undefined });
+    expect(await trackShareLink(realm, api, track)).toMatchObject({ exact: false });
+  });
+
+  it('discards a late response and refreshes a missing share ID by the original UUID', async () => {
+    const track = seedLegacyShow();
+    const controller = new AbortController();
+    const api = linkApi(async () => {
+      controller.abort();
+      return Response.json(linkShow(renamed));
+    });
+    expect(
+      await openTrackLink(realm, api, { ...showLink, tid: '057akh' }, { signal: controller.signal })
+    ).toBeUndefined();
+    expect(track.shortId).toBeNull();
+    expect(await trackShareLink(realm, api, track)).toMatchObject({
+      exact: true,
+    });
+    expect(track.shortId).toBe('057akh');
+  });
+
+  it('applies shallow song tracks without taking source, set, or offline ownership', () => {
+    realm.write(() => {
+      seedArtistAndYear(realm);
+      applyFullShow(realm, linkShow(renamed));
       const offlineInfo = realm.create(SourceTrackOfflineInfo, {
         sourceTrackUuid: trackAUuid,
         status: SourceTrackOfflineInfoStatus.Succeeded,
@@ -1508,7 +1629,7 @@ describe('catalog Realm apply', () => {
       realm.objectForPrimaryKey(SourceTrack, trackAUuid)!.offlineInfo = offlineInfo;
     });
 
-    const correctedTrack = trackResource({ title: 'Corrected Imported Title' });
+    const correctedTrack = legacyTrack(trackResource({ title: 'Corrected Imported Title' }));
     const resultIds = realm.write(() =>
       applySongTracks(realm, artistUuid, {
         ...normalizedSongDetailResource(),
@@ -1520,6 +1641,11 @@ describe('catalog Realm apply', () => {
     expect(resultIds.song.id).toBe('song_00000003');
     expect(resultIds.tracks.map((row) => row.uuid)).toEqual([trackAUuid]);
     expect(track.title).toBe('Corrected Imported Title');
+    expect(track).toMatchObject({
+      shortId: '057akh',
+      normalizedSlug: 'mikes-song',
+      upstreamSlug: '02-mike-s-songmp3',
+    });
     expect(track.offlineInfo?.downloadedBytes).toBe(123);
     expect(track.source?.uuid).toBe(sourceAUuid);
     expect(realm.objectForPrimaryKey(SourceSet, setAUuid)?.sourceTracks[0].uuid).toBe(trackAUuid);

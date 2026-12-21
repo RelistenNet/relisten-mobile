@@ -1,118 +1,82 @@
 import { useRelistenApi } from '@/relisten/api/context';
-import { decodeUuidCatalogId, encodeUuidCatalogId } from '@/relisten/api/catalog/identity';
 import { WebRewriteLoader } from '@/relisten/components/web_rewrite_loader';
-import { ensureCatalogArtistBySlug } from '@/relisten/realm/catalog_artists';
+import { useRootLibraryIndex } from '@/relisten/realm/root_services';
 import { useRealm } from '@/relisten/realm/schema';
+import { openTrackLink } from '@/relisten/realm/track_links';
 import { AutoplayDeepLinkToTrackSetting } from '@/relisten/realm/models/user_settings';
 import { useUserSettings } from '@/relisten/realm/models/user_settings_repo';
 import { log } from '@/relisten/util/logging';
-import { PushShowOptions, usePushShowRespectingUserSettings } from '@/relisten/util/push_show';
-import { useLocalSearchParams, useRouter } from 'expo-router';
-import { useEffect } from 'react';
+import { useShouldMakeNetworkRequests } from '@/relisten/util/netinfo';
+import { usePushShowRespectingUserSettings } from '@/relisten/util/push_show';
+import { playbackOptions } from '@/relisten/util/track_link';
+import { useLocalSearchParams, useRouter, useIsFocused } from 'expo-router';
+import { useEffect, useEffectEvent, useState } from 'react';
 
 const logger = log.extend('deep-links');
 
 export default function Page() {
-  const { artistSlug, year, month, day, trackSlug, source: sourceId } = useLocalSearchParams();
+  const params = useLocalSearchParams();
+  const artistSlug = String(params.artistSlug);
+  const date = `${params.year}-${params.month}-${params.day}`;
+  const trackSlug = params.trackSlug?.toString();
+  const source = params.source?.toString();
+  const tid = params.tid?.toString();
+  const t = params.t?.toString();
   const router = useRouter();
   const { apiClient } = useRelistenApi();
-  const userSettings = useUserSettings();
+  const settings = useUserSettings();
   const { pushShow } = usePushShowRespectingUserSettings();
   const realm = useRealm();
+  const libraryIndex = useRootLibraryIndex();
+  const api = useShouldMakeNetworkRequests() ? apiClient : null;
+  const focused = useIsFocused();
+  const [attempt, setAttempt] = useState(0);
+  const [failed, setFailed] = useState(false);
+
+  const navigate = useEffectEvent(pushShow);
 
   useEffect(() => {
-    (async () => {
-      // Links can name any artist, including ones outside the artist list.
-      const artist = await ensureCatalogArtistBySlug(realm, apiClient, String(artistSlug)).catch(
-        (error: unknown) => {
-          logger.error(`Could not look up artist ${artistSlug}: ${error}`);
-          return null;
-        }
-      );
-      if (!artist) {
+    if (!focused) return;
+    const controller = new AbortController();
+    const { signal } = controller;
+    setFailed(false);
+    const link = { artistSlug, date, trackSlug, source, tid };
+    void openTrackLink(realm, api, link, { libraryIndex, signal })
+      .then((target) => {
+        if (signal.aborted) return;
+        if (!target) return setFailed(true);
+        const { trackUuid, ...show } = target;
+        const autoplay =
+          settings.autoplayDeepLinkToTrackWithDefault() ===
+          AutoplayDeepLinkToTrackSetting.PlayTrack;
         router.replace('/relisten/tabs');
-        return;
-      }
-
-      const show = await apiClient.showWithSourcesOnDate(artist.uuid, `${year}-${month}-${day}`);
-
-      const showData = show.data;
-
-      if (!showData) {
-        logger.error(`Did not find a show matching ${year}-${month}-${day} for ${artistSlug}`);
-
-        setTimeout(() => {
-          router.push({ pathname: '/relisten/tabs' });
-        }, 0);
-
-        return;
-      }
-
-      let sourceUuid: string | undefined = undefined;
-      let trackUuid: string | undefined = undefined;
-      let requestedSourceId = sourceId ? String(sourceId) : undefined;
-
-      if (requestedSourceId && /^\d+$/.test(requestedSourceId)) {
-        const resolved = await apiClient.resolveCatalogReferences([
-          {
-            kind: 'source',
-            scheme: 'legacy_integer',
-            id: requestedSourceId,
-            artist_id: encodeUuidCatalogId(artist.uuid, 'artist'),
-          },
-        ]);
-        requestedSourceId = resolved.data?.references[0]?.target?.id;
-      }
-
-      for (const source of showData.sources) {
-        const uuid = decodeUuidCatalogId(source.id, 'source');
-        if (source.id !== requestedSourceId && uuid !== requestedSourceId) {
-          continue;
-        }
-
-        sourceUuid = uuid;
-
-        for (const set of source.sets) {
-          for (const track of set.tracks) {
-            if (track.slug === trackSlug) {
-              trackUuid = decodeUuidCatalogId(track.id, 'track');
-            }
-          }
-        }
-      }
-
-      if (sourceUuid === undefined && sourceId) {
-        logger.error(`Did not find a source matching ${sourceId}`);
-      }
-
-      if (trackUuid === undefined && trackSlug) {
-        logger.error(`Did not find a track matching ${trackSlug}`);
-      }
-
-      const autoplay =
-        userSettings.autoplayDeepLinkToTrackWithDefault() ===
-        AutoplayDeepLinkToTrackSetting.PlayTrack;
-
-      setTimeout(() => {
-        const params: PushShowOptions = {
-          artist,
-          showUuid: decodeUuidCatalogId(showData.id, 'show'),
-          sourceUuid: sourceUuid,
+        navigate({
+          ...show,
           overrideGroupSegment: '(artists)',
-        };
+          ...playbackOptions(trackUuid, autoplay, t),
+        });
+      })
+      .catch((error) => {
+        if (signal.aborted) return;
+        logger.error('Could not open show', error);
+        setFailed(true);
+      });
+    return () => controller.abort();
+  }, [
+    focused,
+    realm,
+    api,
+    artistSlug,
+    date,
+    trackSlug,
+    source,
+    tid,
+    t,
+    libraryIndex,
+    attempt,
+    router,
+    settings,
+  ]);
 
-        if (autoplay && trackUuid) {
-          params.playTrackUuid = trackUuid;
-        }
-
-        router.push({ pathname: '/relisten/tabs' });
-
-        setTimeout(() => {
-          pushShow(params);
-        }, 0);
-      }, 0);
-    })();
-  }, [artistSlug, year, month, day, realm]);
-
-  return <WebRewriteLoader />;
+  return <WebRewriteLoader retry={failed ? () => setAttempt((value) => value + 1) : undefined} />;
 }

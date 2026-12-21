@@ -83,13 +83,11 @@ export function artistReference(lookup: ArtistLookup): CatalogReferenceRequest {
  */
 export async function ensureCatalogArtistBySlug(
   realm: Realm,
-  api: RelistenApiClient,
+  api: RelistenApiClient | null,
   slug: string
 ): Promise<Artist | null> {
   const stored = realm.objects(Artist).filtered('slug == $0 && deletedAt == nil', slug)[0];
-  if (stored) {
-    return stored;
-  }
+  if (stored || !api) return stored ?? null;
 
   const request = [artistReference({ slug })];
   const response = await api.resolveCatalogReferences(request);
