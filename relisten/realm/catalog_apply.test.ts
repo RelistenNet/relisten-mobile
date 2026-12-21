@@ -147,6 +147,7 @@ import {
   applyArtistYears,
   applyShowSummaries,
   applyFullShow,
+  applyResolvedEntities,
   applyFullSource,
   applyImportedSongDetail,
   applySongDetail,
@@ -1503,9 +1504,28 @@ describe('catalog Realm apply', () => {
         equipment: 'Schoeps Mk4',
         mic_position: 'FOB',
         mix: 'SBD + AUD',
+        issues: [{ kind: 'Defect', description: 'Distortion from the piano' }],
       },
     });
     apply(source);
+    const summary = { ...source, sets: undefined, links: undefined };
+    realm.write(() =>
+      applyResolvedEntities(realm, {
+        artists: [],
+        years: [],
+        tours: [],
+        imported_venues: [],
+        imported_songs: [],
+        artist_venues: [],
+        shows: [],
+        venues: [],
+        songs: [],
+        sources: [{ ...summary, recording_type: 'Matrix' }],
+        source_sets: [],
+        tracks: [],
+      })
+    );
+    expect([...recording()!.issues]).toEqual(['Distortion from the piano']);
     expect(recording()).toMatchObject({
       type: 'Matrix',
       equipment: 'Schoeps Mk4',
@@ -1513,6 +1533,7 @@ describe('catalog Realm apply', () => {
       mix: 'SBD + AUD',
     });
     apply({ ...source, recording_type: 'unknown' });
+    expect(recording()!.issues).toHaveLength(0);
     expect(recording()).toMatchObject({
       type: 'unknown',
       equipment: null,

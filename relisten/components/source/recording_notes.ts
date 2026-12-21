@@ -54,7 +54,9 @@ export function recordingDescription({
   return description;
 }
 
-type Recording = Partial<Pick<SourceRecording, 'type' | 'equipment' | 'micPosition' | 'mix'>>;
+type Recording = Partial<Pick<SourceRecording, 'type' | 'equipment' | 'micPosition' | 'mix'>> & {
+  issues?: Iterable<string>;
+};
 type NoteFields = Pick<
   Source,
   'source' | 'lineage' | 'taper' | 'transferrer' | 'taperNotes' | 'description'
@@ -110,6 +112,25 @@ export function recordingPreview(
   add('Position', additional(recording?.micPosition, recording?.equipment));
   add('Lineage', source.lineage);
   add('Mix', recording?.mix);
+  const issues = [
+    ...new Set(Array.from(recording?.issues ?? [], (issue) => issue.trim()).filter(Boolean)),
+  ];
+  add('Issues', issues.join('\n'));
+
+  // Taper notes often repeat the source chain or individual defects verbatim.
   const excerpt = fields.length ? undefined : fallbackExcerpt(source.taperNotes, description);
-  return { kind, fields, excerpt };
+  const notes =
+    fields.length && source.taperNotes
+      ? plainText(source.taperNotes)
+          .split('\n')
+          .map((line) => line.trim().replace(/^(?:notes?:|[-*]+)\s*/i, ''))
+          .filter(
+            (line) =>
+              line &&
+              !issues.includes(line) &&
+              !fields.some(([label, value]) => line === value || line === label + ': ' + value)
+          )
+          .join('\n')
+      : undefined;
+  return { kind, fields, excerpt, notes };
 }

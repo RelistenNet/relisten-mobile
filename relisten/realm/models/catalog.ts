@@ -191,6 +191,7 @@ export class SourceRecording extends Realm.Object<SourceRecording> {
       equipment: 'string?',
       micPosition: 'string?',
       mix: 'string?',
+      issues: 'string[]',
     },
   };
 
@@ -199,6 +200,7 @@ export class SourceRecording extends Realm.Object<SourceRecording> {
   equipment!: string | null;
   micPosition!: string | null;
   mix!: string | null;
+  issues!: Realm.List<string>;
 }
 
 // Rows can arrive via another screen before the list itself has ever loaded.

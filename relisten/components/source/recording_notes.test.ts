@@ -46,6 +46,19 @@ describe('recording notes', () => {
     ]);
   });
 
+  it('shows each issue once and keeps the rest of the taper notes', () => {
+    const preview = recordingPreview(
+      { lineage: 'DAT > FLAC', taperNotes: 'DAT > FLAC\n-- Piano distortion\n-- Thanks to Rob' },
+      true,
+      { issues: ['Piano distortion', 'Piano distortion'] }
+    );
+    expect(preview.fields).toEqual([
+      ['Lineage', 'DAT > FLAC'],
+      ['Issues', 'Piano distortion'],
+    ]);
+    expect(preview.notes).toBe('Thanks to Rob');
+  });
+
   it('reserves excerpts for tapes without structured information', () => {
     const notes = { taperNotes: 'Source: Schoeps > DAT' };
     expect(recordingExcerpt({ ...notes, taper: 'Alex' }, true)).toBeUndefined();

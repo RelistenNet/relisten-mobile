@@ -791,9 +791,15 @@ function applySourceResource(
       {
         sourceUuid: uuid,
         type: resource.recording_type,
-        equipment: details?.equipment ?? null,
-        micPosition: details?.mic_position ?? null,
-        mix: details?.mix ?? null,
+        // Summaries may include the type without the full recording notes.
+        ...(resource.sets || details
+          ? {
+              equipment: details?.equipment ?? null,
+              micPosition: details?.mic_position ?? null,
+              mix: details?.mix ?? null,
+              issues: details?.issues?.map((issue) => issue.description) ?? [],
+            }
+          : {}),
       },
       Realm.UpdateMode.Modified
     );
