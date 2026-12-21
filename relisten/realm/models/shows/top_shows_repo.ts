@@ -31,12 +31,15 @@ class TopShowsNetworkBackedBehavior extends ShowsWithVenueNetworkBackedBehavior 
     return `top:${this.artistUuid}`;
   }
 
-  fetchShows(api: RelistenApiClient): Promise<RelistenApiResponse<ApiShow[] | undefined>> {
+  fetchShows(
+    api: RelistenApiClient,
+    force: boolean
+  ): Promise<RelistenApiResponse<ApiShow[] | undefined>> {
     if (!this.artistUuid) {
       return Promise.resolve({ type: RelistenApiResponseType.Offline, data: undefined });
     }
 
-    return api.topShow(this.artistUuid);
+    return api.topShow(this.artistUuid, { force });
   }
 
   override createLocalUpdatingResults(): RealmQueryValueStream<Show> {

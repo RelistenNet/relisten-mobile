@@ -27,8 +27,7 @@ import { RelistenText } from '@/relisten/components/relisten_text';
 import { RowWithAction } from '@/relisten/components/row_with_action';
 import { ScrollScreen } from '@/relisten/components/screens/ScrollScreen';
 import { SectionHeader } from '@/relisten/components/section_header';
-import { ArtistShowsByMomentumTray } from '@/relisten/pages/artist/artist_shows_by_momentum_tray';
-import { ArtistShowsOnThisDayTray } from '@/relisten/pages/artist/artist_shows_on_this_day_tray';
+import { ArtistShowTrays } from '@/relisten/pages/artist/artist_show_trays';
 import { LegacyDataMigrationModal } from '@/relisten/pages/legacy_migration';
 import { selectFeaturedArtists } from '@/relisten/pages/tab_roots/featured_artists';
 import { Artist } from '@/relisten/realm/models/artist';
@@ -72,8 +71,7 @@ const FavoritesSectionHeader = ({ favorites }: { favorites: Artist[] }) => {
           Random Show
         </RelistenButton>
       </View>
-      <ArtistShowsOnThisDayTray artists={favorites} />
-      <ArtistShowsByMomentumTray artists={favorites} />
+      <ArtistShowTrays artists={favorites} />
     </View>
   );
 };

@@ -34,6 +34,10 @@ export class ShowsByMomentumNetworkBackedBehavior extends ShowsWithVenueNetworkB
     return api.showsByMomentum(this.artistKey.split(','), { force });
   }
 
+  override isLocalDataShowable() {
+    return !!this.realm.objectForPrimaryKey(MomentumFeed, this.artistKey);
+  }
+
   override upsert(_localData: Show[], apiData: ApiShow[]) {
     const shows = applyShowSummaries(this.realm, apiData);
     this.realm.create(

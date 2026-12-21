@@ -3,8 +3,7 @@ import { decodeUuidCatalogId } from '@/relisten/api/catalog/identity';
 import Plur from '@/relisten/components/plur';
 import { RelistenText } from '@/relisten/components/relisten_text';
 import { ArtistActionButtons } from '@/relisten/pages/artist/artist_action_buttons';
-import { ArtistShowsByMomentumTray } from '@/relisten/pages/artist/artist_shows_by_momentum_tray';
-import { ArtistShowsOnThisDayTray } from '@/relisten/pages/artist/artist_shows_on_this_day_tray';
+import { ArtistShowTrays } from '@/relisten/pages/artist/artist_show_trays';
 import { Artist } from '@/relisten/realm/models/artist';
 import { ArtistMetadataSummary } from '@/relisten/realm/models/artist_repo';
 import { usePushShowRespectingUserSettings } from '@/relisten/util/push_show';
@@ -72,8 +71,7 @@ const OnlineYearsHeader: React.FC<YearsHeaderContentProps> = ({
           goToRandomShow={goToRandomShow}
         />
       </View>
-      <ArtistShowsOnThisDayTray artists={artistAsArray} />
-      <ArtistShowsByMomentumTray artists={artistAsArray} />
+      <ArtistShowTrays artists={artistAsArray} />
     </>
   );
 };

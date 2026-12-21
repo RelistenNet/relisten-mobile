@@ -2,7 +2,7 @@ import { useReducedMotion } from 'react-native-reanimated';
 import { RelistenText } from '@/relisten/components/relisten_text';
 import { Show } from '@/relisten/realm/models/show';
 import { tw } from '@/relisten/util/tw';
-import React, { Ref, memo, PropsWithChildren, useState } from 'react';
+import React, { Ref, PropsWithChildren, useState } from 'react';
 import {
   LayoutChangeEvent,
   Pressable,
@@ -375,19 +375,3 @@ function ShowCardLoaderLines({
     </ContentLoader>
   );
 }
-
-export const ShowCardStandbyTray = memo(function ShowCardStandbyTray({
-  showArtist,
-  showVenue,
-}: {
-  showArtist: boolean;
-  showVenue: boolean;
-}) {
-  return (
-    <View className="overflow-hidden pb-2 pl-3">
-      <View className="flex-row">
-        <ShowCardLoader showArtist={showArtist} showVenue={showVenue} />
-      </View>
-    </View>
-  );
-});

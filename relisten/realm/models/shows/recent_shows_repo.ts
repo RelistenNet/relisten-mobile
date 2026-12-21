@@ -37,15 +37,18 @@ class RecentShowsNetworkBackedBehavior extends ShowsWithVenueNetworkBackedBehavi
     return `recent:${this.artistUuid}:${this.activeTab}`;
   }
 
-  fetchShows(api: RelistenApiClient): Promise<RelistenApiResponse<ApiShow[] | undefined>> {
+  fetchShows(
+    api: RelistenApiClient,
+    force: boolean
+  ): Promise<RelistenApiResponse<ApiShow[] | undefined>> {
     if (!this.artistUuid || !this.activeTab) {
       return Promise.resolve({ type: RelistenApiResponseType.Offline, data: undefined });
     }
 
     if (this.activeTab === RecentShowTabs.Performed) {
-      return api.recentPerformedShows(this.artistUuid);
+      return api.recentPerformedShows(this.artistUuid, { force });
     } else {
-      return api.recentUpdatedShows(this.artistUuid);
+      return api.recentUpdatedShows(this.artistUuid, { force });
     }
   }
 

@@ -194,9 +194,10 @@ export class RelistenApiClient {
     );
   }
 
-  sourceReviews(sourceUuid: string) {
+  sourceReviews(sourceUuid: string, options?: RelistenApiRequestOptions) {
     return this.get<SourceReviewResource[]>(
-      `/sources/${encodeUuidCatalogId(sourceUuid, 'source')}/reviews`
+      `/sources/${encodeUuidCatalogId(sourceUuid, 'source')}/reviews`,
+      options
     );
   }
 
@@ -215,18 +216,22 @@ export class RelistenApiClient {
     return this.get<ShowSummaryResource[]>(`${this.artistPath(artistUuid)}/shows`, options);
   }
 
-  topShow(artistUuid: string) {
-    return this.get<ShowSummaryResource[]>(`${this.artistPath(artistUuid)}/shows/top`);
+  topShow(artistUuid: string, options?: RelistenApiRequestOptions) {
+    return this.get<ShowSummaryResource[]>(`${this.artistPath(artistUuid)}/shows/top`, options);
   }
 
-  recentPerformedShows(artistUuid: string) {
+  recentPerformedShows(artistUuid: string, options?: RelistenApiRequestOptions) {
     return this.get<ShowSummaryResource[]>(
-      `${this.artistPath(artistUuid)}/shows/recently-performed`
+      `${this.artistPath(artistUuid)}/shows/recently-performed`,
+      options
     );
   }
 
-  recentUpdatedShows(artistUuid: string) {
-    return this.get<ShowSummaryResource[]>(`${this.artistPath(artistUuid)}/shows/recently-updated`);
+  recentUpdatedShows(artistUuid: string, options?: RelistenApiRequestOptions) {
+    return this.get<ShowSummaryResource[]>(
+      `${this.artistPath(artistUuid)}/shows/recently-updated`,
+      options
+    );
   }
 
   showsByMomentum(artistUuids: string[], options?: RelistenApiRequestOptions) {
@@ -237,9 +242,10 @@ export class RelistenApiClient {
     return this.get<ShowSummaryResource[]>(`/shows/momentum?${params}`, options);
   }
 
-  todayShows(date = new Date()) {
+  todayShows(date = new Date(), options?: RelistenApiRequestOptions) {
     return this.get<ShowSummaryResource[]>(
-      `/shows/on-date?month=${date.getMonth() + 1}&day=${date.getDate()}`
+      `/shows/on-date?month=${date.getMonth() + 1}&day=${date.getDate()}`,
+      options
     );
   }
 

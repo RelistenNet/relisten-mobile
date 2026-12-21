@@ -1,3 +1,4 @@
+import { BrowseLoad } from '../catalog';
 import { RelistenApiClient, RelistenApiResponse } from '@/relisten/api/client';
 import { ShowSummaryResource as ApiShow } from '@/relisten/api/catalog/resources';
 import { Show } from '@/relisten/realm/models/show';
@@ -41,14 +42,31 @@ export class TodayShowsNetworkBackedBehavior extends ShowsWithVenueNetworkBacked
     super(realm, options);
   }
 
-  async fetchShows(api: RelistenApiClient): Promise<RelistenApiResponse<ApiShow[] | undefined>> {
-    return api.todayShows(this.asOf);
+  override get browseKey() {
+    return `today:${monthDayOf(this.asOf)}`;
+  }
+
+  get trayKey() {
+    return `todayTray:${this.artistUuids?.join(',') ?? '*'}`;
+  }
+
+  async fetchShows(
+    api: RelistenApiClient,
+    force: boolean
+  ): Promise<RelistenApiResponse<ApiShow[] | undefined>> {
+    return api.todayShows(this.asOf, { force });
   }
 
   // Marked only once the shows are stored: a failed artist lookup must leave
   // the day unfetched so the next visit retries it.
   override upsert(localData: Realm.Results<Show>, apiData: ApiShow[]): void {
     super.upsert(localData, apiData);
+    // The endpoint returns all artists. The live query is scoped to this tray.
+    this.realm.create(
+      BrowseLoad,
+      { key: this.trayKey, hasResults: localData.length > 0 },
+      Realm.UpdateMode.Modified
+    );
     if (this.fetchedKey) {
       fetchedTodayKeys.add(this.fetchedKey);
     }
@@ -95,5 +113,7 @@ export const useTodayShows = (artistUuids?: readonly string[]) => {
     );
   }, [realm, artistUuidsKey, monthDay]);
 
-  return useNetworkBackedBehavior(behavior);
+  const results = useNetworkBackedBehavior(behavior);
+  const previous = realm.objectForPrimaryKey(BrowseLoad, behavior.trayKey);
+  return { ...results, reserveTray: previous?.hasResults ?? true };
 };
