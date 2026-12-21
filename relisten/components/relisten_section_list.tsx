@@ -57,7 +57,7 @@ export const RelistenSectionList = <T extends RelistenObject>({
   renderItem,
   adjustsForPlayerBottomBar = true,
   loadingLayout,
-  hasUnfilteredRows = data.some((section) => section.data.length > 0),
+  hasUnfilteredRows: unfiltered,
   pullToRefresh = false,
   renderSectionHeader,
   ListHeaderComponent,
@@ -72,6 +72,7 @@ export const RelistenSectionList = <T extends RelistenObject>({
     contentContainerStyle: props.contentContainerStyle,
     scrollIndicatorInsets: props.scrollIndicatorInsets,
   });
+  const hasUnfilteredRows = unfiltered ?? data.some((section) => section.data.length > 0);
   const showNotice = failed || (offline && !hasUnfilteredRows);
   const shouldPullToRefresh = pullToRefresh && !offline;
   // you might ask why we need this

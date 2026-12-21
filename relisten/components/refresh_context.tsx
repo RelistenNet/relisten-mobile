@@ -26,14 +26,10 @@ export const RefreshContextProvider = <T extends object>({
   const [showCached, setShowCached] = useState(false);
   if (!results) return children;
 
-  async function onRefresh() {
+  const onRefresh = () => {
     setRefreshing(true);
-    try {
-      await results?.refresh(true);
-    } finally {
-      setRefreshing(false);
-    }
-  }
+    return Promise.resolve(results.refresh(true)).finally(() => setRefreshing(false));
+  };
 
   return (
     <RefreshContext.Provider
