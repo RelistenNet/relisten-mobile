@@ -1,3 +1,5 @@
+import type Realm from 'realm';
+import { parseUuidTypedId } from '@/relisten/util/typed_uuid_id';
 import { decodeUuidCatalogId, encodeUuidCatalogId } from '@/relisten/api/catalog/identity';
 import type { FavoriteCatalogTarget } from '@/relisten/library/favorite_catalog_target';
 import { NormalizedSong } from './catalog';
@@ -36,4 +38,12 @@ export class SongItem {
 export function importedSongUuid(id: string) {
   if (id.startsWith('imported_song_')) return decodeUuidCatalogId(id, 'imported_song');
   return id;
+}
+
+/** The catalog can supply the heading while the song's online selection loads. */
+export function cachedSong(realm: Realm, artistUuid: string, id: string) {
+  const record = id.startsWith('song_')
+    ? realm.objectForPrimaryKey(NormalizedSong, id)
+    : realm.objectForPrimaryKey(Song, parseUuidTypedId(id, 'imported_song') ?? id);
+  return record?.artistUuid === artistUuid && !record.deletedAt ? new SongItem(record) : null;
 }

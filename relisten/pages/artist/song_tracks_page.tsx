@@ -4,8 +4,7 @@ import { FavoriteHeaderButtons } from '@/relisten/components/header_buttons';
 import { FilterableList } from '@/relisten/components/filtering/filterable_list';
 import { FilteringProvider } from '@/relisten/components/filtering/filters';
 import Flex from '@/relisten/components/flex';
-import Plur from '@/relisten/components/plur';
-import { RefreshContextProvider } from '@/relisten/components/refresh_context';
+import { BrowseCount, RefreshContextProvider } from '@/relisten/components/refresh_context';
 import { RelistenText } from '@/relisten/components/relisten_text';
 import RowTitle from '@/relisten/components/row_title';
 import { SubtitleRow, SubtitleText } from '@/relisten/components/row_subtitle';
@@ -77,9 +76,7 @@ function TrackList({ artist, song, tracks, ...scrollProps }: TrackListProps) {
                   {song.name.trim() || 'Unknown song'}
                 </RelistenText>
               </Flex>
-              <RelistenText className="text-l text-center italic text-gray-400">
-                <Plur word="recording" count={tracks.length} />
-              </RelistenText>
+              <BrowseCount word="recording" count={tracks.length} />
             </View>
           ) : null
         }

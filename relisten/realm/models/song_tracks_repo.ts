@@ -12,7 +12,7 @@ import { mergeNetworkBackedResults } from '../network_backed_results';
 import { useRealm } from '../schema';
 import { useArtist } from './artist_repo';
 import { fetchSongShows } from './shows/song_shows_repo';
-import { SongItem } from './song_view';
+import { cachedSong, SongItem } from './song_view';
 import { SourceTrack } from './source_track';
 
 export interface SongTracks {
@@ -59,7 +59,10 @@ export function useSongTracks(artistUuid: string, songId: string) {
       [realm, apiClient, artistUuid, songId]
     )
   );
-  return { ...result, data: result.data ?? EMPTY_SONG_TRACKS };
+  return {
+    ...result,
+    data: result.data ?? { ...EMPTY_SONG_TRACKS, song: cachedSong(realm, artistUuid, songId) },
+  };
 }
 export function useArtistSongTracks(artistUuid: string, songId: string) {
   const artist = useArtist(artistUuid);

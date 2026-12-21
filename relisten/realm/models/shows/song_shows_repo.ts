@@ -15,7 +15,7 @@ import { ensureCatalogArtist } from '../../catalog_artists';
 import { useArtist } from '../artist_repo';
 import { catalogPopularitySnapshot, type PopularitySnapshot } from '../popularity';
 import { Show } from '../show';
-import { importedSongUuid, SongItem } from '../song_view';
+import { importedSongUuid, cachedSong, SongItem } from '../song_view';
 
 export interface SongShows {
   song: SongItem | null;
@@ -85,7 +85,10 @@ export function useSongShows(artistUuid: string, songId: string) {
       [realm, apiClient, artistUuid, songId]
     )
   );
-  return { ...result, data: result.data ?? EMPTY_SONG_SHOWS };
+  return {
+    ...result,
+    data: result.data ?? { ...EMPTY_SONG_SHOWS, song: cachedSong(realm, artistUuid, songId) },
+  };
 }
 export function useArtistSongShows(artistUuid: string, songId: string) {
   const song = useSongShows(artistUuid, songId);
