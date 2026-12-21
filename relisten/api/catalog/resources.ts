@@ -328,6 +328,9 @@ export interface TrackResource {
   duration: number | null;
   title: string;
   slug: string;
+  short_id: string;
+  upstream_slug: string;
+  normalized_slug: string;
   mp3_url: string | null;
   mp3_md5: string | null;
   flac_url: string | null;

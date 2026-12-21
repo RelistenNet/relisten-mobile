@@ -67,6 +67,9 @@ export class SourceTrack
       duration: 'double?',
       title: 'string',
       slug: 'string',
+      shortId: 'string?',
+      upstreamSlug: 'string?',
+      normalizedSlug: 'string?',
       mp3Url: 'string?',
       mp3Md5: 'string?',
       flacUrl: 'string?',
@@ -98,6 +101,9 @@ export class SourceTrack
   duration?: number;
   title!: string;
   slug!: string;
+  shortId!: string | null;
+  upstreamSlug!: string | null;
+  normalizedSlug!: string | null;
   mp3Url?: string;
   mp3Md5?: string;
   flacUrl?: string;
