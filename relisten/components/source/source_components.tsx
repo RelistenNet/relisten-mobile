@@ -2,7 +2,14 @@ import type { RecordingKind } from '@/relisten/realm/models/recording_kind';
 import { MaterialCommunityIcons } from '@expo/vector-icons';
 import colors from 'tailwindcss/colors';
 import { SourceTrackSucceededIndicator } from '@/relisten/components/source/source_track_offline_indicator';
-import { Clipboard, TouchableOpacity, View, Text, useWindowDimensions } from 'react-native';
+import {
+  Clipboard,
+  PixelRatio,
+  TouchableOpacity,
+  View,
+  Text,
+  useWindowDimensions,
+} from 'react-native';
 import { RelistenText } from '@/relisten/components/relisten_text';
 import { Link, type Href } from 'expo-router';
 import React, { useState } from 'react';
@@ -35,42 +42,14 @@ function RecordingReviews({ source }: { source: Source }) {
   const groupSegment = useGroupSegment();
   if (!source.reviewCount && !source.avgRating) return null;
 
-  const isPhishNet = source
-    .links()
-    .some(
-      (link) =>
-        (link.for_reviews || link.for_ratings) &&
-        (link.provider === 'phish.net' || /^https?:\/\/(?:www\.)?phish\.net\//i.test(link.url))
-    );
   const rating = source.avgRating ? source.humanizedAvgRating() : undefined;
-  const contents = (
-    <>
-      {rating && (
-        <RelistenText accessibilityLabel={`Rating ${rating}`} className="font-semibold">
-          <Text className="text-amber-200">{'\u2605 '}</Text>
-          {rating}
-        </RelistenText>
-      )}
-      <View>
-        {source.reviewCount > 0 && (
-          <RelistenText className="font-semibold">
-            <Plur word="Review" count={source.reviewCount} />
-            <RecordingDisclosure />
-          </RelistenText>
-        )}
-        {isPhishNet && (
-          <RelistenText className="text-xs text-gray-300">Phish.net show</RelistenText>
-        )}
-      </View>
-    </>
+  const stars = rating && (
+    <RelistenText accessibilityLabel={`Rating ${rating}`} className="font-semibold">
+      <Text className="text-amber-200">{'\u2605 '}</Text>
+      {rating}
+    </RelistenText>
   );
-  if (!source.reviewCount) {
-    return (
-      <View className="flex-row items-center" style={{ gap: 8 }}>
-        {contents}
-      </View>
-    );
-  }
+  if (!source.reviewCount) return stars;
 
   return (
     <Link
@@ -88,7 +67,6 @@ function RecordingReviews({ source }: { source: Source }) {
         accessibilityRole="link"
         accessibilityLabel={[
           source.reviewCount === 1 ? '1 review' : `${source.reviewCount} reviews`,
-          isPhishNet && 'Phish.net show',
           rating && `Rating ${rating}`,
         ]
           .filter(Boolean)
@@ -97,7 +75,11 @@ function RecordingReviews({ source }: { source: Source }) {
         className="flex-row flex-wrap items-center self-start"
         style={{ columnGap: 8 }}
       >
-        {contents}
+        {stars}
+        <RelistenText className="font-semibold">
+          <Plur word="Review" count={source.reviewCount} />
+          <RecordingDisclosure />
+        </RelistenText>
       </TouchableOpacity>
     </Link>
   );
@@ -115,26 +97,29 @@ function RecordingField({
   details?: Href;
 }) {
   const [overflow, setOverflow] = useState(false);
+  const measuring = details && !overflow;
   return (
     <View className={stacked ? 'py-1' : 'flex-row pb-1'}>
       <View className={stacked ? 'pb-1' : labelColumn}>
         <RelistenText className="text-sm leading-5 text-gray-300">{label}</RelistenText>
       </View>
       <View className={stacked ? 'flex-row items-end' : 'flex-1 flex-row items-end'}>
-        <RelistenText
-          className="flex-1 leading-5"
-          selectable={!details}
-          numberOfLines={overflow ? 2 : undefined}
-          onTextLayout={
-            details && !overflow
-              ? (event) => {
-                  if (event.nativeEvent.lines.length > 2) setOverflow(true);
-                }
-              : undefined
-          }
+        {/* Measure a third line for More, keeping only two 20-point lines visible. */}
+        <View
+          className="flex-1 overflow-hidden"
+          style={measuring ? { maxHeight: 40 * PixelRatio.getFontScale() } : undefined}
         >
-          {value}
-        </RelistenText>
+          <RelistenText
+            className="leading-5"
+            selectable={!details}
+            numberOfLines={details ? (overflow ? 2 : 3) : undefined}
+            onTextLayout={
+              measuring ? ({ nativeEvent }) => setOverflow(nativeEvent.lines.length > 2) : undefined
+            }
+          >
+            {value}
+          </RelistenText>
+        </View>
         {overflow && details && (
           <Link href={details} asChild>
             <TouchableOpacity
@@ -218,7 +203,8 @@ export function RecordingOverview({
   variant?: 'summary' | 'details';
 }) {
   const groupSegment = useGroupSegment();
-  const provider = recordingProvider(source.links(), source.upstreamIdentifier);
+  const links = source.links();
+  const provider = recordingProvider(links, source.upstreamIdentifier);
   const recording = useObject(SourceRecording, source.uuid);
   const { kind, fields, excerpt, notes } = recordingPreview(source, provider.isArchive, recording);
   const trackCount = source.sourceSets.reduce((total, set) => total + set.sourceTracks.length, 0);
@@ -249,7 +235,21 @@ export function RecordingOverview({
   ]
     .filter(Boolean)
     .join(', ');
-  const reviews = <RecordingReviews source={source} />;
+  const isPhishNet =
+    !!(source.reviewCount || source.avgRating) &&
+    links.some(
+      (link) =>
+        (link.for_reviews || link.for_ratings) &&
+        (link.provider === 'phish.net' || /^https?:\/\/(?:www\.)?phish\.net\//i.test(link.url))
+    );
+  const attribution = isPhishNet && (
+    <RelistenText className="text-xs text-gray-300">Phish.net show</RelistenText>
+  );
+  const reviews = (
+    <View className="shrink">
+      <RecordingReviews source={source} />
+    </View>
+  );
   return (
     <View className="w-full pt-3">
       <View className="flex-row items-center gap-2">
@@ -262,7 +262,7 @@ export function RecordingOverview({
           >
             {kind && <RecordingBadge kind={kind} />}
           </View>
-          {!stacked && <View className="shrink">{reviews}</View>}
+          {!stacked && reviews}
         </View>
         {!!source.duration && (
           <RelistenText className="text-lg font-semibold">
@@ -270,9 +270,9 @@ export function RecordingOverview({
           </RelistenText>
         )}
       </View>
-      <View className="flex-row items-center justify-between gap-2 pb-2 pt-1">
+      <View className="flex-row items-center pt-1">
         <View className={stacked ? 'flex-1 flex-row items-center' : labelColumn}>
-          {stacked && <View className="shrink">{reviews}</View>}
+          {stacked && reviews}
           {(favorite || downloaded) && (
             <View className="flex-row items-center gap-1">
               {favorite && (
@@ -282,10 +282,13 @@ export function RecordingOverview({
             </View>
           )}
         </View>
+        {!stacked && <View className="flex-1">{attribution}</View>}
         <RelistenText className="text-sm text-gray-300">
           <Plur word="track" count={trackCount} />
         </RelistenText>
       </View>
+      {stacked && attribution}
+      <View className="h-2" />
       {fields.map(([label, value]) => (
         <RecordingField
           key={`${label}:${value}:${width}:${fontScale}`}
