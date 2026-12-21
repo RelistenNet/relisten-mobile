@@ -1,3 +1,4 @@
+import { ListLoadingIndicator } from '@/relisten/components/list_loading_indicator';
 import {
   playlistFollowerFact,
   playlistPlaysFact,
@@ -84,7 +85,7 @@ export function PlaylistReadingList({
   downloadedOnly?: boolean;
   search: PlaylistSearch;
   header: React.ReactElement;
-  emptyText: string;
+  emptyText?: string;
   /** A way out of an empty playlist, such as Add Tracks. */
   emptyAction?: { label: string; onPress: () => void };
   /** A row to open with at the top, such as the one editing ended on. */
@@ -174,18 +175,22 @@ export function PlaylistReadingList({
       onScrollEndDrag={rowPositions.report}
       onMomentumScrollEnd={rowPositions.report}
       ListEmptyComponent={
-        <View className="items-center px-6 py-8" style={{ gap: 12 }}>
-          <RelistenText className="text-center text-gray-400">
-            {searching
-              ? `Nothing in this playlist matches “${query.trim()}”.`
-              : downloadedOnly
-                ? 'No downloaded tracks yet.'
-                : emptyText}
-          </RelistenText>
-          {emptyAction && !searching && !downloadedOnly && (
-            <RelistenButton onPress={emptyAction.onPress}>{emptyAction.label}</RelistenButton>
-          )}
-        </View>
+        !emptyText && !searching && !downloadedOnly ? (
+          <ListLoadingIndicator layout="track" rows={5} />
+        ) : (
+          <View className="items-center px-6 py-8" style={{ gap: 12 }}>
+            <RelistenText className="text-center text-gray-400">
+              {searching
+                ? `Nothing in this playlist matches “${query.trim()}”.`
+                : downloadedOnly
+                  ? 'No downloaded tracks yet.'
+                  : emptyText}
+            </RelistenText>
+            {emptyAction && !searching && !downloadedOnly && (
+              <RelistenButton onPress={emptyAction.onPress}>{emptyAction.label}</RelistenButton>
+            )}
+          </View>
+        )
       }
       renderItem={({ item }) => {
         const linkPlaying = item.link !== undefined && item.segmentId === playingSegmentId;
@@ -700,7 +705,7 @@ function PlaylistStatsGrid({
 
 /** The empty-list text for a playlist whose rows haven't arrived yet. */
 export function notLoadedText(online: boolean) {
-  return online ? 'Loading…' : 'Connect to the internet to load this playlist.';
+  return online ? undefined : 'Connect to the internet to load this playlist.';
 }
 
 function nothingPlayableMessage(canStream: boolean) {

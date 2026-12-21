@@ -1,3 +1,4 @@
+import { ListLoadingIndicator } from '@/relisten/components/list_loading_indicator';
 import { CollectionLink } from '@/relisten/pages/collections/collection_links';
 import type { ReactElement, ReactNode } from 'react';
 import type { StyleProp, ViewStyle } from 'react-native';
@@ -115,7 +116,7 @@ function SearchListItemView({
         />
       );
     case 'loading':
-      return <ActivityIndicator className="py-6" color="white" />;
+      return <ListLoadingIndicator rows={5} />;
     case 'message':
       return <SearchMessage text={item.text} onRetry={item.retry ? handlers.onRetry : undefined} />;
     case 'collection':

@@ -1,6 +1,8 @@
+import { AddTracksContent } from './add_tracks_content';
+import { RefreshContextProvider } from '@/relisten/components/refresh_context';
 import { Stack, useLocalSearchParams, useRouter, type Href } from 'expo-router';
 import { type ComponentRef, useMemo } from 'react';
-import { ActivityIndicator, ScrollView, TouchableOpacity, View } from 'react-native';
+import { ScrollView, TouchableOpacity, View } from 'react-native';
 import { decodeUuidCatalogId } from '@/relisten/api/catalog/identity';
 import { RelistenButton } from '@/relisten/components/relisten_button';
 import { RelistenText } from '@/relisten/components/relisten_text';
@@ -70,17 +72,13 @@ export function AddTracksSourceScreen() {
     />
   );
 
-  if (!show || (!selectedSource && sources.length === 0)) {
+  if (!show || (!selectedSource && !sources.length)) {
     return (
-      <View className="flex-1 items-center justify-center bg-relisten-blue-900">
+      <View className="flex-1 bg-relisten-blue-900">
         {header}
-        {results.errors?.length ? (
-          <RelistenText className="px-6 text-center text-gray-300">
-            This show couldn’t load.
-          </RelistenText>
-        ) : (
-          <ActivityIndicator color="white" />
-        )}
+        <RefreshContextProvider networkBackedResults={results}>
+          <AddTracksContent layout="track" hasRows={false} empty="No recording available." />
+        </RefreshContextProvider>
       </View>
     );
   }

@@ -1,3 +1,4 @@
+import { ListLoadingIndicator } from '@/relisten/components/list_loading_indicator';
 import { Stack, useLocalSearchParams } from 'expo-router';
 import { useEffect, useState } from 'react';
 import { FlatList, View } from 'react-native';
@@ -118,7 +119,9 @@ export default function DiscoverPlaylistsPage() {
             <RelistenText className="p-4">
               Connect to the internet to browse playlists.
             </RelistenText>
-          ) : !loading && !error ? (
+          ) : loading ? (
+            <ListLoadingIndicator />
+          ) : !error ? (
             <RelistenText className="p-4">No public playlists yet.</RelistenText>
           ) : undefined
         }

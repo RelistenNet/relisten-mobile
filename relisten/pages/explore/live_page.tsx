@@ -1,3 +1,4 @@
+import { ListLoadingIndicator } from '@/relisten/components/list_loading_indicator';
 import { NonIdealState } from '@/relisten/components/non_ideal_state';
 import { RelistenText } from '@/relisten/components/relisten_text';
 import { SectionHeader } from '@/relisten/components/section_header';
@@ -17,7 +18,7 @@ import { Fragment } from 'react';
 import { LiveShowCard } from '@/relisten/pages/explore/live_show_card';
 import { useLiveListeners } from '@/relisten/pages/explore/use_live_listeners';
 import { usePlayerBottomScrollViewProps } from '@/relisten/player/ui/player_bar_layout';
-import { ActivityIndicator, ScrollView, View } from 'react-native';
+import { ScrollView, View } from 'react-native';
 
 /**
  * Everyone listening now, grouped by artist: each artist's total sits in its
@@ -53,7 +54,7 @@ export default function LivePage() {
     <ScrollView {...scrollProps}>
       {loading && (
         <View className="py-8">
-          <ActivityIndicator color="white" />
+          <ListLoadingIndicator layout="show" />
         </View>
       )}
 

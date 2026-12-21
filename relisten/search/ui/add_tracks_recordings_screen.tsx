@@ -1,5 +1,7 @@
+import { AddTracksContent } from './add_tracks_content';
+import { RefreshContextProvider } from '@/relisten/components/refresh_context';
 import { Stack, useLocalSearchParams, useRouter } from 'expo-router';
-import { ActivityIndicator, FlatList, View } from 'react-native';
+import { FlatList, View } from 'react-native';
 import { ItemSeparator } from '@/relisten/components/item_separator';
 import { ListRow } from '@/relisten/components/list_row';
 import { useFullShowWithSelectedSource } from '@/relisten/realm/models/show_repo';
@@ -19,7 +21,7 @@ export function AddTracksRecordingsScreen() {
   }>();
   const router = useRouter();
   const { playlistId, tab } = useAddTracks();
-  const { show, sources } = useFullShowWithSelectedSource(showUuid, 'initial');
+  const { results, show, sources } = useFullShowWithSelectedSource(showUuid, 'initial');
 
   return (
     <View className="flex-1 bg-relisten-blue-900">
@@ -38,33 +40,37 @@ export function AddTracksRecordingsScreen() {
         }}
       />
       <SheetScrollAnchor />
-      {sources.length === 0 ? (
-        <ActivityIndicator className="flex-1" color="white" />
-      ) : (
-        <FlatList
-          data={sources}
-          keyExtractor={(source) => source.uuid}
-          ItemSeparatorComponent={ItemSeparator}
-          contentContainerStyle={{ paddingBottom: 96 }}
-          // Content starts under the sheet's header; the inset clears it.
-          contentInsetAdjustmentBehavior="automatic"
-          renderItem={({ item: source, index }) => (
-            <ListRow
-              title={`Source #${index + 1}${source.isSoundboard ? ' · SBD' : ''}`}
-              subtitle={recordingCredits(source)}
-              onPress={() =>
-                router.push(
-                  addTracksSourceHref(playlistId, {
-                    showUuid,
-                    sourceUuid: source.uuid,
-                    focusSongId,
-                  })
-                )
-              }
-            />
-          )}
-        />
-      )}
+      <RefreshContextProvider networkBackedResults={results}>
+        <AddTracksContent
+          layout="compact"
+          hasRows={!!sources.length}
+          empty="No recordings available."
+        >
+          <FlatList
+            data={sources}
+            keyExtractor={(source) => source.uuid}
+            ItemSeparatorComponent={ItemSeparator}
+            contentContainerStyle={{ paddingBottom: 96 }}
+            // Content starts under the sheet's header; the inset clears it.
+            contentInsetAdjustmentBehavior="automatic"
+            renderItem={({ item: source, index }) => (
+              <ListRow
+                title={`Source #${index + 1}${source.isSoundboard ? ' · SBD' : ''}`}
+                subtitle={recordingCredits(source)}
+                onPress={() =>
+                  router.push(
+                    addTracksSourceHref(playlistId, {
+                      showUuid,
+                      sourceUuid: source.uuid,
+                      focusSongId,
+                    })
+                  )
+                }
+              />
+            )}
+          />
+        </AddTracksContent>
+      </RefreshContextProvider>
     </View>
   );
 }

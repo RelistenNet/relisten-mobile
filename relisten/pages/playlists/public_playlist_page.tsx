@@ -1,6 +1,7 @@
+import { ListLoadingIndicator } from '@/relisten/components/list_loading_indicator';
 import { Redirect, Stack, useLocalSearchParams } from 'expo-router';
 import { useEffect, useState } from 'react';
-import { ActivityIndicator, View } from 'react-native';
+import { View } from 'react-native';
 import { RelistenButton } from '@/relisten/components/relisten_button';
 import { RelistenText } from '@/relisten/components/relisten_text';
 import { Playlist } from '@/relisten/realm/models/playlists/playlist';
@@ -126,7 +127,7 @@ export default function PublicPlaylistPage() {
       <PlaylistScreenNotice>
         <Stack.Screen options={{ title: '' }} />
         {load.state === 'loading' && online ? (
-          <ActivityIndicator color="white" />
+          <ListLoadingIndicator layout="track" rows={6} />
         ) : (
           <>
             <RelistenText className="text-center text-gray-400">

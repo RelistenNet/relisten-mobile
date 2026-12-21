@@ -1,9 +1,10 @@
+import { AddTracksContent } from './add_tracks_content';
+import { RefreshContextProvider } from '@/relisten/components/refresh_context';
 import { Stack, useLocalSearchParams, useRouter, type Href } from 'expo-router';
 import { useMemo } from 'react';
-import { ActivityIndicator, FlatList, View } from 'react-native';
+import { FlatList, View } from 'react-native';
 import { decodeUuidCatalogId } from '@/relisten/api/catalog/identity';
 import { ItemSeparator } from '@/relisten/components/item_separator';
-import { RelistenText } from '@/relisten/components/relisten_text';
 import type { NetworkBackedResults } from '@/relisten/realm/network_backed_results';
 import type { Show } from '@/relisten/realm/models/show';
 import { useArtistSongShows } from '@/relisten/realm/models/shows/song_shows_repo';
@@ -117,7 +118,7 @@ function ShowList({
 }: {
   title: string;
   shows: Show[] | undefined;
-  results: Pick<NetworkBackedResults<unknown>, 'isNetworkLoading' | 'errors'>;
+  results: NetworkBackedResults<object | undefined>;
   focusSongId?: string;
   fullPage: Href;
 }) {
@@ -137,40 +138,32 @@ function ShowList({
         }}
       />
       <SheetScrollAnchor />
-      {sorted.length === 0 ? (
-        <View className="flex-1 items-center justify-center p-6">
-          {results.errors?.length ? (
-            <RelistenText className="text-center text-gray-300">
-              These shows couldn’t load.
-            </RelistenText>
-          ) : (
-            <ActivityIndicator color="white" />
-          )}
-        </View>
-      ) : (
-        <FlatList
-          data={sorted}
-          keyExtractor={(show) => show.uuid}
-          ItemSeparatorComponent={ItemSeparator}
-          contentContainerStyle={{ paddingBottom: 96 }}
-          // Content starts under the sheet's header; the inset clears it.
-          contentInsetAdjustmentBehavior="automatic"
-          renderItem={({ item: show }) => (
-            <SearchLocalShowRow
-              show={show}
-              onPress={() =>
-                router.push(
-                  addTracksSourceHref(playlistId, {
-                    showUuid: show.uuid,
-                    sourceUuid: INITIAL_SOURCE,
-                    focusSongId,
-                  })
-                )
-              }
-            />
-          )}
-        />
-      )}
+      <RefreshContextProvider networkBackedResults={results}>
+        <AddTracksContent layout="show" hasRows={!!sorted.length} empty="No shows found.">
+          <FlatList
+            data={sorted}
+            keyExtractor={(show) => show.uuid}
+            ItemSeparatorComponent={ItemSeparator}
+            contentContainerStyle={{ paddingBottom: 96 }}
+            // Content starts under the sheet's header; the inset clears it.
+            contentInsetAdjustmentBehavior="automatic"
+            renderItem={({ item: show }) => (
+              <SearchLocalShowRow
+                show={show}
+                onPress={() =>
+                  router.push(
+                    addTracksSourceHref(playlistId, {
+                      showUuid: show.uuid,
+                      sourceUuid: INITIAL_SOURCE,
+                      focusSongId,
+                    })
+                  )
+                }
+              />
+            )}
+          />
+        </AddTracksContent>
+      </RefreshContextProvider>
     </View>
   );
 }
