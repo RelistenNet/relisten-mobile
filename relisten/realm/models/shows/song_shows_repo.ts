@@ -6,7 +6,6 @@ import {
   RelistenApiResponseType,
 } from '@/relisten/api/client';
 import { decodeUuidCatalogId } from '@/relisten/api/catalog/identity';
-import { useRelistenApi } from '@/relisten/api/context';
 import { applyImportedSongDetail, applySongDetail } from '../../catalog_apply';
 import { useNetworkOnlyResults } from '../../network_backed_behavior_hooks';
 import { mergeNetworkBackedResults } from '../../network_backed_results';
@@ -24,7 +23,6 @@ export interface SongShows {
   popularityByShow?: ReadonlyMap<string, PopularitySnapshot | null>;
   isAvailable: boolean;
 }
-const EMPTY_SONG_SHOWS: SongShows = { song: null, shows: [], isAvailable: false };
 
 /** Returns this request's selection; shared show metadata is applied without storing song membership. */
 export async function fetchSongShows(
@@ -77,17 +75,21 @@ export async function fetchSongShows(
 
 export function useSongShows(artistUuid: string, songId: string) {
   const realm = useRealm();
-  const { apiClient } = useRelistenApi();
   const result = useNetworkOnlyResults(
     `songShows:${artistUuid}:${songId}`,
     useCallback(
-      (force: boolean) => fetchSongShows(realm, apiClient, artistUuid, songId, force),
-      [realm, apiClient, artistUuid, songId]
+      (apiClient: RelistenApiClient, force: boolean) =>
+        fetchSongShows(realm, apiClient, artistUuid, songId, force),
+      [realm, artistUuid, songId]
     )
   );
   return {
     ...result,
-    data: result.data ?? { ...EMPTY_SONG_SHOWS, song: cachedSong(realm, artistUuid, songId) },
+    data: result.data ?? {
+      song: cachedSong(realm, artistUuid, songId),
+      shows: [],
+      isAvailable: false,
+    },
   };
 }
 export function useArtistSongShows(artistUuid: string, songId: string) {

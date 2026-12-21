@@ -1,7 +1,6 @@
 import { useCallback } from 'react';
 import type Realm from 'realm';
 import { RelistenApiClient, RelistenApiResponse } from '@/relisten/api/client';
-import { useRelistenApi } from '@/relisten/api/context';
 import { withResponseData } from '@/relisten/api/response_data';
 import { applyShowSummaries } from '../catalog_apply';
 import { keepRowsWithStoredArtists } from '../catalog_artists';
@@ -28,26 +27,15 @@ export async function fetchCollectionShows(
   );
 }
 
-function useOnlineList<T>(
-  key: string,
-  request: (api: RelistenApiClient, force: boolean) => Promise<RelistenApiResponse<T>>
-) {
-  const { apiClient } = useRelistenApi();
-  return useNetworkOnlyResults<T>(
-    key,
-    useCallback((force: boolean) => request(apiClient, force), [apiClient, request])
-  );
-}
-
 export function useCollections() {
-  return useOnlineList(
-    `collections`,
+  return useNetworkOnlyResults(
+    'collections',
     useCallback((api: RelistenApiClient, force: boolean) => api.collections({ force }), [])
   );
 }
 
 export function useCollectionArtists(uuid: string) {
-  return useOnlineList(
+  return useNetworkOnlyResults(
     `performers:${uuid}`,
     useCallback(
       (api: RelistenApiClient, force: boolean) => api.collectionArtists(uuid, { force }),
@@ -57,12 +45,12 @@ export function useCollectionArtists(uuid: string) {
 }
 
 export function useCollection(uuid: string) {
-  const summary = useOnlineList(
+  const summary = useNetworkOnlyResults(
     `collection:${uuid}`,
     useCallback((api: RelistenApiClient, force: boolean) => api.collection(uuid, { force }), [uuid])
   );
   const artists = useCollectionArtists(uuid);
-  const years = useOnlineList(
+  const years = useNetworkOnlyResults(
     `collectionYears:${uuid}`,
     useCallback(
       (api: RelistenApiClient, force: boolean) => api.collectionYears(uuid, { force }),
@@ -79,7 +67,7 @@ export function useCollection(uuid: string) {
 
 export function useCollectionShows(uuid: string, year: number) {
   const realm = useRealm();
-  return useOnlineList(
+  return useNetworkOnlyResults(
     `collectionShows:${uuid}:${year}`,
     useCallback(
       (api: RelistenApiClient, force: boolean) =>

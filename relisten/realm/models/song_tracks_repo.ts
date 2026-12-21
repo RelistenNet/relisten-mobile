@@ -5,7 +5,6 @@ import {
   RelistenApiResponse,
   RelistenApiResponseType,
 } from '@/relisten/api/client';
-import { useRelistenApi } from '@/relisten/api/context';
 import { applySongTracks } from '../catalog_apply';
 import { useNetworkOnlyResults } from '../network_backed_behavior_hooks';
 import { mergeNetworkBackedResults } from '../network_backed_results';
@@ -20,7 +19,6 @@ export interface SongTracks {
   tracks: SourceTrack[];
   isAvailable: boolean;
 }
-const EMPTY_SONG_TRACKS: SongTracks = { song: null, tracks: [], isAvailable: false };
 
 export async function fetchSongTracks(
   realm: Realm,
@@ -51,17 +49,21 @@ export async function fetchSongTracks(
 
 export function useSongTracks(artistUuid: string, songId: string) {
   const realm = useRealm();
-  const { apiClient } = useRelistenApi();
   const result = useNetworkOnlyResults(
     `song_tracks:${artistUuid}:${songId}`,
     useCallback(
-      (force: boolean) => fetchSongTracks(realm, apiClient, artistUuid, songId, force),
-      [realm, apiClient, artistUuid, songId]
+      (apiClient: RelistenApiClient, force: boolean) =>
+        fetchSongTracks(realm, apiClient, artistUuid, songId, force),
+      [realm, artistUuid, songId]
     )
   );
   return {
     ...result,
-    data: result.data ?? { ...EMPTY_SONG_TRACKS, song: cachedSong(realm, artistUuid, songId) },
+    data: result.data ?? {
+      song: cachedSong(realm, artistUuid, songId),
+      tracks: [],
+      isAvailable: false,
+    },
   };
 }
 export function useArtistSongTracks(artistUuid: string, songId: string) {

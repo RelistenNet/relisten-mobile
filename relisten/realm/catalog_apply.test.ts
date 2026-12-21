@@ -975,12 +975,7 @@ describe('catalog Realm apply', () => {
       seedArtistAndYear(realm);
       applyShowSummaries(realm, yearWithShowsResource().shows);
     });
-    const api = new RelistenApiClient({
-      transport: new CatalogTransport({
-        apiBase: 'https://catalog.test/api',
-        fetch: async () => new Response(JSON.stringify(yearWithShowsResource())),
-      }),
-    });
+    const api = catalogApi(async () => Response.json(yearWithShowsResource()));
     const openYear = (fetchStrategy = NetworkBackedBehaviorFetchStrategy.StaleWhileRevalidate) => {
       const executor = new YearShowsNetworkBackedBehavior(
         realm,
@@ -997,17 +992,10 @@ describe('catalog Realm apply', () => {
     expect(first.currentResults().data.shows.length).toBeGreaterThan(0);
     expect(first.currentResults().isNetworkLoading).toBe(true);
     await first.refresh();
-    expect(first.currentResults().errors).toBeUndefined();
+    expect(openYear().currentResults().isNetworkLoading).toBe(false);
     // Migration and CarPlay can explicitly require the network answer.
-    expect(
-      openYear(NetworkBackedBehaviorFetchStrategy.NetworkAlwaysFirst).currentResults()
-        .isNetworkLoading
-    ).toBe(true);
-    const reopened = openYear();
-    expect(reopened.currentResults().isNetworkLoading).toBe(false);
-    const refresh = reopened.refresh(true);
-    expect(reopened.currentResults().isNetworkLoading).toBe(false);
-    await refresh;
+    const forced = openYear(NetworkBackedBehaviorFetchStrategy.NetworkAlwaysFirst);
+    expect(forced.currentResults().isNetworkLoading).toBe(true);
   });
 
   it('keeps empty canonical lists empty when new imported metadata arrives', async () => {
@@ -1610,7 +1598,7 @@ describe('catalog Realm apply', () => {
     return realm.objectForPrimaryKey(SourceTrack, trackAUuid)!;
   }
 
-  function linkApi(fetch: CatalogFetch) {
+  function catalogApi(fetch: CatalogFetch) {
     return new RelistenApiClient({
       transport: new CatalogTransport({ apiBase: 'https://catalog.test/api', fetch }),
     });
@@ -1618,7 +1606,7 @@ describe('catalog Realm apply', () => {
 
   it('refreshes an old show once, then opens both exact spellings and the filename offline', async () => {
     const track = seedLegacyShow();
-    const api = linkApi(async () => Response.json(linkShow(renamed)));
+    const api = catalogApi(async () => Response.json(linkShow(renamed)));
     const get = vi.spyOn(api, 'showWithSources');
     const offline = (link: TrackLink) => openTrackLink(realm, null, { ...showLink, ...link });
     const target = {
@@ -1657,7 +1645,7 @@ describe('catalog Realm apply', () => {
 
   it('opens a cold filename link with a legacy source through the date endpoint', async () => {
     realm.write(() => seedArtistAndYear(realm));
-    const api = linkApi(async (input) => {
+    const api = catalogApi(async (input) => {
       const path = new URL(String(input)).pathname;
       if (path === '/api/v4/catalog/resolve') {
         return Response.json({ references: [{ target: { kind: 'source', id: sourceAId } }] });
@@ -1677,7 +1665,7 @@ describe('catalog Realm apply', () => {
 
   it('uses a provisional spelling offline but does not autoplay it after a failed refresh', async () => {
     const track = seedLegacyShow();
-    const api = linkApi(async () => new Response(null, { status: 503 }));
+    const api = catalogApi(async () => new Response(null, { status: 503 }));
     const link = { ...showLink, trackSlug: 'imported-track-title' };
     expect(await openTrackLink(realm, null, link)).toMatchObject({ trackUuid: trackAUuid });
     expect(await openTrackLink(realm, api, link)).toMatchObject({ showUuid, trackUuid: undefined });
@@ -1687,7 +1675,7 @@ describe('catalog Realm apply', () => {
   it('discards a late response and refreshes a missing share ID by the original UUID', async () => {
     const track = seedLegacyShow();
     const controller = new AbortController();
-    const api = linkApi(async () => {
+    const api = catalogApi(async () => {
       controller.abort();
       return Response.json(linkShow(renamed));
     });

@@ -1,5 +1,5 @@
+import type { RelistenApiClient } from '@/relisten/api/client';
 import { useCallback } from 'react';
-import { useRelistenApi } from '@/relisten/api/context';
 import { withResponseData } from '@/relisten/api/response_data';
 import { applyShowSummaries } from '../../catalog_apply';
 import { ensureCatalogArtist } from '../../catalog_artists';
@@ -16,11 +16,10 @@ const sortKeys = { top: 'avgRating', performed: 'date', updated: 'updatedAt' };
 
 export function useRankedShows(artistUuid: string, ranking: keyof typeof sortKeys) {
   const realm = useRealm();
-  const { apiClient } = useRelistenApi();
   const result = useNetworkOnlyResults(
     `ranked:${artistUuid}:${ranking}`,
     useCallback(
-      async (force: boolean) => {
+      async (apiClient: RelistenApiClient, force: boolean) => {
         await ensureCatalogArtist(realm, apiClient, artistUuid);
         const response = await (ranking === 'top'
           ? apiClient.topShow(artistUuid, { force })
@@ -34,7 +33,7 @@ export function useRankedShows(artistUuid: string, ranking: keyof typeof sortKey
           realm.write(() => applyShowSummaries(realm, data))
         );
       },
-      [realm, apiClient, artistUuid, ranking]
+      [realm, artistUuid, ranking]
     )
   );
 

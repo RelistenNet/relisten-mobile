@@ -1,20 +1,13 @@
-import { useRelistenApi } from '@/relisten/api/context';
-import { SourceReviewResource } from '@/relisten/api/catalog/resources';
 import { useNetworkOnlyResults } from '@/relisten/realm/network_backed_behavior_hooks';
-import { NetworkBackedResults } from '@/relisten/realm/network_backed_results';
+import type { RelistenApiClient } from '@/relisten/api/client';
 import { useCallback } from 'react';
 
-export function useSourceReviews(
-  sourceUuid: string
-): NetworkBackedResults<SourceReviewResource[] | undefined> {
-  const { apiClient } = useRelistenApi();
-
-  const apiCall = useCallback(
-    (force: boolean) => {
-      return apiClient.sourceReviews(sourceUuid, { force });
-    },
-    [apiClient, sourceUuid]
+export function useSourceReviews(sourceUuid: string) {
+  return useNetworkOnlyResults(
+    `reviews:${sourceUuid}`,
+    useCallback(
+      (api: RelistenApiClient, force: boolean) => api.sourceReviews(sourceUuid, { force }),
+      [sourceUuid]
+    )
   );
-
-  return useNetworkOnlyResults(`reviews:${sourceUuid}`, apiCall);
 }

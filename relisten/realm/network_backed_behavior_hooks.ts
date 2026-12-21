@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
-import { RelistenApiClientError, RelistenApiResponse } from '../api/client';
+import { RelistenApiClient, RelistenApiClientError, RelistenApiResponse } from '../api/client';
 import { useShouldMakeNetworkRequests } from '../util/netinfo';
 import { useRelistenApi } from '../api/context';
 import { NetworkBackedBehavior } from './network_backed_behavior';
@@ -13,9 +13,12 @@ function requestError(error: unknown): Partial<RelistenApiResponse<never>> {
 /** Keep the last successful public selections for back navigation, only while online. */
 export function useNetworkOnlyResults<T>(
   key: string,
-  fetchFromNetwork: (force: boolean) => Promise<RelistenApiResponse<T | undefined>>
+  fetchFromNetwork: (
+    api: RelistenApiClient,
+    force: boolean
+  ) => Promise<RelistenApiResponse<T | undefined>>
 ): NetworkBackedResults<T | undefined> {
-  const { selections } = useRelistenApi();
+  const { apiClient, selections } = useRelistenApi();
   const online = useShouldMakeNetworkRequests();
   const generation = useRef(0);
   const [state, setState] = useState<{
@@ -28,15 +31,15 @@ export function useNetworkOnlyResults<T>(
     async (force = true) => {
       if (!online) return;
       const current = ++generation.current;
-      const cached = () => selections.get(key) as T | undefined;
+      const cached = selections.get(key) as T | undefined;
       setState((previous) => ({
         key,
-        data: cached() ?? (previous?.key === key ? previous.data : undefined),
+        data: cached ?? (previous?.key === key ? previous.data : undefined),
       }));
-      let response = await fetchFromNetwork(force).catch(requestError);
+      let response = await fetchFromNetwork(apiClient, force).catch(requestError);
       // Join a newer request forced by another screen.
       while (response.superseded && current === generation.current) {
-        response = await fetchFromNetwork(false).catch(requestError);
+        response = await fetchFromNetwork(apiClient, false).catch(requestError);
       }
       if (current !== generation.current) return;
       const { data, error } = response;
@@ -47,11 +50,11 @@ export function useNetworkOnlyResults<T>(
       }
       setState((previous) => ({
         key,
-        data: data ?? cached() ?? previous?.data,
+        data: data ?? previous?.data,
         errors: error ? [error] : undefined,
       }));
     },
-    [fetchFromNetwork, key, online, selections]
+    [apiClient, fetchFromNetwork, key, online, selections]
   );
 
   useEffect(() => {
