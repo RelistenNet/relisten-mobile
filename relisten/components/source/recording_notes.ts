@@ -96,7 +96,8 @@ export function recordingPreview(
   const description = isArchive ? source.description : undefined;
   const fields: [string, string][] = [];
   function add(label: string, value?: string | null) {
-    if (value?.trim()) fields.push([label, value.trim()]);
+    if (value?.trim() && value.trim().toLowerCase() !== 'unknown')
+      fields.push([label, value.trim()]);
   }
   // Equipment and placement often repeat part of the published source chain.
   function additional(value?: string | null, equipment?: string | null) {
@@ -112,10 +113,8 @@ export function recordingPreview(
   add('Position', additional(recording?.micPosition, recording?.equipment));
   add('Lineage', source.lineage);
   add('Mix', recording?.mix);
-  const issues = [
-    ...new Set(Array.from(recording?.issues ?? [], (issue) => issue.trim()).filter(Boolean)),
-  ];
-  add('Issues', issues.join('\n'));
+  const issues = new Set(Array.from(recording?.issues ?? [], cleanNote).filter(Boolean));
+  add('Issues', [...issues].join('\n'));
 
   // Taper notes often repeat the source chain or individual defects verbatim.
   const excerpt = fields.length ? undefined : fallbackExcerpt(source.taperNotes, description);
@@ -123,14 +122,18 @@ export function recordingPreview(
     fields.length && source.taperNotes
       ? plainText(source.taperNotes)
           .split('\n')
-          .map((line) => line.trim().replace(/^(?:notes?:|[-*]+)\s*/i, ''))
+          .map(cleanNote)
           .filter(
             (line) =>
               line &&
-              !issues.includes(line) &&
+              !issues.has(line) &&
               !fields.some(([label, value]) => line === value || line === label + ': ' + value)
           )
           .join('\n')
       : undefined;
   return { kind, fields, excerpt, notes };
+}
+
+function cleanNote(line: string) {
+  return line.trim().replace(/^(?:(?:notes?|defect):\s*)?[-*\u2013\u2014]*\s*/i, '');
 }

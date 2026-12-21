@@ -4,8 +4,8 @@ import colors from 'tailwindcss/colors';
 import { SourceTrackSucceededIndicator } from '@/relisten/components/source/source_track_offline_indicator';
 import { Clipboard, TouchableOpacity, View, Text, useWindowDimensions } from 'react-native';
 import { RelistenText } from '@/relisten/components/relisten_text';
-import { Link } from 'expo-router';
-import React, { PropsWithChildren } from 'react';
+import { Link, type Href } from 'expo-router';
+import React, { useState } from 'react';
 import { useObject } from '@/relisten/realm/schema';
 import { SourceRecording } from '@/relisten/realm/models/catalog';
 import { Source } from '@/relisten/realm/models/source';
@@ -91,7 +91,7 @@ function RecordingReviews({ source }: { source: Source }) {
         ]
           .filter(Boolean)
           .join(', ')}
-        className="min-h-[44px] flex-row flex-wrap items-center"
+        className="min-h-[44px] flex-row flex-wrap items-center self-start"
         style={{ columnGap: 8 }}
       >
         {contents}
@@ -102,17 +102,54 @@ function RecordingReviews({ source }: { source: Source }) {
 
 function RecordingField({
   label,
-  children,
+  value,
   stacked,
-}: PropsWithChildren<{ label: string; stacked?: boolean }>) {
+  details,
+}: {
+  label: string;
+  value: string;
+  stacked: boolean;
+  details?: Href;
+}) {
+  const [overflow, setOverflow] = useState(false);
   return (
     <View className={stacked ? 'py-1' : 'flex-row items-baseline pb-1'}>
       <RelistenText
-        className={stacked ? 'pb-1 text-sm text-gray-300' : 'w-20 text-sm text-gray-300'}
+        className={
+          stacked ? 'pb-1 text-sm text-gray-300' : 'w-24 pr-3 text-right text-sm text-gray-300'
+        }
       >
         {label}
       </RelistenText>
-      {stacked ? children : <View className="flex-1">{children}</View>}
+      <View className={stacked ? 'flex-row items-end' : 'flex-1 flex-row items-end'}>
+        <RelistenText
+          className="flex-1"
+          selectable={!details}
+          numberOfLines={overflow ? 2 : undefined}
+          onTextLayout={
+            details && !overflow
+              ? (event) => {
+                  if (event.nativeEvent.lines.length > 2) setOverflow(true);
+                }
+              : undefined
+          }
+        >
+          {value}
+        </RelistenText>
+        {overflow && details && (
+          <Link href={details} asChild>
+            <TouchableOpacity
+              accessibilityRole="link"
+              accessibilityLabel={'More ' + label.toLowerCase()}
+              className="min-h-[44px] justify-end pl-2"
+            >
+              <RelistenText className="text-sm font-semibold text-relisten-blue-200">
+                More
+              </RelistenText>
+            </TouchableOpacity>
+          </Link>
+        )}
+      </View>
     </View>
   );
 }
@@ -149,14 +186,9 @@ function RecordingBadge({ kind }: { kind: RecordingKind }) {
   );
 }
 
-export function RecordingText({ text, lineLimit }: { text: string; lineLimit?: number }) {
-  const excerpt = !!lineLimit;
+export function RecordingText({ text }: { text: string }) {
   return (
-    <RelistenText
-      className={excerpt ? 'text-base' : 'text-lg'}
-      selectable={!excerpt}
-      numberOfLines={lineLimit}
-    >
+    <RelistenText className="text-lg" selectable>
       {text.split(/\r\n?|\n/).map((line, index) => {
         const label = line.match(
           /^(d?sbd:|d?aud\d*:|source:|location:|transfer(?:red)?:|lineage:|taper:|recorded by|recorded and transferred by|transferred by)/i
@@ -189,9 +221,23 @@ export function RecordingOverview({
   const groupSegment = useGroupSegment();
   const provider = recordingProvider(source.links(), source.upstreamIdentifier);
   const recording = useObject(SourceRecording, source.uuid);
-  const { kind, fields, excerpt } = recordingPreview(source, provider.isArchive, recording);
+  const { kind, fields, excerpt, notes } = recordingPreview(source, provider.isArchive, recording);
   const trackCount = source.sourceSets.reduce((total, set) => total + set.sourceTracks.length, 0);
   const { fontScale, width } = useWindowDimensions();
+  const stacked = width / fontScale < 350;
+  const details: Href | undefined =
+    variant === 'summary'
+      ? {
+          pathname: `/relisten/tabs/${groupSegment}/[artistUuid]/show/[showUuid]/source/[sourceUuid]/source_details`,
+          params: {
+            artistUuid: source.artistUuid,
+            showUuid: source.showUuid,
+            sourceUuid: source.uuid,
+          },
+        }
+      : undefined;
+  const preview = notes || excerpt;
+  if (details && preview) fields.push(['Notes', preview]);
   const summary = [
     kind ? recordingLabels[kind] : 'Recording',
     source.duration && spokenDuration(source.duration),
@@ -206,67 +252,76 @@ export function RecordingOverview({
     .join(', ');
   return (
     <View className="w-full pt-3">
-      <View
-        className="flex-row flex-wrap items-start justify-between pb-2"
-        style={{ columnGap: 8 }}
-      >
-        <View accessible accessibilityRole="header" accessibilityLabel={summary}>
-          <View className="flex-row flex-wrap items-center" style={{ columnGap: 8 }}>
+      <View className="flex-row items-start justify-between pb-2">
+        <View className={stacked ? 'flex-1 items-start' : 'flex-1 flex-row items-center'}>
+          <View
+            accessible
+            accessibilityRole="header"
+            accessibilityLabel={summary}
+            className={stacked ? 'items-start' : 'w-24 items-end pr-3'}
+          >
             {kind && <RecordingBadge kind={kind} />}
-            {favorite && (
-              <MaterialCommunityIcons name="cards-heart" size={16} color={colors.blue['200']} />
+            {(favorite || downloaded) && (
+              <View className="flex-row items-center gap-1 pt-1">
+                {favorite && (
+                  <MaterialCommunityIcons name="cards-heart" size={16} color={colors.blue['200']} />
+                )}
+                {downloaded && <SourceTrackSucceededIndicator size={16} />}
+              </View>
             )}
-            {downloaded && <SourceTrackSucceededIndicator size={16} />}
           </View>
-          <RelistenText className="pt-1 text-sm text-gray-300">
-            {!!source.duration && `${trackDuration(source.duration)}, `}
+          <View className="shrink pr-2">
+            <RecordingReviews source={source} />
+          </View>
+        </View>
+        <View className="items-end">
+          {!!source.duration && (
+            <RelistenText className="text-lg font-semibold">
+              {trackDuration(source.duration)}
+            </RelistenText>
+          )}
+          <RelistenText className="text-sm text-gray-300">
             <Plur word="track" count={trackCount} />
           </RelistenText>
         </View>
-        <RecordingReviews source={source} />
       </View>
       {fields.map(([label, value]) => (
         <RecordingField
-          key={label}
+          key={`${label}:${value}:${width}:${fontScale}`}
           label={label}
-          stacked={width / fontScale < 350 || value.length > 100 || value.includes('\n')}
-        >
-          <RelistenText selectable>{value}</RelistenText>
-        </RecordingField>
+          value={value}
+          stacked={stacked}
+          details={details}
+        />
       ))}
-      {variant === 'summary' && !!excerpt && <RecordingText lineLimit={5} text={excerpt} />}
-      <View className={variant === 'details' ? 'pb-4' : undefined}>
-        <SourceLink {...provider} />
-        <View className="flex-row flex-wrap items-center justify-between" style={{ columnGap: 12 }}>
-          <UpdatedDate updatedAt={source.updatedAt} />
-          {variant === 'summary' && (
-            <Link
-              href={{
-                pathname: `/relisten/tabs/${groupSegment}/[artistUuid]/show/[showUuid]/source/[sourceUuid]/source_details`,
-                params: {
-                  artistUuid: source.artistUuid,
-                  showUuid: source.showUuid,
-                  sourceUuid: source.uuid,
-                },
-              }}
-              asChild
+      {details ? (
+        <View
+          className={
+            stacked ? 'items-start py-1' : 'flex-row items-center justify-between gap-3 py-1'
+          }
+        >
+          <Link href={details} asChild>
+            <TouchableOpacity
+              accessibilityRole="link"
+              accessibilityLabel={['Recording details', provider.identifier || provider.name]
+                .filter(Boolean)
+                .join(', ')}
+              className="min-h-[44px] justify-center"
             >
-              <TouchableOpacity
-                accessibilityRole="link"
-                accessibilityLabel={['Recording details', provider.identifier || provider.name]
-                  .filter(Boolean)
-                  .join(', ')}
-                className="min-h-[44px] justify-center"
-              >
-                <RelistenText className="font-medium text-gray-100">
-                  Recording details
-                  <RecordingDisclosure />
-                </RelistenText>
-              </TouchableOpacity>
-            </Link>
-          )}
+              <RelistenText className="font-medium text-gray-100">
+                Recording details
+                <RecordingDisclosure />
+              </RelistenText>
+            </TouchableOpacity>
+          </Link>
+          <SourceLink {...provider} compact />
         </View>
-      </View>
+      ) : (
+        <View className="pb-4">
+          <SourceLink {...provider} />
+          <UpdatedDate updatedAt={source.updatedAt} />
+        </View>
+      )}
     </View>
   );
 }
@@ -284,7 +339,9 @@ export function SourceLink({
   name,
   identifier,
   label,
+  compact = false,
 }: {
+  compact?: boolean;
   url?: string;
   name?: string;
   identifier?: string;
@@ -292,7 +349,11 @@ export function SourceLink({
 }) {
   if (!url) {
     return identifier ? (
-      <RelistenText selectable className="py-2 text-sm text-gray-300">
+      <RelistenText
+        selectable={!compact}
+        numberOfLines={compact ? 1 : undefined}
+        className="shrink py-2 text-sm text-gray-300"
+      >
         {identifier}
       </RelistenText>
     ) : null;
@@ -312,13 +373,30 @@ export function SourceLink({
             }
           : undefined
       }
-      className="min-h-[44px] justify-end pb-1"
+      className={
+        compact ? 'min-h-[44px] shrink flex-row items-center' : 'min-h-[44px] justify-end pb-1'
+      }
     >
-      <RelistenText className={identifier ? 'text-sm text-gray-300' : 'font-medium text-gray-300'}>
-        {/* Keep the last two segments together so the file format does not wrap alone. */}
-        {identifier ? identifier.replace(/\.(?=[^.]*\.)/g, '.\u200b') : label}
-        {'\u00a0\u2197'}
-      </RelistenText>
+      {compact ? (
+        <View className="shrink flex-row items-center rounded-md bg-white/5 px-2 py-1">
+          <RelistenText
+            numberOfLines={1}
+            ellipsizeMode="middle"
+            className="shrink text-xs text-gray-300"
+          >
+            {identifier || name || label}
+          </RelistenText>
+          <RelistenText className="pl-1 text-xs text-gray-300">{'\u2197'}</RelistenText>
+        </View>
+      ) : (
+        <RelistenText
+          className={identifier ? 'text-sm text-gray-300' : 'font-medium text-gray-300'}
+        >
+          {/* Keep the last two segments together so the file format does not wrap alone. */}
+          {identifier ? identifier.replace(/\.(?=[^.]*\.)/g, '.\u200b') : label}
+          {'\u00a0\u2197'}
+        </RelistenText>
+      )}
     </TouchableOpacity>
   );
 }
@@ -327,8 +405,6 @@ export const SourceFooter: React.FC<{ source: Source }> = ({ source }) => {
   const provider = recordingProvider(source.links(), source.upstreamIdentifier);
   return (
     <View className="px-4 py-4">
-      <SourceLink {...provider} />
-      <UpdatedDate updatedAt={source.updatedAt} />
       {source
         .links()
         .filter((link) => link.url !== provider.url)

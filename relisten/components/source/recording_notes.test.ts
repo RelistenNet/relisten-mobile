@@ -50,7 +50,7 @@ describe('recording notes', () => {
     const preview = recordingPreview(
       { lineage: 'DAT > FLAC', taperNotes: 'DAT > FLAC\n-- Piano distortion\n-- Thanks to Rob' },
       true,
-      { issues: ['Piano distortion', 'Piano distortion'] }
+      { issues: ['-- Piano distortion', 'Piano distortion'] }
     );
     expect(preview.fields).toEqual([
       ['Lineage', 'DAT > FLAC'],

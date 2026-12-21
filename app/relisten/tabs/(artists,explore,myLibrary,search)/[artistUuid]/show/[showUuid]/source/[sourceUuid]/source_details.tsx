@@ -2,7 +2,9 @@ import colors from 'tailwindcss/colors';
 import { Stack, useLocalSearchParams } from 'expo-router';
 import { PropsWithChildren } from 'react';
 import { ScrollView, useWindowDimensions, View } from 'react-native';
-import { List as ListContentLoader } from 'react-content-loader/native';
+import { ListLoadingIndicator } from '@/relisten/components/list_loading_indicator';
+import { RefreshContextProvider, LoadNotice } from '@/relisten/components/refresh_context';
+import { useShouldMakeNetworkRequests } from '@/relisten/util/netinfo';
 import RenderHtml from 'react-native-render-html';
 import { ItemSeparator } from '@/relisten/components/item_separator';
 import { RelistenText } from '@/relisten/components/relisten_text';
@@ -17,7 +19,6 @@ import {
 } from '@/relisten/components/source/source_components';
 import { usePlayerBottomScrollViewProps } from '@/relisten/player/ui/player_bar_layout';
 import { useFullShowWithSelectedSource } from '@/relisten/realm/models/show_repo';
-import { RelistenBlue } from '@/relisten/relisten_blue';
 import { showVenueLabel } from '@/relisten/util/venue_route';
 
 function Section({ title, children }: PropsWithChildren<{ title: string }>) {
@@ -37,12 +38,13 @@ export default function Page() {
   const { width } = useWindowDimensions();
   const scrollProps = usePlayerBottomScrollViewProps();
   const {
-    results: { isNetworkLoading },
+    results,
     show,
     artist,
     selectedSource: source,
   } = useFullShowWithSelectedSource(showUuid, sourceUuid, { exactSource: true });
 
+  const online = useShouldMakeNetworkRequests();
   const header = (
     <Stack.Screen
       options={{ title: 'Recording details', headerBackButtonDisplayMode: 'minimal' }}
@@ -52,11 +54,12 @@ export default function Page() {
     return (
       <View className="w-full p-4">
         {header}
-        {isNetworkLoading ? (
-          <ListContentLoader
-            backgroundColor={RelistenBlue[800]}
-            foregroundColor={RelistenBlue[700]}
-          />
+        {results.isNetworkLoading ? (
+          <ListLoadingIndicator layout="recording" />
+        ) : !online || results.errors ? (
+          <RefreshContextProvider networkBackedResults={results}>
+            <LoadNotice />
+          </RefreshContextProvider>
         ) : (
           <RelistenText>This recording is no longer available.</RelistenText>
         )}
@@ -74,6 +77,11 @@ export default function Page() {
     <>
       {header}
       <ScrollView className="flex-1" {...scrollProps}>
+        {results.errors && (
+          <RefreshContextProvider networkBackedResults={results}>
+            <LoadNotice hasRows />
+          </RefreshContextProvider>
+        )}
         <View className="px-4 pb-5 pt-3">
           <View
             className="flex-row flex-wrap items-baseline justify-between"
