@@ -243,12 +243,11 @@ export class RealmObjectValueStream<T extends AnyRealmObject> extends ValueStrea
 
 /** Projects selected Realm rows without wrapping inverse relationships for React. */
 export class RealmProjectionValueStream<T> extends ValueStream<T> {
-  // A network refresh can finish after a write but before Realm notifies listeners.
-  get currentValue(): T {
-    return this.read();
-  }
-
-  private readonly update = () => this.emitCurrentValue();
+  public currentValue: T;
+  private readonly update = () => {
+    this.currentValue = this.read();
+    this.emitCurrentValue();
+  };
 
   constructor(
     // Each query selects the rows that can change the projection.
@@ -258,6 +257,7 @@ export class RealmProjectionValueStream<T> extends ValueStream<T> {
     keyPaths?: string[]
   ) {
     super();
+    this.currentValue = read();
     for (const query of queries) query.addListener(this.update, keyPaths);
   }
 

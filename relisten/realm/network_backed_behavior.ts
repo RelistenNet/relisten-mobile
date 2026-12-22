@@ -114,10 +114,7 @@ export class NetworkBackedBehaviorExecutor<TLocalData, TApiData> {
 
     this.output = new NetworkBackedResultValueStream<TLocalData>(this.buildResult());
 
-    this.localData.addListener(() => {
-      // If the local data changes, emit another output event
-      this.buildAndEmit();
-    });
+    this.localData.addListener(this.buildAndEmit);
   }
 
   currentResults = () => this.output.currentValue;
@@ -175,9 +172,9 @@ export class NetworkBackedBehaviorExecutor<TLocalData, TApiData> {
     };
   }
 
-  private buildAndEmit() {
+  private buildAndEmit = () => {
     this.output.emit(this.buildResult());
-  }
+  };
 
   refresh = (force = false): Promise<void> => {
     if (this.pending && !force) return this.pending;
@@ -205,6 +202,7 @@ export class NetworkBackedBehaviorExecutor<TLocalData, TApiData> {
       this.isNetworkLoading = !this.behavior.isLocalDataShowable(this.localData.currentValue);
       this.buildAndEmit();
     }
+    let fresh: ValueStream<TLocalData> | undefined;
     try {
       const response = await this.behavior.fetchFromApi(this.api, force);
       if (
@@ -225,6 +223,11 @@ export class NetworkBackedBehaviorExecutor<TLocalData, TApiData> {
       failedRequests(this.behavior.realm).delete(this.refresh);
       if (generation !== this.refreshGeneration) return;
       this.errors = undefined;
+      // Realm notifies listeners after the write. Read the committed rows before
+      // hiding the skeleton, even if another screen applied the shared response.
+      if (this.isNetworkLoading && !this.tornDown && response.data !== undefined) {
+        fresh = this.behavior.createLocalUpdatingResults();
+      }
     } catch (error) {
       if (generation !== this.refreshGeneration) return;
       const cause = error instanceof Error ? error : new Error(String(error));
@@ -233,7 +236,13 @@ export class NetworkBackedBehaviorExecutor<TLocalData, TApiData> {
     } finally {
       if (generation === this.refreshGeneration && !this.behavior.realm.isClosed) {
         this.isNetworkLoading = false;
-        this.buildAndEmit();
+        if (fresh) {
+          this.localData.tearDown();
+          this.localData = fresh;
+          this.localData.addListener(this.buildAndEmit);
+        } else {
+          this.buildAndEmit();
+        }
       }
     }
   }

@@ -649,6 +649,22 @@ describe('catalog Realm apply', () => {
     }
   );
 
+  it('publishes a cold show and its tapes together when loading ends', async () => {
+    realm.write(() => seedArtistAndYear(realm));
+    const show = fullShowResource([sourceResource(sourceAId, [])]);
+    const api = catalogApi(async () => Response.json(show));
+    const executor = new ShowWithFullSourcesNetworkBackedBehavior(realm, showUuid).sharedExecutor(
+      api
+    );
+    executors.push(executor);
+    const initial = executor.currentResults().data.sources;
+    const ready = await executor.start().firstMatch((result) => !result.isNetworkLoading);
+    expect(ready.data.show?.uuid).toBe(showUuid);
+    // The picker memoizes sorted tapes by collection identity.
+    expect(ready.data.sources).not.toBe(initial);
+    expect(ready.data.sources[0].uuid).toBe(sourceAUuid);
+  });
+
   it('shows the first trending cards as soon as loading ends', async () => {
     realm.write(() => seedArtistAndYear(realm));
     const tray = new ShowsByMomentumNetworkBackedBehavior(realm, artistUuid);
@@ -1077,10 +1093,8 @@ describe('catalog Realm apply', () => {
       executors.push(executor);
       await executor.refresh();
       expect(executor.currentResults().errors).toBeUndefined();
-      await vi.waitFor(() =>
-        expect(executor.currentResults().data.map((row) => row.uuid)).toEqual(
-          kind === 'songs' ? ['song_00000003'] : ['venue_00000001']
-        )
+      expect(executor.currentResults().data.map((row) => row.uuid)).toEqual(
+        kind === 'songs' ? ['song_00000003'] : ['venue_00000001']
       );
     }
   );
@@ -1330,16 +1344,14 @@ describe('catalog Realm apply', () => {
       executors.push(executor);
       await executor.refresh(true);
       expect(executor.currentResults().errors).toBeUndefined();
-      await vi.waitFor(() => {
-        const data = executor.currentResults().data;
-        if (Array.isArray(data)) {
-          expect(data.map((item) => item.uuid)).toEqual(ids);
-          return;
-        }
-        const children = data.shows.map((show) => encodeUuidCatalogId(show.uuid, 'show'));
-        expect([data.venue?.uuid, ...children]).toEqual(ids);
-        expect(data.isAvailable).toBe(true);
-      });
+      const data = executor.currentResults().data;
+      if (Array.isArray(data)) {
+        expect(data.map((item) => item.uuid)).toEqual(ids);
+        continue;
+      }
+      const children = data.shows.map((show) => encodeUuidCatalogId(show.uuid, 'show'));
+      expect([data.venue?.uuid, ...children]).toEqual(ids);
+      expect(data.isAvailable).toBe(true);
     }
     const onlineSong = await fetchSongShows(realm, api, artistUuid, song.id);
     expect(onlineSong.error).toBeUndefined();
@@ -1905,7 +1917,7 @@ describe('catalog Realm apply', () => {
     const show = new ShowWithFullSourcesNetworkBackedBehavior(realm, showUuid).sharedExecutor(api);
     executors.push(detail, inventory, show);
     await detail.refresh();
-    await vi.waitFor(() => expect(detail.currentResults().data.shows).toHaveLength(1));
+    expect(detail.currentResults().data.shows).toHaveLength(1);
     await inventory.refresh();
     expect(realm.objectForPrimaryKey(Tour, tourUuid)?.name).toBe('Old Tour');
     expect(detail.currentResults().data.shows.map((show) => show.uuid)).toEqual([showUuid]);
@@ -1960,7 +1972,7 @@ describe('catalog Realm apply', () => {
     const inventory = new ToursNetworkBackedBehavior(realm, artistUuid).sharedExecutor(api);
     executors.push(detail, inventory);
     await detail.refresh();
-    await vi.waitFor(() => expect(detail.currentResults().data.tour?.name).toBe('Empty Tour'));
+    expect(detail.currentResults().data.tour?.name).toBe('Empty Tour');
     expect(realm.objects(Show)).toHaveLength(0);
     const observedNames: (string | undefined)[] = [];
     const unsubscribe = detail.start().addListener((result) => {
