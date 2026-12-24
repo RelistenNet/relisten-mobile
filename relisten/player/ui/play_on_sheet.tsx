@@ -27,6 +27,7 @@ import { HANDOFF_UNCONFIRMED_MESSAGE } from '@/relisten/sonos/sonos_handoff';
 import { isSonosPlaying, type SonosPlayback } from '@/relisten/sonos/sonos_playback';
 import { controlledRoom, useSonosRoom } from '@/relisten/sonos/sonos_room_store';
 import { sonosSession } from '@/relisten/sonos/sonos_session';
+import { localPlaybackLabel } from '@/relisten/sonos/sonos_where_to_play';
 import { type SonosHandoffState, useSonosOutput } from '@/relisten/sonos/use_sonos_output';
 
 const ICON_COLOR = 'rgba(255, 255, 255, 0.78)';
@@ -73,7 +74,7 @@ function ThisPhoneRow() {
   return (
     <OutputRow
       icon={<MaterialIcons name="smartphone" size={22} color={ICON_COLOR} />}
-      title={Platform.OS === 'ios' ? 'This iPhone' : 'This Phone'}
+      title={localPlaybackLabel()}
       subtitle={thisPhoneSubtitle(output)}
       trailing={
         output ? undefined : <MaterialIcons name="check" size={20} color={RelistenBlue[300]} />
@@ -428,7 +429,7 @@ function OutputRow({
   );
 }
 
-/** What tapping This iPhone would do, or where music plays instead of the phone. */
+/** Where music plays and how to bring it back to this device. */
 function thisPhoneSubtitle(output: PlayerOutput | null): string | undefined {
   if (!output) {
     return undefined;

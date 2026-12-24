@@ -41,20 +41,26 @@ export function playDestination({
   return 'ask';
 }
 
+export function localPlaybackLabel(): string {
+  if (Platform.OS === 'ios') {
+    return Platform.isPad ? 'This iPad' : 'This iPhone';
+  }
+  return 'This Phone';
+}
+
 /**
  * Asks whether Play should go to a room that has been paused for a while.
  * Dismissing the question (Android's back button) keeps playback on the phone,
  * the choice that can't start music in a room nobody is in.
  */
 export function askWhereToPlay(roomName: string): Promise<PlayDestination> {
-  const phone = Platform.OS === 'ios' ? 'This iPhone' : 'This Phone';
   return new Promise((resolve) => {
     Alert.alert(
       `Play on ${roomName}?`,
       `${roomName} has been paused for a while.`,
       [
         { text: roomName, onPress: () => resolve('room') },
-        { text: phone, style: 'cancel', onPress: () => resolve('phone') },
+        { text: localPlaybackLabel(), style: 'cancel', onPress: () => resolve('phone') },
       ],
       { cancelable: true, onDismiss: () => resolve('phone') }
     );
