@@ -1,8 +1,12 @@
 import { File } from 'expo-file-system';
 import type Realm from 'realm';
+import type { TrackResource } from '@/relisten/api/catalog/resources';
 import type { RelistenApiClient } from '@/relisten/api/client';
 import type { CatalogResolveResponse } from '@/relisten/api/catalog/resolve';
-import { resolveCatalogBatch } from '@/relisten/realm/catalog_resolution';
+import {
+  MAX_REFERENCES_PER_REQUEST,
+  resolveCatalogBatch,
+} from '@/relisten/realm/catalog_resolution';
 import {
   Playlist,
   PLAYLIST_DEVICE_STATE_ID,
@@ -162,7 +166,7 @@ function clearAvailabilityMarker(realm: Realm, trackId: string) {
  * What `useEditablePlaylists` lists: a live playlist this listener owns, in
  * the library of the account this device shows (or on the device only).
  */
-function isEditablePlaylist(realm: Realm, playlistId: string) {
+export function isEditablePlaylist(realm: Realm, playlistId: string) {
   const playlist = realm.objectForPrimaryKey(Playlist, playlistId);
   const visibleUserId =
     realm.objectForPrimaryKey(PlaylistDeviceState, PLAYLIST_DEVICE_STATE_ID)?.lastSignedInUserId ??
@@ -184,4 +188,65 @@ function playlistHasTrack(realm: Realm, playlistId: string, trackId: string) {
     }
   }
   return false;
+}
+
+interface PlaylistFile {
+  sourceId: string;
+  track: Pick<TrackResource, 'id' | 'title' | 'duration' | 'track_position'>;
+}
+
+// Finder supplies validated v4 UUIDs. Even 500 of these fixed-size references
+// fit under the resolver's 128 KiB body limit. Only metadata is written here.
+export async function resolvePlaylistFiles(
+  realm: Realm,
+  catalogApi: RelistenApiClient,
+  files: PlaylistFile[],
+  isCurrent: () => boolean
+) {
+  const ids = new Set<string>();
+  const changes: PlaylistFile['track'][] = [];
+  for (let i = 0; i < files.length; i += MAX_REFERENCES_PER_REQUEST) {
+    if (!isCurrent()) return;
+    const batch = files.slice(i, i + MAX_REFERENCES_PER_REQUEST);
+    const resolved = await resolveCatalogBatch(
+      realm,
+      catalogApi,
+      batch.map(({ track }) => ({ kind: 'track', scheme: 'v4', id: track.id })),
+      {
+        isCurrent,
+        allowTrackReplacements: true,
+        checkBeforeApply: ({ references, entities }) => {
+          const tracks = new Map<string, TrackResource>(entities.tracks.map((t) => [t.id, t]));
+          for (const [index, reference] of references.entries()) {
+            const { track, sourceId } = batch[index];
+            const next = reference.target && tracks.get(reference.target.id);
+            if (
+              !next?.playable ||
+              !next.mp3_url ||
+              next.source_id !== sourceId ||
+              (reference.availability !== 'available' && reference.availability !== 'redirected')
+            ) {
+              throw new TrackUnavailableError(track.id);
+            }
+            if (
+              track.id !== next.id ||
+              track.duration !== next.duration ||
+              track.title !== next.title ||
+              track.track_position !== next.track_position
+            )
+              changes.push(next);
+            ids.add(next.id);
+          }
+        },
+        applyAlso: (refs) => {
+          for (const ref of refs) {
+            if (!ref.target) throw new TrackUnavailableError(ref.id);
+            clearAvailabilityMarker(realm, ref.target.id);
+          }
+        },
+      }
+    );
+    if (!resolved || !isCurrent()) return;
+  }
+  return { trackIds: Array.from(ids), changes };
 }

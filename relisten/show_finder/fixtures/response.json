@@ -1,0 +1,253 @@
+{
+  "items": [
+    {
+      "show": {
+        "id": "show_6gjmdfvekc4s12g03d9dq63j6y",
+        "artist_id": "artist_6aaf982021nrst0m68ew1djerc",
+        "year_id": "year_1p4kk94wjbhyxx8anqmhxmqm5h",
+        "tour_id": "tour_5fvwkjcqw4tprcn0mx74cn24y6",
+        "date": "2021-10-24T00:00:00Z",
+        "display_date": "2021-10-24",
+        "avg_rating": 8.574,
+        "avg_duration": 11877.0,
+        "most_recent_source_updated_at": "2026-11-10T08:22:08Z",
+        "has_soundboard_source": false,
+        "has_streamable_flac_source": true,
+        "source_count": 13,
+        "popularity": {
+          "momentum_score": 0.3514,
+          "trend_ratio": 0.1565,
+          "windows": {
+            "48h": {
+              "plays": 2,
+              "hours": 0.5042,
+              "hot_score": 1.4142
+            },
+            "7d": {
+              "plays": 5,
+              "hours": 1.0906,
+              "hot_score": 2.2361
+            },
+            "30d": {
+              "plays": 16,
+              "hours": 2.3853,
+              "hot_score": 4.0
+            },
+            "1y": {
+              "plays": 1578,
+              "hours": 217.1939,
+              "hot_score": 39.724
+            }
+          }
+        },
+        "created_at": "2026-08-19T14:26:52.679597Z",
+        "updated_at": "2026-12-19T07:09:19.897189Z",
+        "imported_venue": {
+          "show_count": 7,
+          "id": "imported_venue_7hxfjrnns8qvgsy2kmpcxtdq4h",
+          "artist_id": "artist_6aaf982021nrst0m68ew1djerc",
+          "latitude": 33.9583,
+          "longitude": -118.341868,
+          "name": "Great Western Forum",
+          "location": "Inglewood, CA",
+          "upstream_identifier": "290",
+          "slug": "great-western-forum",
+          "past_names": null,
+          "created_at": "2026-08-19T14:25:20.441018Z",
+          "updated_at": "2026-01-02T02:23:12Z"
+        },
+        "artist_venue": {
+          "id": "artist_venue_044mhyqm",
+          "artist_id": "artist_6aaf982021nrst0m68ew1djerc",
+          "artist_show_count": 7,
+          "created_at": "2026-11-05T21:08:30.225068Z",
+          "updated_at": "2026-11-05T21:08:30.225068Z",
+          "venue": {
+            "id": "venue_yk7efen1",
+            "slug": "great-western-forum",
+            "global_show_count": 24,
+            "name": "Kia Forum",
+            "kind": "site",
+            "parent_id": null,
+            "city": "Inglewood",
+            "region": "CA",
+            "country": "US",
+            "latitude": null,
+            "longitude": null,
+            "coordinate_precision": null,
+            "names": [
+              {
+                "name": "Great Western Forum",
+                "kind": "official"
+              },
+              {
+                "name": "Kia Forum",
+                "kind": "official"
+              },
+              {
+                "name": "The Forum",
+                "kind": "official"
+              },
+              {
+                "name": "The Forum",
+                "kind": "short"
+              }
+            ]
+          }
+        },
+        "year": {
+          "popularity": {
+            "momentum_score": 0.1692,
+            "trend_ratio": 0.4429,
+            "windows": {
+              "48h": {
+                "plays": 140,
+                "hours": 23.8228,
+                "hot_score": 11.8322
+              },
+              "7d": {
+                "plays": 415,
+                "hours": 72.4908,
+                "hot_score": 20.3715
+              },
+              "30d": {
+                "plays": 2121,
+                "hours": 371.3497,
+                "hot_score": 46.0543
+              },
+              "1y": {
+                "plays": 50733,
+                "hours": 8581.6992,
+                "hot_score": 225.2399
+              }
+            }
+          },
+          "id": "year_1p4kk94wjbhyxx8anqmhxmqm5h",
+          "artist_id": "artist_6aaf982021nrst0m68ew1djerc",
+          "show_count": 35,
+          "source_count": 455,
+          "has_soundboard_source": false,
+          "duration": 4980895,
+          "avg_duration": 12107.2,
+          "avg_rating": 7.8708396,
+          "year": "2021",
+          "created_at": "2026-08-19T14:26:53.559798Z",
+          "updated_at": "2026-12-21T04:15:26Z"
+        },
+        "tour": {
+          "id": "tour_5fvwkjcqw4tprcn0mx74cn24y6",
+          "artist_id": "artist_6aaf982021nrst0m68ew1djerc",
+          "show_count": 13,
+          "start_date": "2021-08-15T00:00:00Z",
+          "end_date": "2021-10-31T00:00:00Z",
+          "name": "Fall Tour 2021",
+          "slug": "fall-tour-2021",
+          "upstream_identifier": "112",
+          "created_at": "2026-08-19T14:25:18.86232Z",
+          "updated_at": "2024-10-26T01:03:19Z"
+        },
+        "era": null
+      },
+      "matched_songs": [
+        {
+          "key": "tw2",
+          "song_id": "song_hf5bcx7b",
+          "name": "Tweezer",
+          "occurrence_count": {
+            "source_count": 13,
+            "min": 2,
+            "avg": 3.08,
+            "median": 2,
+            "max": 5
+          },
+          "longest_seconds": {
+            "source_count": 13,
+            "min": 383,
+            "avg": 436.54,
+            "median": 441,
+            "max": 442
+          },
+          "total_seconds": {
+            "source_count": 13,
+            "min": 746,
+            "avg": 1012,
+            "median": 818,
+            "max": 1479
+          },
+          "popularity": {
+            "momentum_score": 0.5439,
+            "trend_ratio": 0.7031,
+            "windows": {
+              "48h": {
+                "plays": 1,
+                "hours": 0.1044,
+                "hot_score": 1.0
+              },
+              "7d": {
+                "plays": 2,
+                "hours": 0.2089,
+                "hot_score": 1.4142
+              },
+              "30d": {
+                "plays": 6,
+                "hours": 0.6447,
+                "hot_score": 2.4495
+              },
+              "1y": {
+                "plays": 206,
+                "hours": 22.6169,
+                "hot_score": 14.3527
+              }
+            }
+          },
+          "occurrences": [
+            {
+              "set": {
+                "name": "Set 2",
+                "number": 2,
+                "is_encore": false
+              },
+              "track": {
+                "id": "track_7v4rt74tvctjeprzpy8kajhjyq",
+                "title": "Tweezer",
+                "track_position": 11,
+                "duration": 377
+              },
+              "shared_file": false,
+              "selected_by_default": true,
+              "is_longest": false
+            },
+            {
+              "set": {
+                "name": "Set 2",
+                "number": 2,
+                "is_encore": false
+              },
+              "track": {
+                "id": "track_4vy65sk0qnbgq5wenrcejgmgh1",
+                "title": "2022-10-24_mk2h_s02t07_Tweezer",
+                "track_position": 16,
+                "duration": 441
+              },
+              "shared_file": false,
+              "selected_by_default": true,
+              "is_longest": true
+            }
+          ]
+        }
+      ],
+      "recommended": {
+        "source_id": "source_0mx16jmc2bah3y9kh7ydr82qvp"
+      },
+      "unavailable_reason": null
+    }
+  ],
+  "total": 1,
+  "years": [
+    {
+      "year": 2021,
+      "count": 1
+    }
+  ],
+  "next_cursor": null
+}

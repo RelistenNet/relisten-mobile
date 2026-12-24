@@ -9,30 +9,25 @@ const BAR_HEIGHT = 6;
 
 export type RangeEnd = 'start' | 'end';
 
-/**
- * A bar across the whole file with a handle at each end of the range. Each
- * handle sits just outside the range (the start's right edge at the start, the
- * end's left edge at the end). Drag inside the selection to seek without
- * moving either handle. Times are milliseconds into the file.
- */
-export function TrimRangeSlider({
-  durationMs,
-  startMs,
-  endMs,
-  playheadMs,
+/** Each handle sits just outside its boundary. Only audio callers enable seeking. */
+export function RangeSlider({
+  span,
+  start,
+  end: endValue,
+  playhead,
   onMove,
   onScrub,
   onSeek,
 }: {
-  durationMs: number;
-  startMs: number;
-  endMs: number;
+  span: number;
+  start: number;
+  end: number;
   /** Where the track is playing, when it is: shown on the bar. */
-  playheadMs?: number;
-  onScrub: (ms?: number) => void;
-  onSeek?: (ms: number) => void;
+  playhead?: number;
+  onScrub?: (value?: number) => void;
+  onSeek?: (value: number) => void;
   /** Called as an end moves; the caller snaps it and stores the range. */
-  onMove: (end: RangeEnd, ms: number) => void;
+  onMove: (end: RangeEnd, value: number) => void;
 }) {
   const [width, setWidth] = useState(0);
   // All callbacks run on JS. A tap can begin and end before a shared value
@@ -40,39 +35,39 @@ export function TrimRangeSlider({
   const drag = useRef<{ end: RangeEnd; origin: number } | 'seek' | undefined>(undefined);
 
   // Touches arrive relative to the outer view, whose padding holds the handles.
-  const msAt = (touchX: number) => {
+  const valueAt = (touchX: number) => {
     if (width <= 0) {
       return 0;
     }
     const ratio = Math.min(1, Math.max(0, (touchX - HANDLE_WIDTH) / width));
-    return ratio * durationMs;
+    return ratio * span;
   };
 
-  const seekTime = (x: number) => Math.round(Math.max(startMs, Math.min(endMs, msAt(x))));
+  const seekTime = (x: number) => Math.round(Math.max(start, Math.min(endValue, valueAt(x))));
 
   const pan = usePanGesture({
     disableReanimated: true,
     minDistance: 0,
     onBegin: (event) => {
-      const ms = msAt(event.x);
-      if (onSeek && ms > startMs && ms < endMs) {
+      const value = valueAt(event.x);
+      if (onSeek && value > start && value < endValue) {
         drag.current = 'seek';
-        onScrub(seekTime(event.x));
+        onScrub?.(seekTime(event.x));
         return;
       }
-      const end: RangeEnd = ms - startMs <= endMs - ms ? 'start' : 'end';
+      const end: RangeEnd = value - start <= endValue - value ? 'start' : 'end';
       // Grabbing a handle by its center must not shift a long recording
       // by dozens of seconds. Only taps away from the handles jump.
-      const boundary = end === 'start' ? startMs : endMs;
-      const onHandle = Math.abs(ms - boundary) * width <= HANDLE_WIDTH * durationMs;
-      drag.current = { end, origin: onHandle ? boundary : ms };
-      if (!onHandle) onMove(end, ms);
+      const boundary = end === 'start' ? start : endValue;
+      const onHandle = Math.abs(value - boundary) * width <= HANDLE_WIDTH * span;
+      drag.current = { end, origin: onHandle ? boundary : value };
+      if (!onHandle) onMove(end, value);
     },
     onUpdate: (event) => {
       const target = drag.current;
-      if (target === 'seek') onScrub(seekTime(event.x));
+      if (target === 'seek') onScrub?.(seekTime(event.x));
       else if (target && width > 0) {
-        onMove(target.end, target.origin + (event.translationX * durationMs) / width);
+        onMove(target.end, target.origin + (event.translationX * span) / width);
       }
     },
     // On iOS a stationary tap lifts without activating the pan.
@@ -80,29 +75,28 @@ export function TrimRangeSlider({
       if (drag.current === 'seek') onSeek?.(seekTime(event.changedTouches[0].x));
     },
     onFinalize: () => {
-      if (drag.current === 'seek') onScrub(undefined);
+      if (drag.current === 'seek') onScrub?.(undefined);
       drag.current = undefined;
     },
   });
 
   const onLayout = (event: LayoutChangeEvent) => setWidth(event.nativeEvent.layout.width);
 
-  const x = (ms: number) => (durationMs > 0 ? (ms / durationMs) * width : 0);
-  const startX = x(startMs);
-  const endX = x(endMs);
+  const x = (value: number) => (span > 0 ? (value / span) * width : 0);
+  const startX = x(start);
+  const endX = x(endValue);
 
   return (
     <GestureDetector gesture={pan}>
       <View
-        accessible
-        accessibilityRole="adjustable"
-        accessibilityLabel="Trim range"
+        accessible={!!onScrub}
+        accessibilityRole={onScrub ? 'adjustable' : undefined}
+        accessibilityLabel={onScrub ? 'Trim range' : undefined}
         // The fields below the bar are the accessible way to set each end.
-        accessibilityHint="Use the Start and End fields to type a time."
+        accessibilityHint={onScrub ? 'Use the Start and End fields to type a time.' : undefined}
         style={{ height: HANDLE_HEIGHT + 8, paddingHorizontal: HANDLE_WIDTH }}
       >
         <View onLayout={onLayout} className="flex-1 justify-center">
-          {/* The whole file, under the range, so trimmed-off parts stay visible. */}
           <View
             style={{ height: BAR_HEIGHT, borderRadius: BAR_HEIGHT / 2 }}
             className="bg-white/40"
@@ -116,9 +110,9 @@ export function TrimRangeSlider({
               backgroundColor: RelistenBlue[400],
             }}
           />
-          {playheadMs !== undefined && (
+          {playhead !== undefined && (
             <View
-              style={{ position: 'absolute', left: x(playheadMs) - 1, width: 2, height: 22 }}
+              style={{ position: 'absolute', left: x(playhead) - 1, width: 2, height: 22 }}
               className="bg-white"
             />
           )}

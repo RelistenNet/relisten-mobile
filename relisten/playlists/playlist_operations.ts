@@ -192,7 +192,7 @@ export function applyPlaylistOperation(
 ): OperationResult {
   switch (operation.type) {
     case 'insert_segment':
-      return insertSegment(snapshot, operation);
+      return insertSegment(sortedSegments(snapshot), operation);
     case 'update_segment':
       return updateSegment(snapshot, operation.segmentId, operation.description ?? undefined);
     case 'move_segment':
@@ -210,8 +210,32 @@ export function applyPlaylistOperation(
   }
 }
 
+/**
+ * Apply consecutive edits to one working snapshot. A bulk add appends a
+ * segment per group. Sort once for the run of appends, then rebuild the
+ * order after any other edit or a rank respace.
+ */
+export function playlistEditor(snapshot: WorkingSnapshot) {
+  let ordered: SegmentState[] | undefined;
+  return (op: PlaylistOperation) => {
+    let result: OperationResult;
+    if (op.type === 'insert_segment' && !op.beforeSegmentId && !op.afterSegmentId) {
+      ordered ??= sortedSegments(snapshot);
+      result = insertSegment(ordered, op);
+      const segments = result.changes.upsertSegments;
+      if (segments.length === 1) ordered.push(segments[0]);
+      else ordered = undefined;
+    } else {
+      ordered = undefined;
+      result = applyPlaylistOperation(snapshot, op);
+    }
+    applyChanges(snapshot, result.changes);
+    return result;
+  };
+}
+
 function insertSegment(
-  snapshot: PlaylistSnapshot,
+  siblings: SegmentState[],
   op: Extract<PlaylistOperation, { type: 'insert_segment' }>
 ): OperationResult {
   if (op.entries.length === 0 && !op.description) {
@@ -220,7 +244,7 @@ function insertSegment(
 
   const changes = emptyChanges();
   const [rank] = placeRanks(
-    sortedSegments(snapshot),
+    siblings,
     (s) => s.segmentId,
     op.afterSegmentId,
     op.beforeSegmentId,

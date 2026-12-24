@@ -124,23 +124,26 @@ export interface PlaysWindows {
 }
 
 /**
- * The plays rows show and the Popular sorts rank by: the past year's. A row
- * stored before the app kept that window falls back to its 30 days until the
- * catalog refreshes it.
+ * Popular uses the past year, falling back to 30 days for older rows.
+ * Finder can rank by 30 days even when both windows are available.
  */
 export function displayedPlays(
-  popularity?: PlaysWindows | null
+  popularity?: PlaysWindows | null,
+  window: '1y' | '30d' = '1y'
 ): { plays: number; window: '1y' | '30d' } | undefined {
   const { days1y, days30d } = popularity?.windows ?? {};
-  if (days1y) {
+  if (window === '1y' && days1y) {
     return { plays: days1y.plays, window: '1y' };
   }
   return days30d ? { plays: days30d.plays, window: '30d' } : undefined;
 }
 
-/** How rows print listening activity: "16.4M 1y", or "0.3k 30d" for an older row. */
-export function popularityPlaysLabel(popularity?: PlaysWindows | null): string | undefined {
-  const shown = displayedPlays(popularity);
+/** How rows print listening activity: "16.4M 1y", or "0.3k 30d". */
+export function popularityPlaysLabel(
+  popularity?: PlaysWindows | null,
+  window?: '1y' | '30d'
+): string | undefined {
+  const shown = displayedPlays(popularity, window);
   const count = shortCount(shown?.plays);
   return count && shown ? `${count} ${shown.window}` : undefined;
 }

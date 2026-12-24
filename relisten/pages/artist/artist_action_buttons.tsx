@@ -1,3 +1,4 @@
+import { MaterialIcons } from '@expo/vector-icons';
 import { RelistenButton } from '@/relisten/components/relisten_button';
 import { Artist } from '@/relisten/realm/models/artist';
 import { Link } from 'expo-router';
@@ -138,5 +139,21 @@ export function ArtistActionButtons({
     );
   }
 
-  return <>{rows}</>;
+  return (
+    <>
+      {artist.features().normalization && (
+        <View className="w-full px-4 pb-4">
+          <Link
+            href={{ pathname: currentRoute + '/show-finder', params: { artistUuid: artist.uuid } }}
+            asChild
+          >
+            <RelistenButton icon={<MaterialIcons name="manage-search" size={24} color="#65E2FF" />}>
+              Show Finder
+            </RelistenButton>
+          </Link>
+        </View>
+      )}
+      {rows}
+    </>
+  );
 }

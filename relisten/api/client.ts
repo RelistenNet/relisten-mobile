@@ -1,6 +1,7 @@
 import { Platform } from 'react-native';
 import { encodeUuidCatalogId } from './catalog/identity';
 import type { CatalogReferenceRequest, CatalogResolveResponse } from './catalog/resolve';
+import { searchShows, type FinderQuery } from './catalog/show_finder';
 import { CatalogTransport } from './catalog/transport';
 import type {
   ArtistResource,
@@ -98,6 +99,10 @@ export class RelistenApiClient {
       `${this.artistPath(artistUuid)}/years/${encodeUuidCatalogId(yearUuid, 'year')}`,
       options
     );
+  }
+
+  searchShows(artistUuid: string, query: FinderQuery, signal: AbortSignal, cursor?: string) {
+    return searchShows(this.transport, artistUuid, query, signal, cursor);
   }
 
   showWithSources(showUuid: string, options?: RelistenApiRequestOptions) {

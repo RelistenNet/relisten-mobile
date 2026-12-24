@@ -9,7 +9,7 @@ import {
 import { type PlaybackSource, isRemoteSource } from '@/relisten/player/shared_state';
 import type { SourceTrack } from '@/relisten/realm/models/source_track';
 import { clipPlaybackWindow, previewWindow } from '../playlist_ranges';
-import type { RangeEnd } from './trim_range_slider';
+import type { RangeEnd } from '@/relisten/components/range_slider';
 
 type Preview = {
   side: RangeEnd | 'clip';

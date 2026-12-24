@@ -61,7 +61,7 @@ const OnlineYearsHeader: React.FC<YearsHeaderContentProps> = ({
           </RelistenText>
 
           <RelistenText className="text-l w-full pb-2 text-center italic text-gray-400">
-            <Plur word="show" count={metadata.shows} /> &middot;&nbsp;
+            <Plur word="show" count={metadata.shows} />,{' '}
             <Plur word="tape" count={metadata.sources} />
           </RelistenText>
         </View>

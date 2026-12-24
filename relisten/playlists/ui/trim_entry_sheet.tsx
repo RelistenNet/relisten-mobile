@@ -35,7 +35,7 @@ import {
   snapRange,
 } from '@/relisten/playlists/playlist_ranges';
 import { toastEdit } from '@/relisten/playlists/ui/playlist_toast';
-import { type RangeEnd, TrimRangeSlider } from '@/relisten/playlists/ui/trim_range_slider';
+import { type RangeEnd, RangeSlider } from '@/relisten/components/range_slider';
 import { useRealm } from '@/relisten/realm/schema';
 import { RelistenBlue } from '@/relisten/relisten_blue';
 import { trackDuration } from '@/relisten/util/duration';
@@ -238,11 +238,11 @@ function TrimEditor({
         </View>
         {/* Keep both handles clear of Android's edge swipe for Back. */}
         <View className="android:mx-5">
-          <TrimRangeSlider
-            durationMs={durationMs}
-            startMs={start}
-            endMs={finish}
-            playheadMs={cursor}
+          <RangeSlider
+            span={durationMs}
+            start={start}
+            end={finish}
+            playhead={cursor}
             onScrub={setScrubbing}
             onSeek={seek && !invalid ? (ms) => seek(ms, finish) : undefined}
             onMove={setEnd}

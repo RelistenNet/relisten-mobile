@@ -3,7 +3,7 @@ import { nativeMenuIcons } from '@/relisten/components/menus/native_menu_icons';
 import { useHeaderHeight } from 'expo-router/react-navigation';
 import { Stack, useLocalSearchParams, useRouter } from 'expo-router';
 import plur from 'plur';
-import { useMemo, useState } from 'react';
+import { useMemo, useState, useRef, useLayoutEffect } from 'react';
 import { Alert, FlatList, Platform, Switch, TextInput, TouchableOpacity, View } from 'react-native';
 import Realm from 'realm';
 import { ItemSeparator } from '@/relisten/components/item_separator';
@@ -37,6 +37,8 @@ import {
   deletePlaylistPermanently,
   readPlaylistSnapshot,
 } from '@/relisten/playlists/playlist_repository';
+import { playlistSelection } from './playlist_selection';
+import { isEditablePlaylist } from '@/relisten/playlists/playlist_search_add';
 import { openPlaylist, showPlaylist } from '@/relisten/playlists/ui/playlist_navigation';
 import { usePlayerPresentation } from '@/relisten/player/ui/player_presentation';
 import { showToast } from '@/relisten/components/toast';
@@ -50,8 +52,37 @@ export default function AddToPlaylistSheet() {
   const params = useLocalSearchParams<{
     tracks?: string;
     linkable?: string;
+    selectionId?: string;
   }>();
-  const tracks = useMemo(() => decodePlaylistTracks(params.tracks ?? ''), [params.tracks]);
+  const [selection] = useState(() =>
+    params.selectionId ? playlistSelection(params.selectionId) : undefined
+  );
+  const tracks = useMemo<TrackToAdd[]>(
+    () => selection?.trackIds ?? decodePlaylistTracks(params.tracks ?? ''),
+    [params.tracks, selection]
+  );
+  const closed = useRef(false);
+  useLayoutEffect(() => {
+    closed.current = false;
+    return () => {
+      closed.current = true;
+    };
+  }, []);
+  function ready() {
+    if (closed.current) return false;
+    if (params.selectionId && (!selection || playlistSelection(params.selectionId) !== selection)) {
+      Alert.alert('Selection expired', 'Review your tracks in Show Finder and try again.');
+      closed.current = true;
+      router.back();
+      return false;
+    }
+    return true;
+  }
+  function finish() {
+    closed.current = true;
+    selection?.committed();
+    router.back();
+  }
   const trackIds = useMemo(() => tracks.map(trackIdOf), [tracks]);
   const startMs =
     tracks.length === 1 && typeof tracks[0] !== 'string' ? tracks[0].startMs : undefined;
@@ -80,6 +111,7 @@ export default function AddToPlaylistSheet() {
    * them again, add only the new ones, or cancel.
    */
   const addToExisting = (playlist: Playlist) => {
+    if (!ready() || !playlist.isValid()) return;
     const onPlaylist = playlistTrackIds(realm, playlist.playlistId);
     const duplicates = trackIds.filter((trackId) => onPlaylist.has(trackId));
     if (duplicates.length === 0) {
@@ -106,18 +138,34 @@ export default function AddToPlaylistSheet() {
   };
 
   const addGroups = (playlist: Playlist, groupsToAdd: TrackToAdd[][]) => {
-    const { playlistId, name } = playlist;
-    const addedCount = groupsToAdd.flat().length;
-    try {
-      addTracks(realm, playlistId, groupsToAdd);
-    } catch (error) {
-      // An alert, since the sheet covers the toast.
-      Alert.alert(
-        error instanceof PlaylistLimitError ? error.message : 'Couldn’t add to playlist.'
-      );
+    if (!ready()) return;
+    if (!playlist.isValid() || !isEditablePlaylist(realm, playlist.playlistId)) {
+      Alert.alert('Choose another playlist', 'You can no longer edit this playlist.');
       return;
     }
-    router.back();
+    const { playlistId, name, entryCount } = playlist;
+    const addedCount = groupsToAdd.flat().length;
+    try {
+      if (!addTracks(realm, playlistId, groupsToAdd)) {
+        Alert.alert('This playlist is no longer available.');
+        return;
+      }
+    } catch (error) {
+      if (error instanceof PlaylistLimitError) {
+        Alert.alert(error.message);
+        return;
+      }
+      // Undo registration follows the Realm transaction. Don't offer a second
+      // append if the transaction committed before an error was reported.
+      if (playlist.isValid() && playlist.entryCount > entryCount) {
+        finish();
+        Alert.alert('Check the playlist before adding again', 'The playlist changed while saving.');
+        return;
+      }
+      Alert.alert('Couldn’t add to playlist.');
+      return;
+    }
+    finish();
     sharedStatsigClient().logEvent(playlistActionEvent('add', addedCount));
 
     const segueEntry = addedCount === 1 ? segueSuggestion(realm, playlistId) : undefined;
@@ -136,6 +184,7 @@ export default function AddToPlaylistSheet() {
   };
 
   const create = (name: string) => {
+    if (!ready()) return;
     let playlist: Playlist;
     try {
       playlist = createPlaylist(realm, name, groups);
@@ -147,7 +196,7 @@ export default function AddToPlaylistSheet() {
       return;
     }
     const { playlistId } = playlist;
-    router.back();
+    finish();
     sharedStatsigClient().logEvent(playlistActionEvent('create', trackIds.length));
 
     if (trackIds.length === 0) {
@@ -170,6 +219,15 @@ export default function AddToPlaylistSheet() {
       ],
     });
   };
+
+  if (params.selectionId && !selection)
+    return (
+      <View className="flex-1 bg-relisten-blue-900 p-5" style={{ paddingTop: headerHeight + 16 }}>
+        <Stack.Screen options={{ title: 'Selection expired' }} />
+        <SheetToolbar onCancel={() => router.back()} />
+        <RelistenText>Return to Show Finder to review your tracks again.</RelistenText>
+      </View>
+    );
 
   if (naming) {
     return (
@@ -280,7 +338,7 @@ function PickerRow({
     alreadyAdded ? 'Already added' : artistLine(summary.artistNames),
   ]
     .filter(Boolean)
-    .join(' · ');
+    .join(', ');
 
   return (
     <TouchableOpacity

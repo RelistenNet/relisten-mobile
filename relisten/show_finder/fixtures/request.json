@@ -1,0 +1,26 @@
+{
+  "date_from": "2021-10-24",
+  "date_to": "2021-10-24",
+  "songs": [
+    {
+      "key": "tw2",
+      "song_id": "song_hf5bcx7b",
+      "set": {
+        "number": 2
+      },
+      "occurrences": {
+        "min": 2
+      },
+      "duration": {
+        "measure": "total",
+        "min_seconds": 720
+      }
+    }
+  ],
+  "sort": {
+    "by": "total_seconds",
+    "key": "tw2",
+    "direction": "desc"
+  },
+  "limit": 25
+}

@@ -42,6 +42,7 @@ import {
 } from '@/relisten/realm/models/playlists/playlist';
 import { createPlaylist, readPlaylistSnapshot } from '@/relisten/playlists/playlist_repository';
 import {
+  resolvePlaylistFiles,
   addDownloadedTrack,
   addSearchTrack,
   TrackUnavailableError,
@@ -266,7 +267,7 @@ function playlistTrackIds() {
   );
 }
 
-describe('addSearchTrack', () => {
+describe('adding tracks from search', () => {
   beforeEach(() => {
     Realm.deleteFile(config);
     realm = new Realm(config);
@@ -279,6 +280,68 @@ describe('addSearchTrack', () => {
 
   afterAll(() => {
     Realm.deleteFile(config);
+  });
+
+  describe('playlist selections from a recommended recording', () => {
+    const file = { track: trackResource(), sourceId };
+    it.each([
+      trackResource({ mp3_url: null, flac_url: 'example.flac' }),
+      trackResource({ source_id: encodeUuidCatalogId(showUuid, 'source') }),
+    ])('refuses FLAC-only or replacement recordings', async (track) => {
+      const { api } = catalogReturning(resolved('available', track));
+      await expect(resolvePlaylistFiles(realm, api, [file], isCurrent)).rejects.toBeInstanceOf(
+        TrackUnavailableError
+      );
+      expect(realm.objectForPrimaryKey(SourceTrack, trackUuid)).toBeNull();
+    });
+    it('returns no selection when cancelled during the second batch', async () => {
+      const first = resolved('available', file.track);
+      const files = Array.from({ length: 500 }, () => ({
+        sourceId,
+        track: trackResource({ id: encodeUuidCatalogId(crypto.randomUUID(), 'track') }),
+      }));
+      first.references = files.map(({ track }) => ({
+        ...first.references[0],
+        id: track.id,
+        availability: 'redirected',
+      }));
+      let current = true;
+      const { api, resolveCatalogReferences } = catalogReturning(first);
+      resolveCatalogReferences.mockImplementationOnce(async () => {
+        current = false;
+        return { data: resolved('available', file.track) };
+      });
+      expect(
+        await resolvePlaylistFiles(realm, api, [...files, file], () => current)
+      ).toBeUndefined();
+      expect(playlistTrackIds()).toEqual([]);
+    });
+
+    it('keeps the first position when a redirect collides and reports the change for review', async () => {
+      const old = trackResource({ id: encodeUuidCatalogId(setUuid, 'track') });
+      const other = trackResource({
+        id: encodeUuidCatalogId(showUuid, 'track'),
+        track_position: 5,
+      });
+      const reply = resolved('available', file.track);
+      const [ref] = reply.references;
+      reply.entities.tracks.push(other);
+      reply.references = [
+        { ...ref, id: old.id, availability: 'redirected' },
+        { ...ref, id: other.id, target: { kind: 'track', id: other.id } },
+        ref,
+      ];
+      const { api } = catalogReturning(reply);
+      const result = await resolvePlaylistFiles(
+        realm,
+        api,
+        [{ sourceId, track: old }, { sourceId, track: other }, file],
+        isCurrent
+      );
+      expect(result?.trackIds).toEqual([trackId, other.id]);
+      expect(result?.changes.map((t) => t.id)).toEqual([trackId]);
+      expect(playlistTrackIds()).toEqual([]);
+    });
   });
 
   it('refuses an available but unplayable file with no audio, before the mapper sees it', async () => {

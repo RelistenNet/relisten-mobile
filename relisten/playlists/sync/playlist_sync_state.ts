@@ -12,8 +12,7 @@ import {
   PlaylistSegment,
 } from '@/relisten/realm/models/playlists/playlist';
 import {
-  applyChanges,
-  applyPlaylistOperation,
+  playlistEditor,
   InvalidRangeError,
   canJoin,
   sortedEntriesOf,
@@ -675,13 +674,14 @@ function canReplayPair(state: WorkingState, first: PlaylistEdit, second: Playlis
 }
 
 function replayOverlay(realm: Realm, state: WorkingState, rows: Iterable<PlaylistOperation>) {
+  const apply = playlistEditor(state);
   for (const group of editGroups(rows)) {
     const [first, second] = group;
     try {
       if (!second || canReplayPair(state, first.edit, second.edit)) {
         for (const { edit } of group) {
           if (edit.type === 'update_metadata') Object.assign(state, applyMetadata(state, edit));
-          else applyChanges(state, applyPlaylistOperation(state, edit).changes);
+          else apply(edit);
         }
         continue;
       }
