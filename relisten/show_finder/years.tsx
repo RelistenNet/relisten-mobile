@@ -27,6 +27,7 @@ function YearField({
       </Pressable>
       <Field
         label={label}
+        caption=""
         keyboardType="number-pad"
         textAlign="center"
         placeholder={String(base)}

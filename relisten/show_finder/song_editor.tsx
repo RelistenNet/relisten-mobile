@@ -1,10 +1,11 @@
+import { Sheet } from './sheet';
 import { useState } from 'react';
 import { View } from 'react-native';
 import { RelistenButton } from '@/relisten/components/relisten_button';
 import type { SongId } from '@/relisten/api/catalog/resources';
 import type { SongRule } from '@/relisten/api/catalog/show_finder';
 import type { ChoiceList } from './picker';
-import { Group, Options, Field, PickField, Sheet } from './form';
+import { Group, Options, Field, PickField } from './form';
 import { bounds, minuteText, minutes, songIds, numberText, setName, validBounds } from './query';
 
 function RangeFields({
@@ -26,10 +27,9 @@ function RangeFields({
       {(['Min', 'Max'] as const).map((label) => (
         <Field
           key={label}
-          prefix={label}
+          caption={label}
           label={label + ' ' + unit}
           keyboardType={keyboardType}
-          placeholder="Any"
           value={label === 'Min' ? min : max}
           onChangeText={label === 'Min' ? changeMin : changeMax}
         />
@@ -83,7 +83,11 @@ export function SongEditor({
       occurrences: counts,
       duration:
         min || max
-          ? { measure: total ? 'total' : 'longest', min_seconds: low, max_seconds: high }
+          ? {
+              measure: total ? 'total' : 'longest',
+              min_seconds: low,
+              max_seconds: high,
+            }
           : undefined,
     });
   }

@@ -64,6 +64,12 @@ export function jamLabel(jams: NonNullable<FinderQuery['long_jams']>) {
   );
 }
 
+export function monthName(month: number) {
+  return new Date(2000, month - 1, 1).toLocaleString('en-US', {
+    month: 'long',
+  });
+}
+
 // The chip and recent-search summary describe the same restriction.
 export function showFilters(q: FinderQuery, labels: Record<string, string>) {
   const filters: { key: string; label: string; remove: () => FinderQuery }[] = [];
@@ -79,25 +85,25 @@ export function showFilters(q: FinderQuery, labels: Record<string, string>) {
   if (q.years) add('years', rangeLabel(q.years.min, q.years.max));
   if (q.date_from) add('date_from', 'From ' + q.date_from);
   if (q.date_to) add('date_to', 'To ' + q.date_to);
-  if (q.month)
-    add('month', new Date(2000, q.month - 1, 1).toLocaleString('en-US', { month: 'long' }));
+  if (q.month) add('month', monthName(q.month));
   if (q.venue_id) add('venue_id', labels[q.venue_id] ?? 'Unavailable venue');
-  if (q.tour_id) add('tour_id', labels[q.tour_id] ?? 'Unavailable tour');
   add('city', q.city);
   add('region', q.region);
   add('country', q.country);
   if (q.soundboard_only) add('soundboard_only', 'SBD');
-  for (const id of q.exclude_song_ids ?? []) {
-    filters.push({
-      key: id,
-      label: 'Without ' + (labels[id] ?? 'unavailable song'),
-      remove: () => {
-        const remaining = q.exclude_song_ids?.filter((other) => other !== id);
-        return { ...q, exclude_song_ids: remaining?.length ? remaining : undefined };
-      },
-    });
-  }
-  return filters;
+  return [...exclusionFilters(q, labels), ...filters];
+}
+
+export function exclusionFilters(query: FinderQuery, labels: Record<string, string>) {
+  const excluded = query.exclude_song_ids ?? [];
+  return excluded.map((id) => ({
+    key: id,
+    label: 'Without ' + (labels[id] ?? 'unavailable song'),
+    remove: () => {
+      const remaining = excluded.filter((other) => other !== id);
+      return { ...query, exclude_song_ids: remaining.length ? remaining : undefined };
+    },
+  }));
 }
 
 export function updateRule(query: FinderQuery, key: string, rule?: SongRule): FinderQuery {

@@ -10,17 +10,24 @@ export function readHistory(value?: string): RecentSearch[] {
   if (!value) return [];
   try {
     const rows: RecentSearch[] = JSON.parse(value);
-    return rows
-      .filter(
-        ({ query, labels }) =>
-          labels &&
-          query &&
-          (!query.songs ||
-            (Array.isArray(query.songs) &&
-              query.songs.every((r) => r.song_id.startsWith('song_')))) &&
-          (!query.exclude_song_ids || Array.isArray(query.exclude_song_ids))
-      )
-      .slice(0, 12);
+    return (
+      rows
+        .filter(
+          ({ query, labels }) =>
+            labels &&
+            query &&
+            (!query.songs ||
+              (Array.isArray(query.songs) &&
+                query.songs.every((r) => r.song_id.startsWith('song_')))) &&
+            (!query.exclude_song_ids || Array.isArray(query.exclude_song_ids))
+        )
+        .slice(0, 12)
+        // Older searches can carry a tour constraint that Finder no longer exposes.
+        .map(({ query, labels }) => ({
+          query: { ...query, tour_id: undefined },
+          labels,
+        }))
+    );
   } catch {
     // Unreadable local history must not prevent opening Finder.
     return [];
@@ -53,7 +60,7 @@ export function remember(
   labels: Record<string, string>
 ) {
   const query = { ...active, seed: undefined };
-  const related = [query.venue_id, query.tour_id, ...referencedSongs(query)];
+  const related = [query.venue_id, ...referencedSongs(query)];
   const names: Record<string, string> = {};
   for (const id of related) if (id && labels[id]) names[id] = labels[id];
   const key = signature(query);

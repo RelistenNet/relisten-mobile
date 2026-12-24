@@ -1,19 +1,24 @@
+import { Sheet } from './sheet';
 import { useMemo, useState } from 'react';
 import { View, Switch, Pressable } from 'react-native';
 import { RelistenText as Text } from '@/relisten/components/relisten_text';
 import { RelistenButton } from '@/relisten/components/relisten_button';
 import { FilterChip } from '@/relisten/components/filtering/filter_chip';
-import { encodeUuidCatalogId, retainShortCatalogId } from '@/relisten/api/catalog/identity';
+import { retainShortCatalogId } from '@/relisten/api/catalog/identity';
 import type { FinderPage, FinderQuery } from '@/relisten/api/catalog/show_finder';
 import type { SongId } from '@/relisten/api/catalog/resources';
 import type { Artist } from '@/relisten/realm/models/artist';
 import { useVenues } from '@/relisten/realm/models/venue_repo';
-import { useTours } from '@/relisten/realm/models/tour_repo';
-import { Field, Group, Sheet, PickField, PickButton } from './form';
+import { Dates } from './dates';
+import { songActions, SongSheet, type SongAction } from './song_sheet';
+import { Field, Group, PickButton } from './form';
 import { ChoicePicker, type Choice, type ChoiceList } from './picker';
 import { Years } from './years';
 import {
   bounds,
+  exclusionFilters,
+  ruleLabel,
+  updateRule,
   DEFAULT_LONG_JAMS,
   minuteText,
   minutes,
@@ -51,11 +56,6 @@ function Toggle({
   );
 }
 
-function validDate(day?: string) {
-  if (!day) return true;
-  const ms = Date.parse(day);
-  return Number.isFinite(ms) && new Date(ms).toISOString().slice(0, 10) === day;
-}
 export function Filters({
   artist,
   query,
@@ -76,130 +76,114 @@ export function Filters({
   const [draft, setDraft] = useState(query);
   const [from, setFrom] = useState(numberText(query.years?.min));
   const [to, setTo] = useState(numberText(query.years?.max));
-  const [month, setMonth] = useState(numberText(query.month));
   const [jams, setJams] = useState(!!query.long_jams);
   const jamDefaults = query.long_jams ?? DEFAULT_LONG_JAMS;
   const [count, setCount] = useState(String(jamDefaults.min_songs));
   const [length, setLength] = useState(String(minuteText(jamDefaults.min_seconds)));
-  const excluded = draft.exclude_song_ids ?? [];
-  const [picker, setPicker] = useState<'venue_id' | 'tour_id'>();
-  const [names, setNames] = useState<Record<string, string>>({});
-  function choose<K extends 'venue_id' | 'tour_id'>(
-    key: K,
-    choice?: Choice<NonNullable<FinderQuery[K]>>
-  ) {
-    setPicker(undefined);
-    if (choice) setNames({ ...names, [choice.id]: choice.name });
-    setDraft({ ...draft, [key]: choice?.id });
-  }
-  function catalogField(key: 'venue_id' | 'tour_id', title: string) {
-    const id = draft[key];
-    return (
-      <PickButton
-        title={title}
-        name={id && (names[id] ?? labels[id] ?? 'Unavailable')}
-        onPress={() => setPicker(key)}
-        onClear={() => choose(key)}
-      />
-    );
-  }
+  const excluded = exclusionFilters(draft, labels);
+  const [picker, setPicker] = useState<'venue' | SongAction>();
+  const [venue, setVenue] = useState<Choice<NonNullable<FinderQuery['venue_id']>>>();
+  const included = draft.songs ?? [];
   const years = bounds(from, to);
   const minSeconds = minutes(length) ?? 0;
   const error =
     !validBounds(years) || [from, to].some((v) => v && v.length !== 4)
       ? 'Enter four-digit years, earliest first.'
-      : !validDate(draft.date_from) ||
-          !validDate(draft.date_to) ||
-          (draft.date_from && draft.date_to && draft.date_from > draft.date_to)
-        ? 'Use YYYY-MM-DD, earliest date first.'
-        : month && (!validBounds({ min: Number(month) }) || Number(month) > 12)
-          ? 'Choose a month from 1 to 12.'
-          : jams && (!validBounds({ min: Number(count) }) || !validBounds({ min: minSeconds }))
-            ? 'Enter a positive number of songs and minutes.'
-            : undefined;
+      : draft.date_from && draft.date_to && draft.date_from > draft.date_to
+        ? 'Choose a start date on or before the end date.'
+        : jams && (!validBounds({ min: Number(count) }) || !validBounds({ min: minSeconds }))
+          ? 'Enter a positive number of songs and minutes.'
+          : undefined;
   function save() {
-    apply(
-      {
-        ...withJams(
-          draft,
-          jams ? { min_songs: Number(count), min_seconds: minSeconds } : undefined
-        ),
-        years,
-        month: month ? Number(month) : undefined,
-        exclude_song_ids: excluded.length ? excluded : undefined,
-      },
-      names
+    const updated = withJams(
+      draft,
+      jams ? { min_songs: Number(count), min_seconds: minSeconds } : undefined
     );
+    apply({ ...updated, years }, venue ? { [venue.id]: venue.name } : {});
   }
+  function reset() {
+    const sort = query.sort?.key ? undefined : withJams(query).sort;
+    setDraft({ q: query.q, sort, seed: query.seed });
+    setVenue(undefined);
+    setFrom('');
+    setTo('');
+    setJams(false);
+    setCount(String(DEFAULT_LONG_JAMS.min_songs));
+    setLength(String(minuteText(DEFAULT_LONG_JAMS.min_seconds)));
+  }
+  const closePicker = () => setPicker(undefined);
   return (
     <Sheet title="Show filters" apply={save} error={error} onClose={close}>
-      <Years bins={bins} from={from} to={to} setFrom={setFrom} setTo={setTo} />
-
-      <View className="rounded-xl bg-relisten-blue-800/40 p-4">
-        <Toggle label="Long jams" value={jams} onChange={setJams} />
-        {jams && (
-          <>
-            <View style={{ gap: 12 }} className="mt-2 flex-row">
-              <View style={{ gap: 4 }} className="flex-1">
-                <Text>Min songs</Text>
-                <Field
-                  label="Songs"
-                  value={count}
-                  keyboardType="number-pad"
-                  onChangeText={setCount}
-                />
-              </View>
-              <View style={{ gap: 4 }} className="flex-1">
-                <Text>Minutes each</Text>
-                <Field
-                  label="Minutes each"
-                  value={length}
-                  keyboardType="decimal-pad"
-                  onChangeText={setLength}
-                />
-              </View>
-            </View>
-            <Text className="mt-3 text-sm text-gray-300">
-              Any song in the show can count. Each song counts once.
-            </Text>
-          </>
-        )}
-      </View>
-
-      <Toggle
-        label="Soundboard only"
-        value={!!draft.soundboard_only}
-        onChange={(v) => setDraft({ ...draft, soundboard_only: v || undefined })}
-      />
-      <Group title="Exclude anywhere in the show">
+      <Group title="Songs">
+        {included.map((rule) => (
+          <PickButton
+            key={rule.key}
+            title={ruleLabel(rule, labels, true)}
+            onPress={() => setPicker(rule)}
+            onClear={() => setDraft(updateRule(draft, rule.key))}
+          />
+        ))}
         {excluded.length > 0 && (
           <View style={{ rowGap: 12 }} className="flex-row flex-wrap">
-            {excluded.map((id) => (
+            {excluded.map(({ key, label, remove }) => (
               <FilterChip
-                key={id}
+                key={key}
                 selected
-                onPress={() =>
-                  setDraft({
-                    ...draft,
-                    exclude_song_ids: excluded.filter((x) => x !== id),
-                  })
-                }
+                accessibilityLabel={'Remove filter ' + label}
+                onPress={() => setDraft(remove())}
               >
-                {labels[id] ?? 'Unavailable song'} {'\u00d7'}
+                {label} {'\u00d7'}
               </FilterChip>
             ))}
           </View>
         )}
-        {excluded.length < 16 && (
-          <PickField
-            title="Exclude a song"
-            choices={{ ...songs, data: songs.data.filter((s) => !excluded.includes(s.id)) }}
-            onChange={(c) => c && setDraft({ ...draft, exclude_song_ids: [...excluded, c.id] })}
-          />
-        )}
+        <View style={{ gap: 12 }} className="flex-row">
+          {songActions(draft).map(({ action, label }) => (
+            <View className="flex-1" key={action}>
+              <PickButton title={label} onPress={() => setPicker(action)} />
+            </View>
+          ))}
+        </View>
       </Group>
+      <View className="rounded-xl bg-relisten-blue-800/60 px-3 pt-1">
+        <Toggle
+          label="Soundboard only"
+          value={!!draft.soundboard_only}
+          onChange={(v) => setDraft({ ...draft, soundboard_only: v || undefined })}
+        />
+        <View className="border-t border-white/10" />
+        <Toggle label="Long jams" value={jams} onChange={setJams} />
+        {jams && (
+          <View style={{ gap: 12 }} className="flex-row py-2">
+            <Field
+              label="Min songs"
+              value={count}
+              keyboardType="number-pad"
+              onChangeText={setCount}
+            />
+            <Field
+              label="Minutes each"
+              value={length}
+              keyboardType="decimal-pad"
+              onChangeText={setLength}
+            />
+          </View>
+        )}
+        <Text className="pb-3 text-sm text-gray-300">
+          {jams
+            ? 'Any song can count. Repeats count once.'
+            : 'For example, any two songs lasting 20 minutes or more.'}
+        </Text>
+      </View>
+      <Years bins={bins} from={from} to={to} setFrom={setFrom} setTo={setTo} />
+      <Dates draft={draft} years={years} change={setDraft} />
       <Group title="Venue and location">
-        {catalogField('venue_id', 'Venue')}
+        <PickButton
+          title="Venue"
+          name={draft.venue_id && (venue?.name ?? labels[draft.venue_id] ?? 'Unavailable')}
+          onPress={() => setPicker('venue')}
+          onClear={draft.venue_id ? () => setDraft({ ...draft, venue_id: undefined }) : undefined}
+        />
         {(['city', 'region', 'country'] as const).map((k) => (
           <Field
             key={k}
@@ -209,69 +193,44 @@ export function Filters({
           />
         ))}
       </Group>
-      <Group title="Dates" hint="Use YYYY-MM-DD for exact dates. All date filters apply together.">
-        <View style={{ gap: 8 }} className="flex-row">
-          {(['date_from', 'date_to'] as const).map((k, i) => (
-            <Field
-              key={k}
-              label={i ? 'End date' : 'Start date'}
-              keyboardType="numbers-and-punctuation"
-              maxLength={10}
-              value={draft[k] ?? ''}
-              onChangeText={(v) => setDraft({ ...draft, [k]: v || undefined })}
-            />
-          ))}
-        </View>
-        <Field
-          label="Month (1 to 12)"
-          value={month}
-          keyboardType="number-pad"
-          onChangeText={setMonth}
-          maxLength={2}
-        />
-        {artist.features().tours && catalogField('tour_id', 'Tour')}
-      </Group>
-      {picker === 'venue_id' && (
+      <RelistenButton intent="outline" onPress={reset}>
+        Clear all filters
+      </RelistenButton>
+      {picker === 'venue' && (
         <VenuePicker
           artist={artist}
-          onClose={() => setPicker(undefined)}
-          onPick={(c) => choose('venue_id', c)}
+          onClose={closePicker}
+          onPick={(choice) => {
+            setVenue(choice);
+            setDraft({ ...draft, venue_id: choice.id });
+            closePicker();
+          }}
         />
       )}
-      {picker === 'tour_id' && (
-        <TourPicker
-          artist={artist}
-          onClose={() => setPicker(undefined)}
-          onPick={(c) => choose('tour_id', c)}
+      {picker && picker !== 'venue' && (
+        <SongSheet
+          action={picker}
+          songs={songs}
+          query={draft}
+          close={closePicker}
+          apply={(next) => {
+            setDraft(next);
+            closePicker();
+          }}
         />
       )}
-      <RelistenButton
-        intent="outline"
-        onPress={() =>
-          apply(
-            {
-              songs: query.songs,
-              q: query.q,
-              sort: withJams(query).sort,
-              seed: query.seed,
-            },
-            {}
-          )
-        }
-      >
-        Clear show filters
-      </RelistenButton>
     </Sheet>
   );
 }
 
-type CatalogPickerProps<K extends 'venue_id' | 'tour_id'> = {
+function VenuePicker({
+  artist,
+  ...props
+}: {
   artist: Artist;
   onClose: () => void;
-  onPick: (choice: Choice<NonNullable<FinderQuery[K]>>) => void;
-};
-
-function VenuePicker({ artist, ...props }: CatalogPickerProps<'venue_id'>) {
+  onPick: (choice: Choice<NonNullable<FinderQuery['venue_id']>>) => void;
+}) {
   const venues = useVenues(artist.uuid);
   const places = useMemo(
     () =>
@@ -284,17 +243,4 @@ function VenuePicker({ artist, ...props }: CatalogPickerProps<'venue_id'>) {
     [venues.data]
   );
   return <ChoicePicker title="Venue" choices={{ ...venues, data: places }} {...props} />;
-}
-
-function TourPicker({ artist, ...props }: CatalogPickerProps<'tour_id'>) {
-  const tours = useTours(artist.uuid);
-  const runs = useMemo(
-    () =>
-      Array.from(tours.data, (t) => ({
-        name: t.name,
-        id: encodeUuidCatalogId(t.uuid, 'tour'),
-      })),
-    [tours.data]
-  );
-  return <ChoicePicker title="Tour" choices={{ ...tours, data: runs }} {...props} />;
 }

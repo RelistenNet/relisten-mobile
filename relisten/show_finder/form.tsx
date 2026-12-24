@@ -1,55 +1,11 @@
 import { type PropsWithChildren, useState } from 'react';
-import { Modal, Pressable, ScrollView, TextInput, View, type TextInputProps } from 'react-native';
-import { GestureHandlerRootView } from 'react-native-gesture-handler';
+import { Pressable, View, type TextInputProps } from 'react-native';
+import { RelistenTextInput } from '@/relisten/components/relisten_text_input';
 import { MaterialIcons } from '@expo/vector-icons';
 import { RelistenText as Text } from '@/relisten/components/relisten_text';
-import { RelistenButton } from '@/relisten/components/relisten_button';
 import { FilterChip } from '@/relisten/components/filtering/filter_chip';
 import { ChoicePicker, type Choice, type ChoiceList } from './picker';
 
-export function Sheet({
-  title,
-  onClose,
-  apply,
-  children,
-  error,
-}: PropsWithChildren<{ title: string; onClose: () => void; apply?: () => void; error?: string }>) {
-  return (
-    <Modal presentationStyle="pageSheet" animationType="slide" visible onRequestClose={onClose}>
-      <GestureHandlerRootView style={{ flex: 1, backgroundColor: '#001D24' }}>
-        <View style={{ gap: 12 }} className="flex-row items-center border-b border-white/10 p-4">
-          <Pressable
-            onPress={onClose}
-            hitSlop={10}
-            accessibilityRole="button"
-            accessibilityLabel="Close"
-          >
-            <MaterialIcons name="close" color="white" size={25} />
-          </Pressable>
-          <Text className="flex-1 text-xl font-bold">{title}</Text>
-          {apply && (
-            <RelistenButton disabled={!!error} onPress={apply}>
-              Apply
-            </RelistenButton>
-          )}
-        </View>
-        {error && (
-          <Text accessibilityLiveRegion="polite" className="px-4 pt-3 text-orange-200">
-            {error}
-          </Text>
-        )}
-        <ScrollView
-          keyboardShouldPersistTaps="handled"
-          automaticallyAdjustKeyboardInsets
-          keyboardDismissMode="on-drag"
-          contentContainerStyle={{ gap: 18, padding: 18, paddingBottom: 60 }}
-        >
-          {children}
-        </ScrollView>
-      </GestureHandlerRootView>
-    </Modal>
-  );
-}
 export function Group({
   title,
   children,
@@ -65,22 +21,20 @@ export function Group({
 }
 export function Field({
   label,
-  prefix,
+  caption = label,
   ...props
-}: TextInputProps & { label: string; prefix?: string }) {
+}: TextInputProps & { label: string; caption?: string }) {
   return (
-    <View
-      className="flex-1 flex-row items-center rounded-lg border border-white/20 bg-relisten-blue-950/40 px-3"
-      style={{ gap: 10 }}
-    >
-      {prefix && <Text className="text-sm text-gray-300">{prefix}</Text>}
-      <TextInput
+    <View style={{ gap: 6 }} className="min-w-0 flex-1">
+      {!!caption && <Text className="text-sm font-semibold text-gray-300">{caption}</Text>}
+      <RelistenTextInput
         accessibilityLabel={label}
         autoCorrect={false}
-        placeholder={label}
-        placeholderTextColor="#91acb2"
-        style={{ minHeight: 46 }}
-        className="flex-1 py-3 text-base text-white"
+        selectTextOnFocus={
+          props.keyboardType === 'number-pad' || props.keyboardType === 'decimal-pad'
+        }
+        placeholder="Any"
+        className="min-h-[48px]"
         {...props}
       />
     </View>
@@ -128,7 +82,7 @@ export function PickField<T extends string>({
         title={title}
         name={name}
         onPress={() => setOpen(true)}
-        onClear={canClear ? () => onChange() : undefined}
+        onClear={canClear && name ? () => onChange() : undefined}
       />
       {open && (
         <ChoicePicker
@@ -157,21 +111,22 @@ export function PickButton({
   onClear?: () => void;
 }) {
   return (
-    <View style={{ gap: 12 }} className="flex-row items-center">
+    <View className="flex-row items-center">
       <Pressable
         accessibilityRole="button"
+        accessibilityLabel={[title, name].filter(Boolean).join(', ')}
         style={{ gap: 8 }}
-        className="min-h-[44px] flex-1 flex-row items-center rounded-lg bg-relisten-blue-800/60 px-3 py-2"
+        className="min-h-[48px] flex-1 flex-row items-center rounded-lg bg-relisten-blue-800/60 px-3 py-2"
         onPress={onPress}
       >
         <Text className="flex-1">{title}</Text>
         {name && <Text className="max-w-[60%] font-bold">{name}</Text>}
-        <MaterialIcons name={name ? 'chevron-right' : 'add'} color="#65E2FF" size={20} />
+        <MaterialIcons name={name || onClear ? 'chevron-right' : 'add'} color="#65E2FF" size={20} />
       </Pressable>
-      {onClear && name && (
+      {onClear && (
         <Pressable
           accessibilityRole="button"
-          hitSlop={10}
+          className="h-[44px] w-[44px] items-center justify-center"
           accessibilityLabel={'Remove ' + title}
           onPress={onClear}
         >

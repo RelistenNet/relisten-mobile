@@ -6,7 +6,7 @@ import { RelistenText as Text } from '@/relisten/components/relisten_text';
 import { RelistenBlue } from '@/relisten/relisten_blue';
 import type { FinderQuery } from '@/relisten/api/catalog/show_finder';
 import { type MatchedFile, matchingIds } from './files';
-import { Sheet } from './form';
+import { Sheet } from './sheet';
 import { ruleLabel } from './query';
 import type { FinderRow } from './use_results';
 
@@ -83,7 +83,7 @@ function PickSongs({
 }) {
   const [keys, setKeys] = useState(new Set<string>());
   return (
-    <Sheet title="Select by song" onClose={close} apply={keys.size ? () => apply(keys) : undefined}>
+    <Sheet title="Select by song" onClose={close} apply={() => apply(keys)} disabled={!keys.size}>
       <Text>Replace your selection with matches for these songs in the loaded shows.</Text>
       {choices.map(([key, name]) => (
         <Pressable
