@@ -1,3 +1,4 @@
+import { RelistenTextInput } from '@/relisten/components/relisten_text_input';
 import { hasCrossfadeTransition } from '@/relisten/playlists/playlist_ranges';
 import { DEFAULT_CROSSFADE_MS } from '@/relisten/playlists/sync/playlist_wire';
 import { hasPublicPlaylistAudience } from '@/relisten/playlists/playlist_audience';
@@ -6,7 +7,7 @@ import { MaterialIcons } from '@expo/vector-icons';
 import { Stack, useFocusEffect, useLocalSearchParams, useRouter } from 'expo-router';
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import Realm from 'realm';
-import { Platform, Pressable, TextInput, type TextInputInstance, View } from 'react-native';
+import { Platform, Pressable, type TextInputInstance, View } from 'react-native';
 import { AndroidBackHandler, textToolbarButtonProps } from '@/relisten/components/header_buttons';
 import { nativeMenuIcons } from '@/relisten/components/menus/native_menu_icons';
 import { RelistenButton } from '@/relisten/components/relisten_button';
@@ -389,23 +390,22 @@ function EditHeader({
 }) {
   return (
     <View className="px-4 pb-4 pt-2">
-      <TextInput
+      <RelistenTextInput
         ref={nameInput}
         autoFocus={focusName}
         accessibilityLabel="Playlist name"
-        className="rounded-lg bg-relisten-blue-800 px-3 py-3 text-xl font-bold text-white"
+        className="text-xl font-bold"
         maxLength={PLAYLIST_LIMITS.nameLength}
         defaultValue={initialDraft.name}
         onChangeText={(name) => onChange('name', name)}
         returnKeyType="done"
       />
-      <TextInput
+      <RelistenTextInput
         accessibilityLabel="Description"
-        className="mt-2 rounded-lg bg-relisten-blue-800 px-3 py-3 text-white"
+        className="mt-2"
         maxLength={PLAYLIST_LIMITS.descriptionLength}
         multiline
         placeholder="Add a description"
-        placeholderTextColor="#9ca3af"
         defaultValue={initialDraft.description}
         onChangeText={(description) => onChange('description', description)}
       />
