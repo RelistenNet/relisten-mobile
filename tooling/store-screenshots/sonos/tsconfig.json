@@ -1,0 +1,9 @@
+{
+  "extends": "../../../tsconfig.json",
+  "include": [
+    "household.ts",
+    "../../../relisten/util/dayjs_setup.ts",
+    "../../../nativewind-env.d.ts",
+    "../../../asset-modules.d.ts"
+  ]
+}

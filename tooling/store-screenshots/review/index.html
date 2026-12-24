@@ -1,0 +1,118 @@
+<!doctype html>
+<html lang="en">
+  <meta charset="utf-8" /><link rel="icon" href="data:," /><meta
+    name="viewport"
+    content="width=device-width,initial-scale=1"
+  /><title>Relisten store screenshots</title>
+  <link rel="stylesheet" href="store.css" />
+  <section id="store" class="on">
+    <div class="storeTop">
+      <h2>Screenshots</h2>
+      <div class="devices" role="group" aria-label="Device">
+        <button data-device="ios">iPhone</button>
+        <button data-device="ipados">iPad</button>
+        <button data-device="android">Android</button>
+      </div>
+    </div>
+    <div id="gallery">
+      <div id="sequence" aria-label="Proposed screenshot order"></div>
+      <dialog id="zoom" class="lightbox" aria-label="Enlarged screenshot">
+        <div class="zoomTools">
+          <span>Tap a detail to zoom</span>
+          <button id="zoomSize">Zoom in</button>
+          <button id="zoomClose">Close</button>
+        </div>
+        <div id="zoomStage"><img alt="" /></div>
+      </dialog>
+      <div id="proof">
+        <img
+          id="artwork"
+          role="button"
+          tabindex="0"
+          aria-label="Enlarge screenshot"
+          alt=""
+          decoding="async"
+        />
+        <div class="imageLinks">
+          <a id="full" target="_blank" rel="noopener">Artwork PNG</a>
+          <a id="original" target="_blank" rel="noopener">Original screenshot</a>
+        </div>
+      </div>
+      <div class="controls">
+        <div class="turn">
+          <small id="position"></small>
+          <button id="prev" aria-label="Previous screenshot">←</button>
+          <button id="next" aria-label="Next screenshot">→</button>
+        </div>
+        <h3 id="subject"></h3>
+        <div id="versions" role="group" aria-label="Choose the screenshot"></div>
+        <p id="explain"></p>
+        <div id="previewState" aria-live="polite"></div>
+        <details id="edit">
+          <summary>Edit headline and placement</summary>
+          <img id="miniPreview" alt="Current draft" />
+          <label
+            >Headline
+            <textarea id="headline" rows="2" maxlength="150" spellcheck="true"></textarea>
+          </label>
+          <p id="headlineScope" class="hint"></p>
+          <div id="sliders"></div>
+          <button id="undoArt">Reset this artwork</button>
+        </details>
+        <details id="directions">
+          <summary>Plan a retake</summary>
+          <p class="hint">
+            Save the plan to Downloads, then run the command below from the mobile repo. The script
+            uses the link or search terms and checks the screenshot for the required text. The
+            directions are for the person reviewing the shot.
+          </p>
+          <div id="takeFields"></div>
+          <code id="retake"></code>
+        </details>
+        <details id="reorder">
+          <summary>Change the order</summary>
+          <button id="earlier">Move earlier</button>
+          <button id="later">Move later</button>
+          <p class="hint">
+            Reorder this device only. The first ten Apple shots and first eight Android shots go in
+            artwork/. The rest go in alternates/.
+          </p>
+        </details>
+        <div class="exports">
+          <button id="draftZip">Download this set</button>
+          <button id="savePlan">Save plan</button>
+          <div id="downloadStatus" role="status"></div>
+          <div id="pending"></div>
+        </div>
+        <p id="deviceNote"></p>
+      </div>
+    </div>
+    <details>
+      <summary>Download the unedited sets</summary>
+      <p>
+        Each ZIP includes the store artwork in order, the native screenshots and the alternate
+        shots.
+      </p>
+      <div class="imageLinks">
+        <a data-archive="iOS" download>iPhone and iPad</a>
+        <a data-archive="Android" download>Android</a>
+      </div>
+    </details>
+
+    <details>
+      <summary>Use these edits for the next release</summary>
+      <p>
+        Download a ZIP for the selected device or choose <strong>Save plan</strong>
+        to keep edits for all three. Until you save the plan, the changes live in this browser.
+      </p>
+      <p>
+        From the mobile repo, render the downloaded plan. To keep it as the default, replace
+        <code>tooling/store-screenshots/shots.json</code> with the file you saved.
+      </p>
+      <code id="renderCommand"></code>
+      <button id="legacyPlan" hidden>Save earlier plan</button>
+    </details>
+  </section>
+  <script src="plan.js"></script>
+  <script src="store.js"></script>
+</html>
