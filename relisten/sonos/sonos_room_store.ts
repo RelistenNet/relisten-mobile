@@ -386,7 +386,7 @@ export class SonosRoomStore {
         // Nothing reached the room.
         return 'quiet';
       case 'uncertain':
-        // The room may have taken the queue, and there is no handle to pause it with.
+        // The room never confirmed that it took this queue.
         return 'mayStillPlay';
       case 'cancelled':
         // Only the race in `handOff` resolves as cancelled; the run itself never does.
@@ -416,11 +416,13 @@ export class SonosRoomStore {
       const outcome = await runSonosHandoff(scope.api, request, scope.stillCurrent, {
         wait: this.timing.wait,
       });
-      if (!canAdopt()) return outcome;
+      if (!scope.stillCurrent()) return outcome;
 
       if (outcome.kind === 'uncertain' && !outcome.reconnect) {
         const recovered = await this.recoverPending(scope, request.request_id, canAdopt);
         if (recovered === 'playing') return { kind: 'playing', handle: request.request_id };
+      } else if (!stillWanted()) {
+        return outcome;
       } else if (outcome.kind === 'refused') {
         this.clearPending();
       } else if (outcome.kind === 'playing') {

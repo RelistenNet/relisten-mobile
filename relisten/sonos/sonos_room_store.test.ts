@@ -815,21 +815,30 @@ describe('SonosRoomStore', () => {
       expect(server.room.playbackState).toBe('PLAYBACK_STATE_PAUSED');
     });
 
-    it('can’t vouch for a room whose abandoned handoff ended uncertain', async () => {
-      const { server, remote } = store();
-      // Both submissions lost, then no receipt: the room may or may not have the queue.
-      server.failNext('POST /v1/integrations/sonos/handoffs', lost());
-      server.failNext('POST /v1/integrations/sonos/handoffs', lost());
-      const release = server.holdNext('POST /v1/integrations/sonos/handoffs');
+    it.each([
+      { handle: request().request_id, result: 'quiet', actions: ['pause'] },
+      { handle: 'another-queue', result: 'mayStillPlay', actions: [] },
+    ])(
+      'checks for the cancelled queue after lost responses when $handle is playing',
+      async ({ handle, result, actions }) => {
+        const { server, remote } = store();
+        server.room.handle = handle;
+        server.room.playbackState = 'PLAYBACK_STATE_PLAYING';
+        const route = 'POST /v1/integrations/sonos/handoffs';
+        for (let attempt = 0; attempt < 3; attempt++) server.failNext(route, lost());
+        const release = server.holdNext(route);
 
-      const handoff = remote.handOff(request(), 'Office');
-      await flush();
-      const left = remote.abandonHandoff();
-      await handoff;
-      release();
+        const handoff = remote.handOff(request(), 'Office');
+        await flush();
+        const left = remote.abandonHandoff();
+        await handoff;
+        release();
 
-      expect(await left).toBe('mayStillPlay');
-    });
+        expect(await left).toBe(result);
+        expect(remote.getState()).toEqual({ kind: 'none' });
+        expect(server.commands().map((command) => command.action)).toEqual(actions);
+      }
+    );
   });
 
   describe('a room this device left', () => {
