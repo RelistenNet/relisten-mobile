@@ -31,7 +31,6 @@ export function useResults(artistUuid: string, query: FinderQuery, online: boole
   const realm = useRealm();
   const scopes = useAccountScopeSource();
   const [results, setResults] = useState<Results>(initial);
-  const [collecting, setCollecting] = useState(false);
   const seen = useRef(new Set<string>());
   const pending = useRef<AbortController | null>(null);
 
@@ -87,7 +86,6 @@ export function useResults(artistUuid: string, query: FinderQuery, online: boole
       }));
     }
     if (pending.current === controller) pending.current = null;
-    if (page && current()) return page;
   }
 
   useLayoutEffect(() => {
@@ -108,27 +106,9 @@ export function useResults(artistUuid: string, query: FinderQuery, online: boole
       setResults(initial);
     } else void load(results.cursor ?? undefined);
   }
-  async function collect() {
-    if (pending.current || !online || results.error) return;
-    setCollecting(true);
-    const rows = [...results.rows];
-    let cursor = results.cursor;
-    while (cursor) {
-      const page = await load(cursor);
-      if (!page) {
-        setCollecting(false);
-        return;
-      }
-      rows.push(...page.rows);
-      cursor = page.cursor;
-    }
-    setCollecting(false);
-    return rows;
-  }
   function stop() {
     cancel();
-    setCollecting(false);
     setResults((r) => ({ ...r, loading: false }));
   }
-  return { ...results, load: retry, collecting, collect, stop };
+  return { ...results, load: retry, stop };
 }

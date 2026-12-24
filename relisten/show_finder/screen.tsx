@@ -9,7 +9,7 @@ import { ActivityIndicator, FlatList, Pressable, View } from 'react-native';
 import { useShouldMakeNetworkRequests } from '@/relisten/util/netinfo';
 import { RelistenText as Text } from '@/relisten/components/relisten_text';
 import { RelistenButton } from '@/relisten/components/relisten_button';
-import { matchingIds, type MatchedFile } from './files';
+import { useFinderSelection } from './use_finder_selection';
 import { PlaylistToolbar } from './playlist';
 import { SelectionControls } from './selection';
 import { Toolbar } from './toolbar';
@@ -85,7 +85,6 @@ function Search({
   initial: RecentSearch[];
   storageKey: string;
 }) {
-  const [checked, setChecked] = useState<Set<string>>();
   const [recent, setRecent] = useState(initial);
   const [history, showHistory] = useState(false);
   const [revision, setRevision] = useState(0);
@@ -101,49 +100,30 @@ function Search({
     [names, options]
   );
   function apply(q: FinderQuery, extra?: Record<string, string>) {
-    setChecked(undefined);
+    cancel();
     const entries = remember(recent, q, { ...labels, ...extra });
     persist(entries);
     setNames(entries[0].labels);
     setQuery(q);
   }
   const online = useShouldMakeNetworkRequests();
-  const { rows, total, cursor, error, loading, load, years, collect, collecting, stop } =
-    useResults(artist.uuid, query, online);
-  const selecting = checked && rows.length && !error?.restart ? checked : undefined;
-  function toggle(files: MatchedFile[]) {
-    if (!selecting || collecting) return;
-    const next = new Set(selecting);
-    const remove = files.every((file) => next.has(file.track.id));
-    for (const { track } of files) {
-      if (remove) next.delete(track.id);
-      else next.add(track.id);
-    }
-    setChecked(next);
-  }
-  function cancel() {
-    if (collecting) stop();
-    setChecked(undefined);
-  }
+  const results = useResults(artist.uuid, query, online);
+  const { rows, total, cursor, error, loading, load, years } = results;
+  const { selection, cancel, collecting, selectAll, stopCollecting, start, setChecked } =
+    useFinderSelection(results, online);
   let summary = artist.name;
   let action;
-  if (selecting) {
+  if (selection) {
     summary =
       rows.length.toLocaleString() +
       (cursor ? ' of ' + total?.toLocaleString() : '') +
       (rows.length === 1 && !cursor ? ' show loaded' : ' shows loaded');
-    if (collecting) action = <Action label="Stop loading" press={stop} />;
-    else if (cursor && !loading && !error) {
+    if (collecting)
       action = (
-        <Action
-          label="Select all matches"
-          press={async () => {
-            const all = await collect();
-            if (all) setChecked(matchingIds(all));
-          }}
-        />
+        <Action label={error ? 'Cancel select all' : 'Stop loading'} press={stopCollecting} />
       );
-    }
+    else if (cursor && !loading && !error)
+      action = <Action label="Select all matches" press={selectAll} />;
   } else if (total !== undefined) {
     summary = total.toLocaleString() + ' ' + artist.name + (total === 1 ? ' show' : ' shows');
     if (
@@ -151,7 +131,7 @@ function Search({
       finderRollout(artist).playlists &&
       rows.some((row) => row.files.length)
     ) {
-      action = <Action label="Select tracks" press={() => setChecked(matchingIds(rows))} />;
+      action = <Action label="Select tracks" press={start} />;
     }
   }
   const padding = usePlayerBottomScrollViewProps();
@@ -159,8 +139,8 @@ function Search({
     <View className="flex-1 bg-relisten-blue-900">
       <Stack.Screen
         options={{
-          title: selecting ? '' : 'Show Finder',
-          headerBackVisible: !selecting,
+          title: selection ? '' : 'Show Finder',
+          headerBackVisible: !selection,
           headerTransparent: false,
         }}
       />
@@ -179,11 +159,11 @@ function Search({
           }}
         />
       )}
-      {selecting ? (
+      {selection ? (
         <>
           <PlaylistToolbar
             rows={rows}
-            checked={selecting}
+            checked={selection.checked}
             query={query}
             cancel={cancel}
             busy={collecting || !online}
@@ -211,7 +191,8 @@ function Search({
         className="flex-row flex-wrap items-center justify-between content-center px-4"
       >
         <Text className="font-bold text-relisten-blue-200">{summary}</Text>
-        {!online ? <Text>Offline</Text> : action}
+        {!online && <Text>Offline</Text>}
+        {(online || collecting) && action}
       </View>
       {error && online && rows.length > 0 && (
         <Retry
@@ -224,20 +205,13 @@ function Search({
       )}
       <FlatList
         key={JSON.stringify(query)}
-        maintainVisibleContentPosition={{ minIndexForVisible: 0 }}
         {...padding}
         data={rows}
         keyExtractor={(row) => row.fields.uuid}
-        renderItem={({ item }) => (
-          <ShowResult
-            row={item}
-            artist={artist}
-            selection={selecting ? { checked: selecting, toggle } : undefined}
-          />
-        )}
+        renderItem={({ item }) => <ShowResult row={item} artist={artist} selection={selection} />}
         onEndReachedThreshold={0.6}
         onEndReached={() => {
-          if (cursor && !error && !loading && !collecting) void load();
+          if (online && cursor && !error && !loading && !collecting) void load();
         }}
         ListEmptyComponent={
           total === 0 ? (
@@ -249,6 +223,10 @@ function Search({
             <ActivityIndicator color="white" className="my-6" />
           ) : error && online && !rows.length ? (
             <Retry error={error} retry={load} />
+          ) : online && cursor && !error && !collecting ? (
+            <View className="items-center py-2">
+              <Action label="Load more" press={load} />
+            </View>
           ) : undefined
         }
       />
