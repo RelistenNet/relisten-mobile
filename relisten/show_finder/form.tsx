@@ -123,27 +123,13 @@ export function PickField<T extends string>({
   const [open, setOpen] = useState(false);
   const name = id ? (choices.find((c) => c.id === id)?.name ?? 'Choose a replacement') : undefined;
   return (
-    <View style={{ gap: 12 }} className="flex-row items-center">
-      <Pressable
-        accessibilityRole="button"
-        style={{ gap: 8 }}
-        className="min-h-[44px] flex-1 flex-row items-center rounded-lg bg-relisten-blue-800/60 px-3 py-2"
+    <>
+      <PickButton
+        title={title}
+        name={name}
         onPress={() => setOpen(true)}
-      >
-        <Text className="flex-1">{title}</Text>
-        {name && <Text className="max-w-[60%] font-bold">{name}</Text>}
-        <MaterialIcons name={id ? 'chevron-right' : 'add'} color="#65E2FF" size={20} />
-      </Pressable>
-      {canClear && id && (
-        <Pressable
-          accessibilityRole="button"
-          hitSlop={10}
-          accessibilityLabel={'Remove ' + title}
-          onPress={() => onChange()}
-        >
-          <MaterialIcons name="cancel" color="#91acb2" size={21} />
-        </Pressable>
-      )}
+        onClear={canClear ? () => onChange() : undefined}
+      />
       {open && (
         <ChoicePicker
           title={title}
@@ -155,6 +141,43 @@ export function PickField<T extends string>({
             onChange(c);
           }}
         />
+      )}
+    </>
+  );
+}
+
+export function PickButton({
+  title,
+  name,
+  onPress,
+  onClear,
+}: {
+  title: string;
+  name?: string;
+  onPress: () => void;
+  onClear?: () => void;
+}) {
+  return (
+    <View style={{ gap: 12 }} className="flex-row items-center">
+      <Pressable
+        accessibilityRole="button"
+        style={{ gap: 8 }}
+        className="min-h-[44px] flex-1 flex-row items-center rounded-lg bg-relisten-blue-800/60 px-3 py-2"
+        onPress={onPress}
+      >
+        <Text className="flex-1">{title}</Text>
+        {name && <Text className="max-w-[60%] font-bold">{name}</Text>}
+        <MaterialIcons name={name ? 'chevron-right' : 'add'} color="#65E2FF" size={20} />
+      </Pressable>
+      {onClear && name && (
+        <Pressable
+          accessibilityRole="button"
+          hitSlop={10}
+          accessibilityLabel={'Remove ' + title}
+          onPress={onClear}
+        >
+          <MaterialIcons name="cancel" color="#91acb2" size={21} />
+        </Pressable>
       )}
     </View>
   );

@@ -9,8 +9,8 @@ import type { SongId } from '@/relisten/api/catalog/resources';
 import type { Artist } from '@/relisten/realm/models/artist';
 import { useVenues } from '@/relisten/realm/models/venue_repo';
 import { useTours } from '@/relisten/realm/models/tour_repo';
-import { Field, Group, Sheet, PickField } from './form';
-import type { Choice } from './picker';
+import { Field, Group, Sheet, PickField, PickButton } from './form';
+import { ChoicePicker, type Choice } from './picker';
 import { Years } from './years';
 import { bounds, minutes, numberText, validBounds } from './query';
 
@@ -75,26 +75,27 @@ export function Filters({
   const [count, setCount] = useState(String(query.long_jams?.min_songs ?? 2));
   const [length, setLength] = useState(String((query.long_jams?.min_seconds ?? 1200) / 60));
   const excluded = draft.exclude_song_ids ?? [];
-  const venues = useVenues(artist.uuid);
-  const tours = useTours(artist.uuid);
-  const places = useMemo(
-    () =>
-      venues.data.map((v) => ({
-        name: v.name || 'Unknown venue',
-        id: retainShortCatalogId(v.uuid, 'venue'),
-        detail: v.location ?? '',
-        keywords: v.location + ' ' + v.aliases,
-      })),
-    [venues.data]
-  );
-  const runs = useMemo(
-    () =>
-      Array.from(tours.data, (t) => ({
-        name: t.name,
-        id: encodeUuidCatalogId(t.uuid, 'tour'),
-      })),
-    [tours.data]
-  );
+  const [picker, setPicker] = useState<'venue_id' | 'tour_id'>();
+  const [names, setNames] = useState<Record<string, string>>({});
+  function choose<K extends 'venue_id' | 'tour_id'>(
+    key: K,
+    choice?: Choice<NonNullable<FinderQuery[K]>>
+  ) {
+    setPicker(undefined);
+    if (choice) setNames({ ...names, [choice.id]: choice.name });
+    setDraft({ ...draft, [key]: choice?.id });
+  }
+  function catalogField(key: 'venue_id' | 'tour_id', title: string) {
+    const id = draft[key];
+    return (
+      <PickButton
+        title={title}
+        name={id && (names[id] ?? labels[id] ?? 'Unavailable')}
+        onPress={() => setPicker(key)}
+        onClear={() => choose(key)}
+      />
+    );
+  }
   const years = bounds(from, to);
   const minSeconds = minutes(length) ?? 0;
   const error =
@@ -110,9 +111,6 @@ export function Filters({
             ? 'Enter a positive number of songs and minutes.'
             : undefined;
   function save() {
-    const names: Record<string, string> = {};
-    for (const c of [...places, ...runs])
-      if (c.id === draft.venue_id || c.id === draft.tour_id) names[c.id] = c.name;
     apply(
       {
         ...draft,
@@ -190,13 +188,7 @@ export function Filters({
         )}
       </Group>
       <Group title="Venue and location">
-        <PickField
-          title="Venue"
-          choices={places}
-          loading={venues.isNetworkLoading}
-          id={draft.venue_id}
-          onChange={(c) => setDraft({ ...draft, venue_id: c?.id })}
-        />
+        {catalogField('venue_id', 'Venue')}
         {(['city', 'region', 'country'] as const).map((k) => (
           <Field
             key={k}
@@ -226,16 +218,22 @@ export function Filters({
           onChangeText={setMonth}
           maxLength={2}
         />
-        {artist.features().tours && (
-          <PickField
-            title="Tour"
-            choices={runs}
-            loading={tours.isNetworkLoading}
-            id={draft.tour_id}
-            onChange={(c) => setDraft({ ...draft, tour_id: c?.id })}
-          />
-        )}
+        {artist.features().tours && catalogField('tour_id', 'Tour')}
       </Group>
+      {picker === 'venue_id' && (
+        <VenuePicker
+          artist={artist}
+          onClose={() => setPicker(undefined)}
+          onPick={(c) => choose('venue_id', c)}
+        />
+      )}
+      {picker === 'tour_id' && (
+        <TourPicker
+          artist={artist}
+          onClose={() => setPicker(undefined)}
+          onPick={(c) => choose('tour_id', c)}
+        />
+      )}
       <RelistenButton
         intent="outline"
         onPress={() =>
@@ -254,4 +252,40 @@ export function Filters({
       </RelistenButton>
     </Sheet>
   );
+}
+
+type CatalogPickerProps<K extends 'venue_id' | 'tour_id'> = {
+  artist: Artist;
+  onClose: () => void;
+  onPick: (choice: Choice<NonNullable<FinderQuery[K]>>) => void;
+};
+
+function VenuePicker({ artist, ...props }: CatalogPickerProps<'venue_id'>) {
+  const venues = useVenues(artist.uuid);
+  const places = useMemo(
+    () =>
+      venues.data.map((v) => ({
+        name: v.name || 'Unknown venue',
+        id: retainShortCatalogId(v.uuid, 'venue'),
+        detail: v.location ?? '',
+        keywords: v.location + ' ' + v.aliases,
+      })),
+    [venues.data]
+  );
+  return (
+    <ChoicePicker title="Venue" choices={places} loading={venues.isNetworkLoading} {...props} />
+  );
+}
+
+function TourPicker({ artist, ...props }: CatalogPickerProps<'tour_id'>) {
+  const tours = useTours(artist.uuid);
+  const runs = useMemo(
+    () =>
+      Array.from(tours.data, (t) => ({
+        name: t.name,
+        id: encodeUuidCatalogId(t.uuid, 'tour'),
+      })),
+    [tours.data]
+  );
+  return <ChoicePicker title="Tour" choices={runs} loading={tours.isNetworkLoading} {...props} />;
 }

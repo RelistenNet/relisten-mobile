@@ -1,7 +1,5 @@
 import { Stack } from 'expo-router';
-import AsyncStorage from '@react-native-async-storage/async-storage';
-import { useAccountScope } from '@/relisten/accounts/account_context';
-import { readHistory, remember, type RecentSearch } from './history';
+import { restore, useFinderHistory } from './use_finder_history';
 import { Recents } from './recents';
 import { finderRollout } from './rollout';
 import { useEffect, useState, useMemo } from 'react';
@@ -26,27 +24,8 @@ import { useResults } from './use_results';
 import type { SearchFailure } from './pages';
 
 export function FinderScreen({ artist }: { artist: Artist }) {
-  const { scopeId } = useAccountScope();
-  const storageKey = 'show-finder:v1:' + scopeId + ':' + artist.uuid;
-  const [initial, setInitial] = useState<RecentSearch[]>();
-  const discovery = finderRollout(artist).discovery;
-  useEffect(() => {
-    let current = true;
-    void AsyncStorage.getItem(storageKey)
-      .then((raw) => readHistory(raw, discovery))
-      .catch(() => [])
-      .then((saved) => {
-        if (current) setInitial(saved);
-      });
-    return () => {
-      current = false;
-    };
-  }, [storageKey, discovery]);
-  return initial ? (
-    <Search artist={artist} initial={initial} storageKey={storageKey} />
-  ) : (
-    <ActivityIndicator />
-  );
+  const history = useFinderHistory(artist.uuid, finderRollout(artist).discovery);
+  return history ? <Search artist={artist} history={history} /> : <ActivityIndicator />;
 }
 
 function useSongChoices(artist: Artist) {
@@ -73,27 +52,16 @@ function useSongChoices(artist: Artist) {
   return { songs, options };
 }
 
-function restore(query: FinderQuery): FinderQuery {
-  return query.sort?.by === 'random' ? { ...query, seed: String(Date.now()) } : query;
-}
 function Search({
   artist,
-  initial,
-  storageKey,
+  history,
 }: {
   artist: Artist;
-  initial: RecentSearch[];
-  storageKey: string;
+  history: NonNullable<ReturnType<typeof useFinderHistory>>;
 }) {
-  const [recent, setRecent] = useState(initial);
-  const [history, showHistory] = useState(false);
+  const [showRecents, setShowRecents] = useState(false);
   const [revision, setRevision] = useState(0);
-  const [query, setQuery] = useState<FinderQuery>(() => restore(initial[0]?.query ?? {}));
-  const [names, setNames] = useState<Record<string, string>>(initial[0]?.labels ?? {});
-  function persist(entries: RecentSearch[]) {
-    setRecent(entries);
-    void AsyncStorage.setItem(storageKey, JSON.stringify(entries)).catch(() => {});
-  }
+  const { query, labels: names } = history.active;
   const { songs, options } = useSongChoices(artist);
   const labels = useMemo(
     () => ({ ...names, ...Object.fromEntries(options.map((o) => [o.id, o.name])) }),
@@ -101,10 +69,7 @@ function Search({
   );
   function apply(q: FinderQuery, extra?: Record<string, string>) {
     cancel();
-    const entries = remember(recent, q, { ...labels, ...extra });
-    persist(entries);
-    setNames(entries[0].labels);
-    setQuery(q);
+    history.save(q, { ...labels, ...extra });
   }
   const online = useShouldMakeNetworkRequests();
   const results = useResults(artist.uuid, query, online);
@@ -144,16 +109,16 @@ function Search({
           headerTransparent: false,
         }}
       />
-      {history && (
+      {showRecents && (
         <Recents
-          recent={recent}
-          close={() => showHistory(false)}
+          recent={history.recent}
+          close={() => setShowRecents(false)}
           clear={() => {
-            persist([]);
-            showHistory(false);
+            history.clear();
+            setShowRecents(false);
           }}
           choose={(entry) => {
-            showHistory(false);
+            setShowRecents(false);
             setRevision((r) => r + 1);
             apply(restore(entry.query), entry.labels);
           }}
@@ -176,7 +141,7 @@ function Search({
       ) : (
         <Toolbar
           key={revision}
-          history={() => showHistory(true)}
+          history={() => setShowRecents(true)}
           artist={artist}
           query={query}
           bins={years}
