@@ -12,7 +12,15 @@ import { useTours } from '@/relisten/realm/models/tour_repo';
 import { Field, Group, Sheet, PickField, PickButton } from './form';
 import { ChoicePicker, type Choice } from './picker';
 import { Years } from './years';
-import { bounds, minutes, numberText, validBounds } from './query';
+import {
+  bounds,
+  DEFAULT_LONG_JAMS,
+  minuteText,
+  minutes,
+  numberText,
+  validBounds,
+  withJams,
+} from './query';
 
 function Toggle({
   label,
@@ -72,8 +80,9 @@ export function Filters({
   const [to, setTo] = useState(numberText(query.years?.max));
   const [month, setMonth] = useState(numberText(query.month));
   const [jams, setJams] = useState(!!query.long_jams);
-  const [count, setCount] = useState(String(query.long_jams?.min_songs ?? 2));
-  const [length, setLength] = useState(String((query.long_jams?.min_seconds ?? 1200) / 60));
+  const jamDefaults = query.long_jams ?? DEFAULT_LONG_JAMS;
+  const [count, setCount] = useState(String(jamDefaults.min_songs));
+  const [length, setLength] = useState(String(minuteText(jamDefaults.min_seconds)));
   const excluded = draft.exclude_song_ids ?? [];
   const [picker, setPicker] = useState<'venue_id' | 'tour_id'>();
   const [names, setNames] = useState<Record<string, string>>({});
@@ -113,11 +122,12 @@ export function Filters({
   function save() {
     apply(
       {
-        ...draft,
+        ...withJams(
+          draft,
+          jams ? { min_songs: Number(count), min_seconds: minSeconds } : undefined
+        ),
         years,
         month: month ? Number(month) : undefined,
-        long_jams: jams ? { min_songs: Number(count), min_seconds: minSeconds } : undefined,
-        sort: !jams && draft.sort?.by === 'jam_count' ? undefined : draft.sort,
         exclude_song_ids: excluded.length ? excluded : undefined,
       },
       names
@@ -152,7 +162,7 @@ export function Filters({
                 </View>
               </View>
               <Text className="mt-3 text-sm text-gray-300">
-                Each song counts once, using its longest appearance. All song filters still apply.
+                Any song in the show can count. Each song counts once.
               </Text>
             </>
           )}
@@ -241,7 +251,7 @@ export function Filters({
             {
               songs: query.songs,
               q: query.q,
-              sort: query.sort?.by === 'jam_count' ? undefined : query.sort,
+              sort: withJams(query).sort,
               seed: query.seed,
             },
             {}

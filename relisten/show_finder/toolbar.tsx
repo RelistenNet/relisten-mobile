@@ -11,7 +11,7 @@ import { ChoicePicker, type Choice } from './picker';
 import { Filters } from './filters';
 import { SongEditor } from './song_editor';
 import { FinderSortMenu } from './sort';
-import { jamLabel, rangeLabel, ruleLabel, updateRule } from './query';
+import { DEFAULT_LONG_JAMS, ruleLabel, showFilters, updateRule, withJams } from './query';
 import { finderRollout } from './rollout';
 
 export function Toolbar({
@@ -37,18 +37,7 @@ export function Toolbar({
   const [text, setText] = useState(query.q ?? '');
   const discovery = finderRollout(artist).discovery;
   const rules = query.songs ?? [];
-  const extra = [
-    query.month,
-    query.date_from,
-    query.date_to,
-    query.venue_id,
-    query.tour_id,
-    query.city,
-    query.region,
-    query.country,
-    query.exclude_song_ids?.length,
-    query.soundboard_only,
-  ].filter(Boolean).length;
+  const filters = showFilters(query, labels);
   useEffect(() => {
     if (text.trim() === (query.q ?? '')) return;
     const timer = setTimeout(() => apply({ ...query, q: text.trim() || undefined }), 400);
@@ -67,29 +56,24 @@ export function Toolbar({
         onSearchTextChanged={(v) => setText(v?.slice(0, 128) ?? '')}
       >
         {rules.length < 8 && <FilterChip onPress={() => edit('add')}>+ Song</FilterChip>}
-        <FilterChip selected={!!(extra || query.years)} onPress={() => edit('filters')}>
-          {query.years ? rangeLabel(query.years.min, query.years.max) : 'Filters'}
-          {extra ? ' · ' + extra : ''}
+        <FilterChip
+          selected={filters.some((f) => f.key !== 'long_jams')}
+          onPress={() => edit('filters')}
+        >
+          Filters
         </FilterChip>
         {discovery && (
           <FilterChip
             selected={!!query.long_jams}
             onPress={() =>
-              query.long_jams
-                ? edit('filters')
-                : submit({ ...query, long_jams: { min_songs: 2, min_seconds: 1200 } })
+              query.long_jams ? edit('filters') : submit(withJams(query, DEFAULT_LONG_JAMS))
             }
           >
-            {query.long_jams ? jamLabel(query.long_jams) : 'Long jams'}
-          </FilterChip>
-        )}
-        {query.soundboard_only && (
-          <FilterChip selected onPress={() => submit({ ...query, soundboard_only: undefined })}>
-            SBD &times;
+            Long jams
           </FilterChip>
         )}
       </ControlledFilterBar>
-      {rules.length > 0 && (
+      {(rules.length > 0 || filters.length > 0) && (
         <View className="flex-row pb-2">
           <FilterStrip>
             {rules.map((rule) => (
@@ -99,7 +83,17 @@ export function Toolbar({
                 onPress={() => edit(rule)}
                 accessibilityLabel={'Edit ' + ruleLabel(rule, labels)}
               >
-                {ruleLabel(rule, labels)} {'\u2304'}
+                {ruleLabel(rule, labels, true)} {'\u2304'}
+              </FilterChip>
+            ))}
+            {filters.map(({ key, label, remove }) => (
+              <FilterChip
+                selected
+                key={key}
+                onPress={() => submit(remove())}
+                accessibilityLabel={'Remove ' + label}
+              >
+                {label} {'\u00d7'}
               </FilterChip>
             ))}
           </FilterStrip>

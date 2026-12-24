@@ -10,6 +10,7 @@ import { RelistenButton } from '@/relisten/components/relisten_button';
 import { useFinderSelection } from './use_finder_selection';
 import { PlaylistToolbar } from './playlist';
 import { SelectionControls } from './selection';
+import { unavailableSongs } from './query';
 import { Toolbar } from './toolbar';
 
 import { usePlayerBottomScrollViewProps } from '@/relisten/player/ui/player_bar_layout';
@@ -73,9 +74,20 @@ function Search({
   }
   const online = useShouldMakeNetworkRequests();
   const results = useResults(artist.uuid, query, online);
-  const { rows, total, cursor, error, loading, load, years } = results;
+  const { rows, total, cursor, loading, load, years } = results;
   const { selection, cancel, collecting, selectAll, stopCollecting, start, setChecked } =
     useFinderSelection(results, online);
+  let error = results.error;
+  let filterLabels = labels;
+  if (error?.invalid && options.length && !songs.isNetworkLoading && !songs.errors?.length) {
+    const missing = unavailableSongs(query, options);
+    if (missing.length) {
+      filterLabels = { ...labels };
+      for (const id of missing) filterLabels[id] = (labels[id] ?? 'Song') + ' (unavailable)';
+      const names = missing.map((id) => labels[id] ?? 'Unknown song').join(', ');
+      error = { ...error, message: 'Replace or remove ' + names + ' to search again.' };
+    }
+  }
   let summary = artist.name;
   let action;
   if (selection) {
@@ -145,7 +157,7 @@ function Search({
           artist={artist}
           query={query}
           bins={years}
-          labels={labels}
+          labels={filterLabels}
           songs={options}
           loading={songs.isNetworkLoading}
           apply={apply}

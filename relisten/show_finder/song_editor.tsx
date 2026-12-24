@@ -5,7 +5,7 @@ import type { SongId } from '@/relisten/api/catalog/resources';
 import type { SongRule } from '@/relisten/api/catalog/show_finder';
 import type { Choice } from './picker';
 import { Group, Options, Field, PickField, Sheet } from './form';
-import { bounds, minutes, numberText, setName, validBounds } from './query';
+import { bounds, minuteText, minutes, songIds, numberText, setName, validBounds } from './query';
 
 function RangeFields({
   unit,
@@ -57,16 +57,8 @@ export function SongEditor({
   const [minPlays, setMinPlays] = useState(numberText(rule.occurrences?.min));
   const [maxPlays, setMaxPlays] = useState(numberText(rule.occurrences?.max));
   const [total, setTotal] = useState(rule.duration?.measure === 'total');
-  const [min, setMin] = useState(
-    numberText(
-      rule.duration?.min_seconds === undefined ? undefined : rule.duration.min_seconds / 60
-    )
-  );
-  const [max, setMax] = useState(
-    numberText(
-      rule.duration?.max_seconds === undefined ? undefined : rule.duration.max_seconds / 60
-    )
-  );
+  const [min, setMin] = useState(numberText(minuteText(rule.duration?.min_seconds)));
+  const [max, setMax] = useState(numberText(minuteText(rule.duration?.max_seconds)));
   const counts = bounds(minPlays, maxPlays);
   const low = minutes(min),
     high = minutes(max);
@@ -78,9 +70,7 @@ export function SongEditor({
         ? 'Use whole numbers from 1, with minimum first.'
         : !validBounds({ min: low, max: high }, 0)
           ? 'Check the length range. Enter the shorter time first.'
-          : [draft.song_id, draft.segued_from, draft.segued_into].some(
-                (id) => id && !songs.some((s) => s.id === id)
-              )
+          : songIds(draft).some((id) => !songs.some((s) => s.id === id))
             ? 'Replace the unavailable song.'
             : undefined;
   function save() {

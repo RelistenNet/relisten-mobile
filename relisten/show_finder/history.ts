@@ -1,5 +1,5 @@
 import type { FinderQuery } from '@/relisten/api/catalog/show_finder';
-import { jamLabel, rangeLabel, ruleLabel } from './query';
+import { referencedSongs, ruleLabel, showFilters } from './query';
 
 export interface RecentSearch {
   query: FinderQuery;
@@ -49,12 +49,7 @@ export function remember(
   labels: Record<string, string>
 ) {
   const query = { ...active, seed: undefined };
-  const related = [
-    query.venue_id,
-    query.tour_id,
-    ...(query.exclude_song_ids ?? []),
-    ...(query.songs?.flatMap((r) => [r.song_id, r.segued_from, r.segued_into]) ?? []),
-  ];
+  const related = [query.venue_id, query.tour_id, ...referencedSongs(query)];
   const names: Record<string, string> = {};
   for (const id of related) if (id && labels[id]) names[id] = labels[id];
   const key = signature(query);
@@ -68,20 +63,9 @@ export function describeSearch({ query: q, labels }: RecentSearch) {
     [
       ...(q.songs ?? []).map((rule) => ruleLabel(rule, labels)),
       q.q,
-      q.long_jams && jamLabel(q.long_jams),
-      q.years && rangeLabel(q.years.min, q.years.max),
-      q.date_from && 'from ' + q.date_from,
-      q.date_to && 'to ' + q.date_to,
-      q.month && 'month ' + q.month,
-      q.venue_id && labels[q.venue_id],
-      q.tour_id && labels[q.tour_id],
-      q.city,
-      q.region,
-      q.country,
-      q.soundboard_only && 'SBD',
-      ...(q.exclude_song_ids?.map((id) => 'Without ' + (labels[id] ?? 'unavailable song')) ?? []),
+      ...showFilters(q, labels).map((filter) => filter.label),
     ]
       .filter(Boolean)
-      .join(' · ') || 'All shows'
+      .join(', ') || 'All shows'
   );
 }

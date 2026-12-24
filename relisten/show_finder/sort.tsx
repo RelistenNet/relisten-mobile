@@ -29,18 +29,22 @@ function options(query: FinderQuery, labels: Record<string, string>): Option[][]
         prefix + [labels[rule.song_id] ?? 'Song', setName(rule)].filter(Boolean).join(' ');
       return [
         {
-          title: title + ' · Longest',
+          title: 'Longest ' + title,
           sort: { by: 'longest_seconds', key },
           image: icons.duration,
         },
-        { title: title + ' · Total', sort: { by: 'total_seconds', key }, image: icons.duration },
         {
-          title: title + ' · Times played',
+          title: 'Total time for ' + title,
+          sort: { by: 'total_seconds', key },
+          image: icons.duration,
+        },
+        {
+          title: title + ' appearances',
           sort: { by: 'occurrence_count', key },
           image: icons.song,
         },
         {
-          title: title + ' · Plays (30d)',
+          title: title + ' plays (30d)',
           sort: { by: 'song_plays_30d', key },
           image: icons.popular,
         },
