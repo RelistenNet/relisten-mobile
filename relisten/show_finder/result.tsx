@@ -1,3 +1,6 @@
+import { useRouter } from 'expo-router';
+import { sourceHref } from '@/relisten/search/search_routes';
+import { useGroupSegment } from '@/relisten/util/routes';
 import { TouchableOpacity, View } from 'react-native';
 import { MaterialIcons } from '@expo/vector-icons';
 import { ShowRow } from '@/relisten/components/shows_list';
@@ -31,7 +34,19 @@ export function ShowResult({
   const sourceUuid = item.recommended
     ? decodeUuidCatalogId(item.recommended.source_id, 'source')
     : undefined;
-  const show = { artist, showUuid: fields.uuid, sourceUuid };
+  const router = useRouter();
+  const tab = useGroupSegment();
+  function open(focusTrackUuid?: string) {
+    const showUuid = fields.uuid;
+    if (!sourceUuid) return pushShow({ artist, showUuid });
+    router.push(
+      sourceHref(
+        tab,
+        { artistUuid: artist.uuid, showUuid, sourceUuid },
+        { exact: true, focusTrackUuid }
+      )
+    );
+  }
   return (
     <View className="border-b border-relisten-blue-800/70 py-1">
       <ShowRow
@@ -40,7 +55,7 @@ export function ShowResult({
         isTrendingSort={sort?.by === 'trending'}
         playsWindow={sort?.by === 'plays_30d' ? '30d' : undefined}
         disabled={!!selection && !files.length}
-        onPress={() => (selection ? selection.toggle(files) : pushShow(show))}
+        onPress={() => (selection ? selection.toggle(files) : open())}
       >
         {rankedSong && plays !== undefined && (
           <Text className="pt-1 text-sm text-relisten-blue-200">
@@ -80,9 +95,7 @@ export function ShowResult({
               selection ? { checked: selection.checked.has(track.id) } : undefined
             }
             onPress={() =>
-              selection
-                ? selection.toggle([file])
-                : pushShow({ ...show, focusTrackUuid: decodeUuidCatalogId(track.id, 'track') })
+              selection ? selection.toggle([file]) : open(decodeUuidCatalogId(track.id, 'track'))
             }
             style={{ gap: 8 }}
             className="mx-4 mb-1 min-h-[44px] flex-row items-center rounded-lg bg-relisten-blue-800/40 px-3 py-2"

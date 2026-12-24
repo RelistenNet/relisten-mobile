@@ -43,21 +43,26 @@ export function PlaylistToolbar({
   const release = useRef<(() => void) | undefined>(undefined);
   const [review, setReview] = useState<Preview>();
   const [checking, setChecking] = useState(false);
-  // Dismissing the destination sheet leaves the preview editable but its route expires.
-  useFocusEffect(
-    useCallback(() => {
-      release.current?.();
-    }, [])
-  );
-  useLayoutEffect(() => {
+  const stopChecking = useCallback(() => {
+    pending.current?.abort();
+    pending.current = undefined;
     setChecking(false);
     setReview(undefined);
+  }, []);
+
+  useFocusEffect(
+    useCallback(() => {
+      // Once handed off, the destination owns the selection until we return.
+      release.current?.();
+      return stopChecking;
+    }, [stopChecking])
+  );
+  useLayoutEffect(() => {
     return () => {
-      pending.current?.abort();
-      pending.current = undefined;
+      stopChecking();
       release.current?.();
     };
-  }, [checked]);
+  }, [checked, stopChecking]);
   function open(preview: Preview) {
     const controller = pending.current;
     if (!controller || controller.signal.aborted) return;
