@@ -46,7 +46,7 @@ import {
   useRootUserSettingsStore,
 } from '@/relisten/realm/root_services';
 import { AccountProvider, useAccountScope } from '@/relisten/accounts/account_context';
-import { StatsigUserSync } from '@/relisten/feature_gates/playlists_gate';
+import { sharedStatsigClient } from '@/relisten/events';
 import { FavoriteSyncCoordinator } from '@/relisten/library/favorite_sync_coordinator';
 import { PlaylistSyncCoordinator } from '@/relisten/playlists/sync/playlist_sync_coordinator';
 import { SonosCoordinator } from '@/relisten/sonos/sonos_coordinator';
@@ -151,6 +151,17 @@ function AccountProviderBridge({ children }: { children: React.ReactNode }) {
       {children}
     </AccountProvider>
   );
+}
+
+function StatsigUserSync() {
+  const { isAuthenticated, userId } = useAccountScope();
+  const statsigUserId = isAuthenticated ? userId : null;
+
+  useEffect(() => {
+    void sharedStatsigClient().updateUserAsync(statsigUserId ? { userID: statsigUserId } : {});
+  }, [statsigUserId]);
+
+  return null;
 }
 
 function CarPlayBootstrap() {

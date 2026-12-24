@@ -1,9 +1,5 @@
 import { useShareTrack } from './share_track';
 import { nativeMenuIcons } from '@/relisten/components/menus/native_menu_icons';
-import {
-  usePlaylistsEnabled,
-  withoutPlaylistActions,
-} from '@/relisten/feature_gates/playlists_gate';
 import { NativeMenuView, type MenuAction } from '@/relisten/components/menus/native_menu_view';
 import { OverflowMenuTrigger } from '@/relisten/components/menus/overflow_menu_trigger';
 import { DownloadManager } from '@/relisten/offline/download_manager';
@@ -89,7 +85,6 @@ export function SourceTrackActionsMenu({
   sourceTrack,
   onSelect,
 }: SourceTrackActionsMenuProps) {
-  const playlistsEnabled = usePlaylistsEnabled();
   const player = useRelistenPlayer();
   const shareTrack = useShareTrack();
   const router = useRouter();
@@ -188,7 +183,7 @@ export function SourceTrackActionsMenu({
 
   return (
     <NativeMenuView
-      actions={withoutPlaylistActions(actions, playlistsEnabled)}
+      actions={actions}
       onPressAction={({ nativeEvent }) => {
         if (!handleSongAction(nativeEvent.event)) {
           void handleAction(nativeEvent.event as SourceTrackActionId);

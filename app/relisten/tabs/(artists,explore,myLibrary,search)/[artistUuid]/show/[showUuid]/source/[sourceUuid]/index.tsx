@@ -1,6 +1,5 @@
 import { ListLoadingIndicator } from '@/relisten/components/list_loading_indicator';
 import { TrackSelectionToolbar } from '@/relisten/components/header_buttons';
-import { usePlaylistsEnabled } from '@/relisten/feature_gates/playlists_gate';
 import { showVenueName, showVenueLocation } from '@/relisten/components/venue_presenters';
 import { showVenueRoute } from '@/relisten/util/venue_route';
 import { ItemSeparator } from '@/relisten/components/item_separator';
@@ -104,7 +103,6 @@ export default function Page() {
   const hasAutoplayed = useRef(false);
   const [isRemovingDownloads, setIsRemovingDownloads] = useState(false);
   const [selectedTrackUuids, setSelectedTrackUuids] = useState<ReadonlySet<string> | null>(null);
-  const playlistsEnabled = usePlaylistsEnabled();
   const isRemovingDownloadsRef = useRef(false);
   const downloadedOnly = useShouldQueueOnlyDownloadedTracks();
 
@@ -297,9 +295,7 @@ export default function Page() {
           downloadShow={downloadShow}
           selection={selection}
           // Selecting tracks only adds them to a playlist.
-          onStartSelection={
-            playlistsEnabled ? (uuid: string) => setSelectedTrackUuids(new Set([uuid])) : undefined
-          }
+          onStartSelection={(uuid) => setSelectedTrackUuids(new Set([uuid]))}
           focusedTrackUuids={focusedTrackUuids}
         />
       </RefreshContextProvider>

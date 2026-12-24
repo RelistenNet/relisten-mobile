@@ -1,7 +1,6 @@
 import { encodeUuidCatalogId } from '@/relisten/api/catalog/identity';
 import { Stack, useNavigation, useRouter } from 'expo-router';
 import type { BottomTabNavigationProp } from 'expo-router/js-tabs';
-import { usePlaylistsEnabled } from '@/relisten/feature_gates/playlists_gate';
 import { useEffect, useMemo, useState } from 'react';
 import { Keyboard, View } from 'react-native';
 import { usePlayerBottomScrollViewProps } from '@/relisten/player/ui/player_bar_layout';
@@ -52,7 +51,6 @@ export function SearchTabScreen({
   const { pushShow } = usePushShowRespectingUserSettings();
   const recentEntries = useHistoryRecentlyPlayedShows(RECENT_SHOW_COUNT);
   const localPlaylists = usePlaylists();
-  const playlistsEnabled = usePlaylistsEnabled();
   const scrollProps = usePlayerBottomScrollViewProps();
   const [narrowing, setNarrowing] = useState<LocalNarrowing & { label?: string }>({});
 
@@ -64,7 +62,6 @@ export function SearchTabScreen({
     online,
     mode: 'explore',
     hasLocalPlaylist: (id) => localPlaylistIds.has(id),
-    includePlaylists: playlistsEnabled,
   });
   const { query, scope, artistFilter } = state.inputs;
 
@@ -73,7 +70,7 @@ export function SearchTabScreen({
     enabled: isLocal,
     narrowing,
     artistUuid: artistFilter ? artistUuid : undefined,
-    includePlaylists: playlistsEnabled,
+    includePlaylists: true,
   });
 
   const items = useMemo(() => {
@@ -154,7 +151,7 @@ export function SearchTabScreen({
             online={online}
             session={session}
             state={state}
-            includePlaylists={playlistsEnabled}
+            includePlaylists
             narrowingLabel={isLocal ? narrowing.label : undefined}
             onClearNarrowing={() => setNarrowing({})}
           />

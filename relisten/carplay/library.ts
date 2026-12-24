@@ -1,5 +1,4 @@
 import { formatShowDetail } from './show_formatters';
-import { playlistsEnabled } from '@/relisten/feature_gates/playlists_gate';
 import {
   canAccessPlaylist,
   visibleLibraryUserId,
@@ -121,16 +120,9 @@ export function createLibraryTemplate(ctx: RelistenCarPlayContext): ListTemplate
     const sections: ListSection[] = [];
 
     // Playlists are read-only in the car: choosing one plays it from the top.
-    // Hidden while the playlists gate is off; read on each rebuild.
-    const playlists =
-      playlistsEnabled() && playlistsStream.currentValue
-        ? [
-            ...visiblePlaylists(
-              playlistsStream.currentValue,
-              visibleLibraryUserId(ctx.realm) ?? null
-            ),
-          ]
-        : [];
+    const playlists = playlistsStream.currentValue
+      ? [...visiblePlaylists(playlistsStream.currentValue, visibleLibraryUserId(ctx.realm) ?? null)]
+      : [];
     if (playlists.length > 0) {
       sections.push({
         header: 'Playlists',

@@ -1,8 +1,4 @@
 import { nativeMenuIcons } from '@/relisten/components/menus/native_menu_icons';
-import {
-  usePlaylistsEnabled,
-  withoutPlaylistActions,
-} from '@/relisten/feature_gates/playlists_gate';
 import { NativeMenuView, type MenuAction } from '@/relisten/components/menus/native_menu_view';
 import { OverflowMenuTrigger } from '@/relisten/components/menus/overflow_menu_trigger';
 import { useRelistenPlayer } from '@/relisten/player/relisten_player_hooks';
@@ -71,7 +67,6 @@ export function PlayerQueueActionsMenu({
   index,
   queueTrack,
 }: PlayerQueueActionsMenuProps) {
-  const playlistsEnabled = usePlaylistsEnabled();
   const player = useRelistenPlayer();
   const { actions: songActions, handleAction: handleSongAction } = useGoToSong(
     queueTrack.sourceTrack
@@ -117,7 +112,7 @@ export function PlayerQueueActionsMenu({
 
   return (
     <NativeMenuView
-      actions={withoutPlaylistActions(actions, playlistsEnabled)}
+      actions={actions}
       onPressAction={({ nativeEvent }) => {
         if (!handleSongAction(nativeEvent.event)) {
           handleAction(nativeEvent.event as PlayerQueueActionId);

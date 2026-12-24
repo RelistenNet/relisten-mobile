@@ -1,4 +1,3 @@
-import { useSyncedLibraryDescription } from '@/relisten/feature_gates/playlists_gate';
 import { AccountErrorNotice } from '@/relisten/accounts/ui/account_error_notice';
 import type { AccountProvider } from '@/relisten/accounts/auth/account_auth_types';
 import { ProviderButton } from '@/relisten/accounts/ui/provider_button';
@@ -26,7 +25,6 @@ export function SignedOutAccountScreen({
   openingProvider,
   onCancel,
 }: SignedOutAccountScreenProps) {
-  const syncedLibrary = useSyncedLibraryDescription();
   return (
     <ScrollView
       className="flex-1 bg-relisten-blue-900"
@@ -37,8 +35,8 @@ export function SignedOutAccountScreen({
         <View className="mb-6">
           <RelistenText className="text-3xl font-bold">{title}</RelistenText>
           <RelistenText className="mt-2 text-gray-300">
-            Save your {syncedLibrary} to your account and use them on your other devices. Everything
-            keeps working on this phone without an account.
+            Save your favorites and playlists to your account and use them on your other devices.
+            Everything keeps working on this phone without an account.
           </RelistenText>
         </View>
 

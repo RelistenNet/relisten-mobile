@@ -1,10 +1,6 @@
 import { MIN_RANGE_MS } from '@/relisten/playlists/playlist_operations';
 import { showToast } from '@/relisten/components/toast';
 import { nativeMenuIcons } from '@/relisten/components/menus/native_menu_icons';
-import {
-  usePlaylistsEnabled,
-  withoutPlaylistActions,
-} from '@/relisten/feature_gates/playlists_gate';
 import { NativeMenuView, type MenuAction } from '@/relisten/components/menus/native_menu_view';
 import { audioAdjustmentNative } from '@/relisten/player/audio_adjustments/audio_adjustment_native';
 import {
@@ -144,7 +140,6 @@ function usePlayerActions() {
 }
 
 export function PlayerActionsMenu({ children }: { children: ReactNode }) {
-  const playlistsEnabled = usePlaylistsEnabled();
   const { actions, handleAction } = usePlayerActions();
 
   if (actions.length === 0) {
@@ -153,7 +148,7 @@ export function PlayerActionsMenu({ children }: { children: ReactNode }) {
 
   return (
     <NativeMenuView
-      actions={withoutPlaylistActions(actions, playlistsEnabled)}
+      actions={actions}
       onPressAction={({ nativeEvent }) => handleAction(nativeEvent.event as PlayerActionId)}
     >
       {children}

@@ -1,5 +1,4 @@
 import { nativeMenuIcons } from '@/relisten/components/menus/native_menu_icons';
-import { usePlaylistsEnabled } from '@/relisten/feature_gates/playlists_gate';
 import { Stack } from 'expo-router';
 
 type SourceActionsToolbarProps = {
@@ -33,17 +32,14 @@ export function SourceActionsToolbar({
   onShare,
   onSwitchSource,
 }: SourceActionsToolbarProps) {
-  const playlistsEnabled = usePlaylistsEnabled();
   return (
     <Stack.Toolbar placement="right">
       {/* Adding to a playlist starts by choosing tracks; the menu still adds the whole show. */}
-      {playlistsEnabled && (
-        <Stack.Toolbar.Button
-          accessibilityLabel="Select tracks to add to a playlist"
-          icon={nativeMenuIcons.addToPlaylist}
-          onPress={onSelectTracks}
-        />
-      )}
+      <Stack.Toolbar.Button
+        accessibilityLabel="Select tracks to add to a playlist"
+        icon={nativeMenuIcons.addToPlaylist}
+        onPress={onSelectTracks}
+      />
       <Stack.Toolbar.Menu accessibilityLabel="Show actions" icon={nativeMenuIcons.more}>
         <Stack.Toolbar.Menu inline>
           <Stack.Toolbar.MenuAction
@@ -54,19 +50,14 @@ export function SourceActionsToolbar({
             Play Show
           </Stack.Toolbar.MenuAction>
         </Stack.Toolbar.Menu>
-        {playlistsEnabled && (
-          <Stack.Toolbar.Menu inline>
-            <Stack.Toolbar.MenuAction
-              icon={nativeMenuIcons.addToPlaylist}
-              onPress={onAddToPlaylist}
-            >
-              Add Show to Playlist…
-            </Stack.Toolbar.MenuAction>
-            <Stack.Toolbar.MenuAction icon={nativeMenuIcons.select} onPress={onSelectTracks}>
-              Select Tracks
-            </Stack.Toolbar.MenuAction>
-          </Stack.Toolbar.Menu>
-        )}
+        <Stack.Toolbar.Menu inline>
+          <Stack.Toolbar.MenuAction icon={nativeMenuIcons.addToPlaylist} onPress={onAddToPlaylist}>
+            Add Show to Playlist…
+          </Stack.Toolbar.MenuAction>
+          <Stack.Toolbar.MenuAction icon={nativeMenuIcons.select} onPress={onSelectTracks}>
+            Select Tracks
+          </Stack.Toolbar.MenuAction>
+        </Stack.Toolbar.Menu>
         <Stack.Toolbar.Menu inline>
           <Stack.Toolbar.MenuAction
             icon={nativeMenuIcons.favorite}

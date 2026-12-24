@@ -1,9 +1,5 @@
 import { showVenueName } from '@/relisten/components/venue_presenters';
 import { useAccount, useAccountScope } from '@/relisten/accounts/account_context';
-import {
-  usePlaylistsEnabled,
-  useSyncedLibraryDescription,
-} from '@/relisten/feature_gates/playlists_gate';
 import { accountPath, openSignInSheet } from '@/relisten/accounts/ui/account_routes';
 import { useAccountSyncSummary } from '@/relisten/accounts/ui/sync_status';
 import { RelistenText } from '@/relisten/components/relisten_text';
@@ -45,7 +41,6 @@ const FAVORITE_ARTIST_COUNT = 8;
  */
 export function LibrarySidebar() {
   const open = useLibrarySidebarOpen();
-  const playlistsEnabled = usePlaylistsEnabled();
   const contentOpacity = useSharedValue(open ? 1 : 0);
 
   useEffect(() => {
@@ -100,7 +95,7 @@ export function LibrarySidebar() {
               <AccountRow />
               <SearchRow />
               <ActiveDownloadsRow />
-              {playlistsEnabled && <SidebarPlaylists />}
+              <SidebarPlaylists />
               <FavoriteArtists />
               <RecentlyPlayedShows />
             </ScrollView>
@@ -135,13 +130,9 @@ const COLLAPSED_SECTIONS = [
  * library; any of them opens the sidebar.
  */
 function CollapsedSectionIcons() {
-  const playlistsEnabled = usePlaylistsEnabled();
-  const sections = COLLAPSED_SECTIONS.filter(
-    (section) => playlistsEnabled || section.label !== 'Playlists'
-  );
   return (
     <View className="items-center pt-2" style={{ gap: 4 }}>
-      {sections.map((section) => (
+      {COLLAPSED_SECTIONS.map((section) => (
         <TouchableOpacity
           key={section.label}
           accessibilityLabel={`Show sidebar: ${section.label}`}
@@ -177,7 +168,6 @@ function AccountRow() {
   const { isAuthenticated } = useAccountScope();
   const summary = useAccountSyncSummary();
   const pathname = usePathname();
-  const syncedLibrary = useSyncedLibraryDescription();
 
   if (status === 'signedIn' && isAuthenticated) {
     const needsAttention = summary.state === 'needsAttention';
@@ -202,7 +192,7 @@ function AccountRow() {
     <View className="mx-3 mb-1 mt-1 rounded-lg border border-white/10 bg-relisten-blue-900 p-3">
       <RelistenText className="text-sm font-semibold">Keep your library safe</RelistenText>
       <RelistenText className="mt-0.5 text-xs text-gray-400">
-        Sign in to sync {syncedLibrary} across your devices.
+        Sign in to sync favorites and playlists across your devices.
       </RelistenText>
       <TouchableOpacity
         accessibilityRole="button"

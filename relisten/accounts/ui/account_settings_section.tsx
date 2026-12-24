@@ -1,4 +1,3 @@
-import { useSyncedLibraryDescription } from '@/relisten/feature_gates/playlists_gate';
 import { SectionHeader } from '@/relisten/components/section_header';
 import { accountPath } from '@/relisten/accounts/ui/account_routes';
 import { useAccount } from '@/relisten/accounts/account_context';
@@ -14,7 +13,6 @@ import { TouchableOpacity, View } from 'react-native';
  * Settings. It opens the account screen, which is also where signing in starts.
  */
 export function AccountSettingsSection() {
-  const syncedLibrary = useSyncedLibraryDescription();
   const { pendingUsername, profile, status } = useAccount();
   const summary = useAccountSyncSummary();
   const signedIn = status === 'signedIn' && profile;
@@ -30,7 +28,7 @@ export function AccountSettingsSection() {
       : profile.usernameReviewNeeded
         ? 'Choose how you appear on Relisten'
         : summary.label || 'Account, sync and diagnostics'
-    : `Save your ${syncedLibrary} to your account`;
+    : 'Save your favorites and playlists to your account';
 
   return (
     <>
