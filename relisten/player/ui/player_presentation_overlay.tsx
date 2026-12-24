@@ -1,4 +1,3 @@
-import { useIsPlayerBottomBarVisible } from '@/relisten/player/ui/player_bar_layout';
 import {
   playerPresentationProgress,
   playerPresentationContentReady,
@@ -11,6 +10,7 @@ import { useCallback, useEffect } from 'react';
 import { Platform, StyleSheet, useWindowDimensions } from 'react-native';
 import Animated, { Extrapolation, interpolate, useAnimatedStyle } from 'react-native-reanimated';
 import {
+  useIsMiniPlayerVisible,
   usePlayerBarPlacementOffset,
   useRelistenPlayerBottomBarContext,
 } from '@/relisten/player/ui/player_bar_layout';
@@ -19,7 +19,7 @@ export function PlayerPresentationOverlay() {
   const { height } = useWindowDimensions();
   const { playerBottomBarHeight } = useRelistenPlayerBottomBarContext();
   const placementOffset = usePlayerBarPlacementOffset();
-  const isPlayerVisible = useIsPlayerBottomBarVisible();
+  const isPlayerVisible = useIsMiniPlayerVisible();
   const { closePlayer, isPresentationActive, isPresentationMounted, resetPlayerPresentation } =
     usePlayerPresentation();
   const handleClose = useCallback(() => closePlayer(), [closePlayer]);

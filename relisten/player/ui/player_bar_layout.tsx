@@ -1,6 +1,7 @@
 import { useRelistenPlayerPlaybackState } from '@/relisten/player/relisten_player_hooks';
 import { useRelistenPlayerQueueOrderedTracks } from '@/relisten/player/relisten_player_queue_hooks';
 import { useShouldMakeNetworkRequests } from '@/relisten/util/netinfo';
+import { useSonosJoinLabel } from '@/relisten/sonos/use_sonos_join_label';
 import { useIsWideLayout } from '@/relisten/util/wide_layout';
 import { usePlayerRailOpen } from './player_rail_state';
 import React, { PropsWithChildren, useContext, useState } from 'react';
@@ -17,6 +18,7 @@ import { useCompatibleNativeTabsBottomInset } from './native_tabs_inset';
 export type PlayerBarPlacementBackend = 'nativeTabsAccessory' | 'overlay';
 
 export interface RelistenPlayerBottomBarContextProps {
+  sonosJoinLabel?: string;
   bottomTabBarHeight?: number;
   playerBottomBarHeight: number;
   setBottomTabBarHeight: (num: number) => void;
@@ -30,6 +32,7 @@ export const RelistenPlayerBottomBarContext = React.createContext<
 >(undefined);
 
 export const RelistenPlayerBottomBarProvider = ({ children }: PropsWithChildren<object>) => {
+  const sonosJoinLabel = useSonosJoinLabel();
   const [bottomTabBarHeight, setBottomTabBarHeight] = useState<number | undefined>(undefined);
   const [playerBottomBarHeight, setPlayerBottomBarHeight] = useState(
     DEFAULT_PLAYER_BOTTOM_BAR_VISUAL_HEIGHT
@@ -38,6 +41,7 @@ export const RelistenPlayerBottomBarProvider = ({ children }: PropsWithChildren<
   return (
     <RelistenPlayerBottomBarContext.Provider
       value={{
+        sonosJoinLabel,
         bottomTabBarHeight,
         playerBottomBarHeight,
         setBottomTabBarHeight,
@@ -83,11 +87,18 @@ export const useIsPlayerRailVisible = () => {
   return hasContent && isWide && railOpen;
 };
 
-export const useIsPlayerBottomBarVisible = () => {
+export const useIsMiniPlayerVisible = () => {
   const hasContent = useHasPlayerContent();
   const isRailVisible = useIsPlayerRailVisible();
 
   return hasContent && !isRailVisible;
+};
+
+/** The Join button reserves the same space but has no player to expand. */
+export const useIsPlayerBottomBarVisible = () => {
+  const miniPlayer = useIsMiniPlayerVisible();
+  const { sonosJoinLabel } = useRelistenPlayerBottomBarContext();
+  return miniPlayer || !!sonosJoinLabel;
 };
 
 export const usePlayerBarVisualHeight = () => {

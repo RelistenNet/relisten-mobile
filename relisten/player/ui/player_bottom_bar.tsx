@@ -15,6 +15,7 @@ import {
   usePlayerPresentation,
 } from '@/relisten/player/ui/player_presentation';
 import { MaterialIcons } from '@expo/vector-icons';
+import { useRouter } from 'expo-router';
 import { BlurView } from 'expo-blur';
 import { useCallback, useEffect, useState } from 'react';
 import {
@@ -96,6 +97,28 @@ function PlayerBottomBarProgress({
     <View className="mx-0.5 overflow-hidden rounded-full bg-slate-400/10 px-1.5 py-0.5">
       <ScrubberRow showTimes={false} />
     </View>
+  );
+}
+
+function SonosJoinButton({ label }: { label: string }) {
+  const router = useRouter();
+  return (
+    <TouchableOpacity
+      accessibilityRole="button"
+      className="min-h-[44px] grow flex-row items-center gap-3 px-2"
+      onPress={() => router.push('/relisten/play-on')}
+    >
+      <MaterialIcons name="speaker" size={25} color={RelistenBlue[200]} />
+      <View className="min-w-0 flex-1">
+        <RelistenText numberOfLines={1} className="font-semibold">
+          Join Sonos Playback
+        </RelistenText>
+        <RelistenText numberOfLines={1} className="text-sm text-slate-200">
+          {label}
+        </RelistenText>
+      </View>
+      <MaterialIcons name="chevron-right" size={22} color={RelistenBlue[200]} />
+    </TouchableOpacity>
   );
 }
 
@@ -323,7 +346,8 @@ export function PlayerBottomBar({ placementBackend = 'overlay' }: PlayerBottomBa
       : isReduceTransparencyEnabled
         ? REDUCED_TRANSPARENCY_GLASS_COLOR
         : undefined;
-  const { playerBottomBarHeight, setPlayerBottomBarHeight } = useRelistenPlayerBottomBarContext();
+  const { playerBottomBarHeight, setPlayerBottomBarHeight, sonosJoinLabel } =
+    useRelistenPlayerBottomBarContext();
   const placementOffset = usePlayerBarPlacementOffset();
   const { isPresentationActive } = usePlayerPresentation();
   const offlineMinHeight = !isOnline
@@ -397,7 +421,11 @@ export function PlayerBottomBar({ placementBackend = 'overlay' }: PlayerBottomBa
     <>
       {!isOnline && <OfflineBanner />}
       <View className={mainSurfaceClassName}>
-        <PlayerBottomBarContents placementBackend={placementBackend} />
+        {sonosJoinLabel ? (
+          <SonosJoinButton label={sonosJoinLabel} />
+        ) : (
+          <PlayerBottomBarContents placementBackend={placementBackend} />
+        )}
       </View>
     </>
   );
