@@ -86,7 +86,9 @@ export function useSonosOutput() {
         setConnection({ kind: 'notLinked' });
         return;
       }
-      setConnection({ kind: 'linked', groups: undefined });
+      setConnection((previous) =>
+        previous.kind === 'linked' ? previous : { kind: 'linked', groups: undefined }
+      );
       const [groups, queues] = await Promise.all([
         fetchSonosGroups(api),
         fetchJoinablePlayback(api).catch(() => undefined),
