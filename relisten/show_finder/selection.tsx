@@ -1,7 +1,6 @@
 import { useMemo, useState } from 'react';
 import { Pressable, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
-import { FilterStrip } from '@/relisten/components/filtering/filter_bar';
 import { FilterChip } from '@/relisten/components/filtering/filter_chip';
 import { RelistenText as Text } from '@/relisten/components/relisten_text';
 import { RelistenBlue } from '@/relisten/relisten_blue';
@@ -48,18 +47,17 @@ export function SelectionControls({
     return Array.from(options);
   }, [rows, query, labels]);
   return (
-    <View className="flex-row bg-relisten-blue-800 py-1">
-      <FilterStrip>
-        <FilterChip onPress={() => apply(new Set())}>Clear</FilterChip>
-        <FilterChip onPress={() => apply(matchingIds(rows))}>Matches</FilterChip>
+    <View className="bg-relisten-blue-800 pl-4 py-3" style={{ gap: 12 }}>
+      <View className="flex-row flex-wrap" style={{ rowGap: 12 }}>
+        <FilterChip onPress={() => apply(matchingIds(rows))}>Reset to matches</FilterChip>
         {choices.length > 1 && <FilterChip onPress={() => pick(true)}>Select by song</FilterChip>}
-        <FilterChip
-          accessibilityLabel="Select the longest appearance of each song per show"
-          onPress={() => apply(matchingIds(rows, 'longest'))}
-        >
-          Longest
+      </View>
+      <View className="flex-row flex-wrap" style={{ rowGap: 12 }}>
+        <FilterChip onPress={() => apply(matchingIds(rows, 'longest'))}>
+          Longest per song in each show
         </FilterChip>
-      </FilterStrip>
+        <FilterChip onPress={() => apply(new Set())}>Clear</FilterChip>
+      </View>
       {bySong && (
         <PickSongs
           choices={choices}
