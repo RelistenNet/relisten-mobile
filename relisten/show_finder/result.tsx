@@ -6,6 +6,7 @@ import { decodeUuidCatalogId } from '@/relisten/api/catalog/identity';
 import { Check, type Selection } from './selection';
 import { usePushShowRespectingUserSettings } from '@/relisten/util/push_show';
 import { trackDuration } from '@/relisten/util/duration';
+import type { FinderSort } from '@/relisten/api/catalog/show_finder';
 import type { Artist } from '@/relisten/realm/models/artist';
 import type { FinderRow } from './use_results';
 
@@ -13,13 +14,20 @@ export function ShowResult({
   artist,
   row,
   selection,
+  sort,
 }: {
   artist: Artist;
   row: FinderRow;
   selection?: Selection;
+  sort?: FinderSort;
 }) {
   const { pushShow } = usePushShowRespectingUserSettings();
   const { fields, item, files } = row;
+  const rankedSong =
+    sort?.by === 'song_plays_30d'
+      ? item.matched_songs.find((song) => song.key === sort.key)
+      : undefined;
+  const plays = rankedSong?.popularity?.windows['30d'].plays;
   const sourceUuid = item.recommended
     ? decodeUuidCatalogId(item.recommended.source_id, 'source')
     : undefined;
@@ -29,9 +37,17 @@ export function ShowResult({
       <ShowRow
         fields={fields}
         popularity={row.popularity}
+        isTrendingSort={sort?.by === 'trending'}
+        playsWindow={sort?.by === 'plays_30d' ? '30d' : undefined}
         disabled={!!selection && !files.length}
         onPress={() => (selection ? selection.toggle(files) : pushShow(show))}
       >
+        {rankedSong && plays !== undefined && (
+          <Text className="pt-1 text-sm text-relisten-blue-200">
+            {rankedSong.name} had {plays.toLocaleString()} {plays === 1 ? 'play' : 'plays'} in 30
+            days
+          </Text>
+        )}
         {selection && files.length > 0 && (
           <Text className="pt-1 text-sm font-semibold text-relisten-blue-400">
             {files.every((f) => selection.checked.has(f.track.id))

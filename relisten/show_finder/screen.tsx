@@ -185,7 +185,9 @@ function Search({
         {...padding}
         data={rows}
         keyExtractor={(row) => row.fields.uuid}
-        renderItem={({ item }) => <ShowResult row={item} artist={artist} selection={selection} />}
+        renderItem={({ item }) => (
+          <ShowResult sort={query.sort} row={item} artist={artist} selection={selection} />
+        )}
         onEndReachedThreshold={0.6}
         onEndReached={() => {
           if (online && cursor && !error && !loading && !collecting) void load();

@@ -98,6 +98,7 @@ export const ShowRow = React.forwardRef<
     fields: ShowRowFields;
     popularity?: PopularitySnapshot | null;
     isTrendingSort?: boolean;
+    playsWindow?: '1y' | '30d';
     venueLineCount?: number;
     byline?: string;
     children?: ReactNode;
@@ -108,6 +109,7 @@ export const ShowRow = React.forwardRef<
       fields,
       popularity,
       isTrendingSort = false,
+      playsWindow,
       venueLineCount = 2,
       byline,
       children,
@@ -135,7 +137,11 @@ export const ShowRow = React.forwardRef<
               {hasOfflineTracks && <SourceTrackSucceededIndicator />}
               <View className="grow">
                 <Flex className="items-center justify-end">
-                  <PopularityIndicator popularity={popularity} isTrendingSort={isTrendingSort} />
+                  <PopularityIndicator
+                    popularity={popularity}
+                    isTrendingSort={isTrendingSort}
+                    playsWindow={playsWindow}
+                  />
                   <SubtitleText>
                     {fields.avgRating != 0 &&
                       '\u00A0\u00A0' + fields.avgRating.toFixed(2) + '\u00A0★'}
