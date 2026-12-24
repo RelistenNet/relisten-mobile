@@ -30,7 +30,10 @@ export function ShowResult({ artist, row }: { artist: Artist; row: FinderRow }) 
             asChild
             show={{ ...show, focusTrackUuid: decodeUuidCatalogId(track.id, 'track') }}
           >
-            <TouchableOpacity className="mx-4 mb-1 min-h-12 flex-row items-center gap-2 rounded-lg bg-relisten-blue-800/40 px-3 py-2">
+            <TouchableOpacity
+              style={{ gap: 8 }}
+              className="mx-4 mb-1 min-h-[44px] flex-row items-center  rounded-lg bg-relisten-blue-800/40 px-3 py-2"
+            >
               <Text className="text-sm text-relisten-blue-200">#{track.track_position}</Text>
               <View className="flex-1">
                 <Text className="font-semibold">{title}</Text>

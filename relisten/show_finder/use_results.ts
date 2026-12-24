@@ -31,7 +31,7 @@ export function useResults(artistUuid: string, query: FinderQuery, online: boole
   const realm = useRealm();
   const scopes = useAccountScopeSource();
   const [results, setResults] = useState<Results>(initial);
-  const [seen] = useState(() => new Set<string>());
+  const seen = useRef(new Set<string>());
   const pending = useRef<AbortController | null>(null);
 
   function cancel() {
@@ -47,7 +47,7 @@ export function useResults(artistUuid: string, query: FinderQuery, online: boole
     setResults((r) => ({ ...r, error: undefined, loading: true }));
     const started = Date.now();
     const page = await nextPage(
-      seen,
+      seen.current,
       cursor,
       (after) => apiClient.searchShows(artistUuid, query, controller.signal, after),
       current,
@@ -88,8 +88,11 @@ export function useResults(artistUuid: string, query: FinderQuery, online: boole
     if (pending.current === controller) pending.current = null;
   }
 
-  // Each applied query mounts a new results list. Abort before its replacement can write.
-  useLayoutEffect(() => cancel, []);
+  useLayoutEffect(() => {
+    seen.current.clear();
+    setResults(initial);
+    return cancel;
+  }, [query]);
   useEffect(() => {
     if (online && !results.loading && results.total === undefined && !results.error) void load();
     if (!online) {
@@ -99,7 +102,7 @@ export function useResults(artistUuid: string, query: FinderQuery, online: boole
   }, [online, query, results.loading, results.total, results.error]);
   function retry() {
     if (results.error?.restart) {
-      seen.clear();
+      seen.current.clear();
       setResults(initial);
     } else void load(results.cursor ?? undefined);
   }
