@@ -6,20 +6,25 @@ export interface RecentSearch {
   labels: Record<string, string>;
 }
 
-export function readHistory(value: string | null): RecentSearch[] {
+export function readHistory(value?: string): RecentSearch[] {
   if (!value) return [];
-  const rows: RecentSearch[] = JSON.parse(value);
-  return rows
-    .filter(
-      ({ query, labels }) =>
-        labels &&
-        query &&
-        (!query.songs ||
-          (Array.isArray(query.songs) &&
-            query.songs.every((r) => r.song_id.startsWith('song_')))) &&
-        (!query.exclude_song_ids || Array.isArray(query.exclude_song_ids))
-    )
-    .slice(0, 12);
+  try {
+    const rows: RecentSearch[] = JSON.parse(value);
+    return rows
+      .filter(
+        ({ query, labels }) =>
+          labels &&
+          query &&
+          (!query.songs ||
+            (Array.isArray(query.songs) &&
+              query.songs.every((r) => r.song_id.startsWith('song_')))) &&
+          (!query.exclude_song_ids || Array.isArray(query.exclude_song_ids))
+      )
+      .slice(0, 12);
+  } catch {
+    // Unreadable local history must not prevent opening Finder.
+    return [];
+  }
 }
 
 // Rule keys are generated per edit. Compare the sort by its rule position,

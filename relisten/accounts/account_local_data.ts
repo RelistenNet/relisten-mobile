@@ -1,5 +1,9 @@
 import Realm from 'realm';
-import { AccountProfile, PendingUsernameCommand } from '@/relisten/realm/models/accounts';
+import {
+  AccountProfile,
+  FinderHistory,
+  PendingUsernameCommand,
+} from '@/relisten/realm/models/accounts';
 import {
   AnonymousFavoriteImport,
   FavoriteMutation,
@@ -15,7 +19,7 @@ import { forgetAccountPlays } from '@/relisten/history/play_history_rows';
 /**
  * Removes everything on the device that belongs to a deleted account:
  * favorites and their unsent changes, playlists and their unsent edits,
- * plays not yet uploaded, the cached profile, and a pending username.
+ * plays not yet uploaded, recent show searches, the cached profile, and a pending username.
  * Downloads and the device's listening history stay.
  *
  * Call this only after the server accepted the deletion (`202`). Every table
@@ -23,6 +27,7 @@ import { forgetAccountPlays } from '@/relisten/history/play_history_rows';
  */
 export function forgetDeletedAccount(realm: Realm, userId: string) {
   realm.write(() => {
+    realm.delete(realm.objects(FinderHistory).filtered('scopeId == $0', userId));
     realm.delete(realm.objects(UserFavorite).filtered('scopeId == $0', userId));
     realm.delete(realm.objects(FavoriteMutation).filtered('scopeId == $0', userId));
     realm.delete(realm.objects(FavoriteSyncState).filtered('scopeId == $0', userId));

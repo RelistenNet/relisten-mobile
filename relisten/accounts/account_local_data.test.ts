@@ -7,6 +7,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import {
   ACCOUNT_REALM_MODELS,
+  FinderHistory,
   AccountProfile,
   PendingUsernameCommand,
 } from '@/relisten/realm/models/accounts';
@@ -184,6 +185,7 @@ const accountTables = [
   [UserFavorite, 'scopeId'],
   [FavoriteMutation, 'scopeId'],
   [FavoriteSyncState, 'scopeId'],
+  [FinderHistory, 'scopeId'],
   [AccountProfile, 'scopeId'],
   [PendingUsernameCommand, 'scopeId'],
   [Playlist, 'libraryUserId'],
@@ -208,6 +210,11 @@ function seedAccount(realm: Realm, userId: string) {
   const now = new Date();
   const playlistId = `playlist_${userId}`;
 
+  realm.create(FinderHistory, {
+    id: userId + ':phish',
+    scopeId: userId,
+    searches: '[{"query":{"q":"Cornell"},"labels":{}}]',
+  });
   realm.create(UserFavorite, {
     favoriteId: `favorite_${userId}`,
     scopeId: userId,

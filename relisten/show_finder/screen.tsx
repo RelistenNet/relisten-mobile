@@ -23,11 +23,6 @@ import { ShowResult } from './result';
 import { useResults } from './use_results';
 import type { SearchFailure } from './pages';
 
-export function FinderScreen({ artist }: { artist: Artist }) {
-  const history = useFinderHistory(artist.uuid);
-  return history ? <Search artist={artist} history={history} /> : <ActivityIndicator />;
-}
-
 function useSongChoices(artist: Artist) {
   const songs = useSongs(artist.uuid);
   const options = useMemo(
@@ -52,13 +47,8 @@ function useSongChoices(artist: Artist) {
   return { songs, options };
 }
 
-function Search({
-  artist,
-  history,
-}: {
-  artist: Artist;
-  history: NonNullable<ReturnType<typeof useFinderHistory>>;
-}) {
+export function FinderScreen({ artist }: { artist: Artist }) {
+  const history = useFinderHistory(artist.uuid);
   const [showRecents, setShowRecents] = useState(false);
   const [revision, setRevision] = useState(0);
   const { query, labels: names } = history.active;
