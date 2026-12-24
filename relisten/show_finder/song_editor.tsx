@@ -126,8 +126,8 @@ export function SongEditor({
         title="Length in minutes"
         hint={
           total
-            ? 'Add every appearance in the selected set or show, then take the median across recordings.'
-            : 'Take the longest appearance on each recording, then use the median across recordings.'
+            ? 'Add up all standalone appearances on each recording, then use the median across recordings.'
+            : "Use the median of each recording's longest standalone appearance."
         }
       >
         <Options

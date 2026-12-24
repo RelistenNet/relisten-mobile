@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useMemo, useState } from 'react';
 import { View, Switch, Pressable } from 'react-native';
 import { RelistenText as Text } from '@/relisten/components/relisten_text';
 import { RelistenButton } from '@/relisten/components/relisten_button';
@@ -77,16 +77,24 @@ export function Filters({
   const excluded = draft.exclude_song_ids ?? [];
   const venues = useVenues(artist.uuid);
   const tours = useTours(artist.uuid);
-  const places = venues.data.map((v) => ({
-    name: v.name || 'Unknown venue',
-    id: retainShortCatalogId(v.uuid, 'venue'),
-    detail: v.location ?? '',
-    keywords: v.location + ' ' + v.aliases,
-  }));
-  const runs = Array.from(tours.data, (t) => ({
-    name: t.name,
-    id: encodeUuidCatalogId(t.uuid, 'tour'),
-  }));
+  const places = useMemo(
+    () =>
+      venues.data.map((v) => ({
+        name: v.name || 'Unknown venue',
+        id: retainShortCatalogId(v.uuid, 'venue'),
+        detail: v.location ?? '',
+        keywords: v.location + ' ' + v.aliases,
+      })),
+    [venues.data]
+  );
+  const runs = useMemo(
+    () =>
+      Array.from(tours.data, (t) => ({
+        name: t.name,
+        id: encodeUuidCatalogId(t.uuid, 'tour'),
+      })),
+    [tours.data]
+  );
   const years = bounds(from, to);
   const minSeconds = minutes(length) ?? 0;
   const error =

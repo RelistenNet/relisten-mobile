@@ -63,7 +63,7 @@ export function Toolbar({
       <ControlledFilterBar
         searchPlaceholder="Date, venue or location"
         searchText={text}
-        initiallySearching={!!query.q}
+        initiallySearching={query.q ? 'restored' : false}
         onSearchTextChanged={(v) => setText(v?.slice(0, 128) ?? '')}
       >
         {rules.length < 8 && <FilterChip onPress={() => edit('add')}>+ Song</FilterChip>}

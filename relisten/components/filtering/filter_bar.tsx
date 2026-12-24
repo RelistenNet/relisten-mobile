@@ -151,14 +151,15 @@ export function ControlledFilterBar({
   onSearchTextChanged: (text?: string) => void;
   searchText?: string;
   openSearch?: () => void;
-  initiallySearching?: boolean;
+  /** Restoring an applied query should show its text without opening the keyboard. */
+  initiallySearching?: boolean | 'restored';
   searchPlaceholder?: string;
 }>) {
   const [isTextFiltering, setIsTextFiltering] = useState(initiallySearching);
   const searchInputRef = useRef<TextInputInstance>(null);
 
   useEffect(() => {
-    if (isTextFiltering) {
+    if (isTextFiltering === true) {
       searchInputRef.current?.focus();
     }
   }, [searchInputRef, isTextFiltering]);
