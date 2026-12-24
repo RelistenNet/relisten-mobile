@@ -15,7 +15,7 @@ export interface RewindPlay {
    * Canonical venue ID when the catalog has one, else the imported venue's
    * UUID. `location` is "City, Region" when known.
    */
-  venue?: { key: string; name: string; location?: string };
+  venue?: { key: string; name: string; canonicalName?: string; location?: string };
   /** Whether the catalog has normalized this track at all, matched or not. */
   normalized: boolean;
   /** The track's parts in order. Matched parts carry the canonical song as resolved now. */

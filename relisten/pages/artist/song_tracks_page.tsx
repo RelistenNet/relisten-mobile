@@ -1,3 +1,4 @@
+import { showVenueLabel } from '@/relisten/components/venue_presenters';
 import { NonIdealState } from '@/relisten/components/non_ideal_state';
 import { useShouldMakeNetworkRequests } from '@/relisten/util/netinfo';
 import { FavoriteHeaderButtons } from '@/relisten/components/header_buttons';
@@ -95,7 +96,7 @@ function TrackList({ artist, song, tracks, ...scrollProps }: TrackListProps) {
 
 function TrackRow({ artist, track }: { artist: Artist | null; track: SourceTrack }) {
   const show = track.show;
-  const venue = show?.venue;
+  const venue = show && showVenueLabel(show);
   const row = (
     <SectionedListItem>
       <Flex className="items-center justify-between" full>
@@ -104,7 +105,7 @@ function TrackRow({ artist, track }: { artist: Artist | null; track: SourceTrack
           <SubtitleRow>
             <SubtitleText>
               {show?.displayDate ?? 'Show unavailable'}
-              {venue ? ` · ${venue.name}, ${venue.location}` : ''}
+              {venue ? ` · ${venue}` : ''}
             </SubtitleText>
           </SubtitleRow>
         </Flex>

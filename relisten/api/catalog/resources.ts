@@ -159,6 +159,12 @@ export interface VenueNameResource {
   kind: VenueNameKind;
 }
 
+export interface VenueNamePeriodResource {
+  name: string;
+  valid_from: string | null;
+  valid_to: string | null;
+}
+
 export interface VenueResource {
   id: VenueId;
   global_show_count: number;
@@ -172,6 +178,7 @@ export interface VenueResource {
   longitude: number | null;
   coordinate_precision: VenueCoordinatePrecision | null;
   names: VenueNameResource[];
+  name_periods?: VenueNamePeriodResource[];
 }
 
 export interface ArtistVenueResource {

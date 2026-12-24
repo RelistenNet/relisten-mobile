@@ -18,6 +18,18 @@ export class NormalizedVenueName extends Realm.Object<NormalizedVenueName> {
   kind!: string;
 }
 
+export class VenueNamePeriod extends Realm.Object<VenueNamePeriod> {
+  static schema: Realm.ObjectSchema = {
+    name: 'VenueNamePeriod',
+    embedded: true,
+    properties: { name: 'string', valid_from: 'string?', valid_to: 'string?' },
+  };
+
+  name!: string;
+  valid_from!: string | null;
+  valid_to!: string | null;
+}
+
 /** Shared canonical venue metadata. Imported Venue rows remain separate display facts. */
 export class NormalizedVenue extends Realm.Object<NormalizedVenue> {
   static schema: Realm.ObjectSchema = {
@@ -36,6 +48,7 @@ export class NormalizedVenue extends Realm.Object<NormalizedVenue> {
       longitude: 'double?',
       coordinatePrecision: 'string?',
       names: 'NormalizedVenueName[]',
+      namePeriods: 'VenueNamePeriod[]',
     },
   };
 
@@ -51,6 +64,7 @@ export class NormalizedVenue extends Realm.Object<NormalizedVenue> {
   longitude?: number;
   coordinatePrecision?: string;
   names!: Realm.List<NormalizedVenueName>;
+  namePeriods!: Realm.List<VenueNamePeriod>;
 }
 
 /** One server-owned artist/canonical-venue relationship. */
@@ -221,6 +235,7 @@ export const CATALOG_REALM_MODELS = [
   MomentumFeed,
   CatalogRedirect,
   NormalizedVenueName,
+  VenueNamePeriod,
   NormalizedVenue,
   ArtistVenue,
   NormalizedSong,

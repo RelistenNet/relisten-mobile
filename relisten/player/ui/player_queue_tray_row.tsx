@@ -1,3 +1,4 @@
+import { showVenueName } from '@/relisten/components/venue_presenters';
 import { rangeLabel } from '@/relisten/playlists/playlist_ranges';
 import { TrackDuration } from '@/relisten/components/track_duration';
 import { RelistenPlaybackState } from '@/modules/relisten-audio-player';
@@ -100,7 +101,7 @@ export function PlayerQueueTrayRow({
           className="mt-[3px] text-sm text-gray-300/70"
           numberOfLines={stackControls ? undefined : 1}
         >
-          {[playerQueueDate(source.show.displayDate), source.show.venue?.name]
+          {[playerQueueDate(source.show.displayDate), showVenueName(source.show)]
             .filter(Boolean)
             .join(' · ')}
         </RelistenText>

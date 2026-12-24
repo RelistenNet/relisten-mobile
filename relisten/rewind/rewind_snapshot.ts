@@ -1,4 +1,6 @@
+import { venueNameOn } from '@/relisten/components/venue_presenters';
 import Realm from 'realm';
+import type { VenueNamePeriodResource } from '@/relisten/api/catalog/resources';
 import { visibleHistory } from '@/relisten/history/visible_history';
 import {
   CatalogRedirect,
@@ -108,7 +110,12 @@ function venueFor(show: PlaybackHistoryEntry['show'], canonical: CanonicalCatalo
   if (normalized) {
     const venue = canonical.venue(normalized);
     if (venue.name) {
-      return { key: venue.id, name: venue.name, location: placeName(normalized) };
+      return {
+        key: venue.id,
+        name: venueNameOn(show.displayDate, venue.name, venue.namePeriods),
+        canonicalName: venue.name,
+        location: placeName(normalized),
+      };
     }
   }
   if (show.venue?.name) {
@@ -127,10 +134,16 @@ function placeName(venue: { city?: string; region?: string; country?: string }) 
   return parts.length > 0 ? parts.join(', ') : undefined;
 }
 
+type CanonicalItem = {
+  id: string;
+  name: string;
+  namePeriods?: VenueNamePeriodResource[];
+};
+
 /** Follows stored catalog redirects to the song or venue the catalog uses now. */
 class CanonicalCatalog {
-  private readonly songs = new Map<string, { id: string; name: string }>();
-  private readonly venues = new Map<string, { id: string; name: string }>();
+  private readonly songs = new Map<string, CanonicalItem>();
+  private readonly venues = new Map<string, CanonicalItem>();
 
   constructor(private readonly realm: Realm) {}
 
@@ -143,9 +156,9 @@ class CanonicalCatalog {
   }
 
   private lookup(
-    cache: Map<string, { id: string; name: string }>,
+    cache: Map<string, CanonicalItem>,
     modelName: 'NormalizedSong' | 'NormalizedVenue',
-    cached: { id: string; name: string }
+    cached: NormalizedSong | NormalizedVenue
   ) {
     const hit = cache.get(cached.id);
     if (hit) {
@@ -155,8 +168,16 @@ class CanonicalCatalog {
     const target =
       targetId === cached.id
         ? cached
-        : this.realm.objectForPrimaryKey<{ id: string; name: string }>(modelName, targetId);
-    const result = { id: targetId, name: target?.name ?? cached.name };
+        : this.realm.objectForPrimaryKey<NormalizedSong | NormalizedVenue>(modelName, targetId);
+    const resolved = target ?? cached;
+    const result: CanonicalItem = { id: targetId, name: resolved.name };
+    if ('namePeriods' in resolved) {
+      result.namePeriods = resolved.namePeriods.map(({ name, valid_from, valid_to }) => ({
+        name,
+        valid_from,
+        valid_to,
+      }));
+    }
     cache.set(cached.id, result);
     return result;
   }

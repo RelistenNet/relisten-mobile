@@ -146,4 +146,9 @@ export const SHOW_LIST_KEY_PATHS = [
   'artist.name',
   'tour.name',
   'artistVenue.venueId',
+  'artistVenue.venue.name',
+  'artistVenue.venue.namePeriods',
+  'artistVenue.venue.city',
+  'artistVenue.venue.region',
+  'artistVenue.venue.country',
 ];

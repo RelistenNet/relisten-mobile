@@ -53,6 +53,7 @@ import {
   NormalizedSong,
   NormalizedVenue,
   NormalizedVenueName,
+  VenueNamePeriod,
 } from '@/relisten/realm/models/catalog';
 import { FavoriteMetadataHydrator } from './favorite_metadata_hydrator';
 import type { FavoriteRepository } from './favorite_repository';
@@ -85,6 +86,7 @@ describe('FavoriteMetadataHydrator canonical favorites', () => {
         },
         NormalizedSong,
         NormalizedVenueName,
+        VenueNamePeriod,
         NormalizedVenue,
         ArtistVenue,
         CatalogRedirect,

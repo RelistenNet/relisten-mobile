@@ -1,9 +1,13 @@
+import {
+  normalizedVenueLocation,
+  showVenueName,
+  showVenueLocation,
+} from '@/relisten/components/venue_presenters';
 import { playlistAudienceLabel } from '@/relisten/playlists/playlist_audience';
 import { decodeUuidCatalogId } from '@/relisten/api/catalog/identity';
 import type { ShowSummaryResource, SourceSummaryResource } from '@/relisten/api/catalog/resources';
 import type { ShowRowFields } from '@/relisten/components/shows_list';
 import type { TrackWithArtistFields } from '@/relisten/components/source/source_track_with_artist';
-import { normalizedVenueLocation } from '@/relisten/components/venue_presenters';
 import { playlistSizeLine } from '@/relisten/playlists/playlist_format';
 import { duration, trackDuration } from '@/relisten/util/duration';
 import type { SearchCatalogRow, SearchPerformanceRow, SearchPlaylistCard } from './search_types';
@@ -18,10 +22,8 @@ import type { SearchCatalogRow, SearchPerformanceRow, SearchPlaylistCard } from 
 
 /** Venue and location, as show rows print them; a venue name that contains its city keeps one. */
 export function showPlace(show: ShowSummaryResource): string {
-  const venue = show.imported_venue;
-  const canonical = show.artist_venue?.venue;
-  const name = venue?.name ?? canonical?.name;
-  const location = venue?.location ?? normalizedVenueLocation(canonical);
+  const name = showVenueName(show);
+  const location = showVenueLocation(show);
   return name && location && name.toLowerCase().includes(location.toLowerCase())
     ? name
     : [name, location].filter(Boolean).join(', ');

@@ -84,12 +84,13 @@ function searchArtists(realm: Realm, query: string) {
 }
 
 function searchShows(realm: Realm, query: string, artistUuid: string | undefined) {
-  let shows = realm
-    .objects(Show)
-    .filtered(
-      `deletedAt == nil AND (displayDate CONTAINS[c] $0 OR artist.name CONTAINS[c] $0 OR venue.name CONTAINS[c] $0) AND ${HAS_DOWNLOADED_TRACK}`,
-      query
-    );
+  let shows = realm.objects(Show).filtered(
+    `deletedAt == nil AND (
+        displayDate CONTAINS[c] $0 OR artist.name CONTAINS[c] $0 OR venue.name CONTAINS[c] $0
+        OR artistVenue.venue.name CONTAINS[c] $0 OR ANY artistVenue.venue.namePeriods.name CONTAINS[c] $0
+      ) AND ${HAS_DOWNLOADED_TRACK}`,
+    query
+  );
 
   if (artistUuid) {
     shows = shows.filtered('artistUuid == $0', artistUuid);

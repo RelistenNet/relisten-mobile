@@ -15,7 +15,7 @@ import type { SearchListItem } from '../search_list_items';
 import type { SearchCatalogRow, SearchPlaylistCard, SearchScope } from '../search_types';
 import { ListRow } from '@/relisten/components/list_row';
 import { trackWithArtistFields } from '@/relisten/components/source/source_track_with_artist';
-import { showVenueLabel } from '@/relisten/util/venue_route';
+import { showVenueLabel } from '@/relisten/components/venue_presenters';
 import { playlistSizeLine } from '@/relisten/playlists/playlist_format';
 import {
   SearchArtistRow,

@@ -1,3 +1,8 @@
+import type {
+  ShowSummaryResource,
+  VenueNamePeriodResource,
+} from '@/relisten/api/catalog/resources';
+import type { Show } from '@/relisten/realm/models/show';
 import type { NormalizedVenue } from '@/relisten/realm/models/catalog';
 
 export function normalizedVenueLocation(
@@ -8,4 +13,45 @@ export function normalizedVenueLocation(
 
 export function normalizedVenueAliases(venue?: NormalizedVenue | null) {
   return venue ? [...venue.names].map((name) => name.name).join(' ') : '';
+}
+
+// Compare calendar dates as supplied. A partial date (including 00 or XX)
+// must not inherit the first day of a month or shift with the device timezone.
+export function venueNameOn(
+  date: string,
+  name: string,
+  periods?: Iterable<VenueNamePeriodResource>
+) {
+  if (!periods || !/^\d{4}-(0[1-9]|1[0-2])-(0[1-9]|[12]\d|3[01])$/.test(date)) {
+    return name;
+  }
+  for (const { name: label, valid_from, valid_to } of periods) {
+    if ((!valid_from || valid_from <= date) && (!valid_to || date < valid_to)) {
+      return label;
+    }
+  }
+  return name;
+}
+
+export function showVenueName(show: Show | ShowSummaryResource): string | undefined {
+  if ('display_date' in show) {
+    const venue = show.artist_venue?.venue;
+    return venue
+      ? venueNameOn(show.display_date, venue.name, venue.name_periods)
+      : (show.imported_venue?.name ?? undefined);
+  }
+  const venue = show.artistVenue?.venue;
+  return venue ? venueNameOn(show.displayDate, venue.name, venue.namePeriods) : show.venue?.name;
+}
+
+export function showVenueLocation(show: Show | ShowSummaryResource): string {
+  if ('display_date' in show) {
+    return show.imported_venue?.location ?? normalizedVenueLocation(show.artist_venue?.venue);
+  }
+  return show.venue?.location ?? normalizedVenueLocation(show.artistVenue?.venue);
+}
+
+/** Venue and city, as show rows print them. */
+export function showVenueLabel(show: Show, separator = ', '): string {
+  return [showVenueName(show), showVenueLocation(show)].filter(Boolean).join(separator);
 }

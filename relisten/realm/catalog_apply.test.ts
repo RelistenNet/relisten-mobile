@@ -1,4 +1,5 @@
 /// <reference types="node" />
+import { showVenueName } from '@/relisten/components/venue_presenters';
 import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -873,6 +874,41 @@ describe('catalog Realm apply', () => {
     expect(Array.from(song.aliases)).toEqual(['Old Alias']);
     expect(song.matchedTrackCount).toBe(7);
     expect(song.matchedShowCount).toBe(5);
+  });
+
+  it('uses the concert date for a stored show while keeping the venue and import distinct', () => {
+    const show = showSummaryResource();
+    const venue = show.artist_venue!.venue;
+    venue.name_periods = [
+      { name: 'First Hall', valid_from: null, valid_to: '2026-10-31' },
+      { name: 'Tour Hall', valid_from: '2026-10-31', valid_to: null },
+    ];
+    realm.write(() => {
+      seedArtistAndYear(realm);
+      applyYearDetail(realm, artistUuid, yearUuid, yearWithShowsResource(undefined, [show]));
+    });
+
+    const saved = realm.objectForPrimaryKey(Show, showUuid)!;
+    expect(showVenueName(saved)).toBe('Tour Hall');
+    expect(showVenueName({ ...show, display_date: '2026-10-XX' })).toBe('Canonical Hall');
+    expect(showVenueName({ ...show, display_date: '2026-10-30' })).toBe('First Hall');
+    expect(saved.venue?.name).toBe('Imported Hall');
+    expect(saved.artistVenue!.venue.name).toBe('Canonical Hall');
+
+    realm.write(() => {
+      delete venue.name_periods;
+      applyYearDetail(realm, artistUuid, yearUuid, yearWithShowsResource(undefined, [show]));
+    });
+    expect(showVenueName(saved)).toBe('Tour Hall');
+
+    // A venue-only correction should reach shows already saved offline.
+    realm.write(() => {
+      venue.name_periods = [];
+      applyArtistVenues(realm, artistUuid, [
+        { kind: 'artist_venue', artist_venue: show.artist_venue!, imported_venue: null },
+      ]);
+    });
+    expect(showVenueName(saved)).toBe('Canonical Hall');
   });
 
   it('applies canonical venue and song browse membership without duplicating it', () => {

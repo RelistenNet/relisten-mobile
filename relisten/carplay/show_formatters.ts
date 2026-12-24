@@ -1,10 +1,9 @@
+import { showVenueLabel } from '@/relisten/components/venue_presenters';
 import { Show } from '@/relisten/realm/models/show';
 import { Source } from '@/relisten/realm/models/source';
 
 export function formatShowDetail(show: Show) {
-  const venue = show.venue?.name;
-  const location = show.venue?.location;
-  const locationText = [venue, location].filter(Boolean).join(' • ');
+  const locationText = showVenueLabel(show, ' • ');
   const rating = show.avgRating ? `${show.humanizedAvgRating()}★` : undefined;
   const duration = show.avgDuration ? show.humanizedAvgDuration() : undefined;
   const parts = [locationText, rating, duration].filter(Boolean);

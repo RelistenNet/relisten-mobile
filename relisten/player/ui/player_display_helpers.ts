@@ -1,3 +1,4 @@
+import { showVenueName, showVenueLocation } from '@/relisten/components/venue_presenters';
 import { type SourceTrack } from '@/relisten/realm/models/source_track';
 import type { LinkPosition } from '@/relisten/playlists/playlist_drag_slots';
 
@@ -63,7 +64,7 @@ export function playerTrackMetadata(sourceTrack: SourceTrack) {
   return [
     sourceTrack.artist.name,
     playerQueueDate(sourceTrack.show.displayDate),
-    sourceTrack.show.venue?.name,
+    showVenueName(sourceTrack.show),
   ]
     .filter(Boolean)
     .join(' · ');
@@ -75,8 +76,8 @@ export function playerTrackAccessibilityLabel(sourceTrack: SourceTrack) {
     sourceTrack.title,
     sourceTrack.artist.name,
     playerQueueDate(sourceTrack.show.displayDate),
-    sourceTrack.show.venue?.name,
-    sourceTrack.show.venue?.location,
+    showVenueName(sourceTrack.show),
+    showVenueLocation(sourceTrack.show),
   ]
     .filter(Boolean)
     .join(', ');

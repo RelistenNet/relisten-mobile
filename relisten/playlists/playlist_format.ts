@@ -1,3 +1,4 @@
+import { showVenueName } from '@/relisten/components/venue_presenters';
 import type { PlaylistRowEntry } from '@/relisten/playlists/playlist_hooks';
 import type { SourceTrack } from '@/relisten/realm/models/source_track';
 
@@ -68,7 +69,7 @@ export function showLine(row: PlaylistRowEntry): string {
   if (!track) {
     return '';
   }
-  return [track.artist.name, track.show.displayDate, track.show.venue?.name]
+  return [track.artist.name, track.show.displayDate, showVenueName(track.show)]
     .filter(Boolean)
     .join(' · ');
 }
