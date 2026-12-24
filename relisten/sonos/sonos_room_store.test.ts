@@ -681,7 +681,24 @@ describe('SonosRoomStore', () => {
       expect(server.commands()).toEqual([]);
     });
 
-    it('falls back to the previous room only after the pending queue is gone', async () => {
+    it('restores a playing room while another handoff is still unconfirmed', async () => {
+      const { server, remote, rooms } = store('h1');
+      server.room.playbackState = 'PLAYBACK_STATE_PLAYING';
+      const pending = new FakeUserService();
+      pending.room.handle = 'new-queue';
+      pending.room.groupId = 'g2';
+      pending.room.status = 'unconfirmed';
+      pending.room.playbackState = 'PLAYBACK_STATE_PLAYING';
+      await rooms.savePending('user-1', pending.room.handle);
+      server.request.mockImplementationOnce(pending.request);
+
+      await remote.discover(() => true);
+
+      expect(shown(remote)?.playback.handle).toBe('h1');
+      expect(await rooms.loadPending()).toBe('new-queue');
+    });
+
+    it('retries a failed lookup before forgetting a missing pending queue', async () => {
       const { server, remote, rooms } = store('h1');
       await rooms.savePending('user-1', 'new-queue');
       server.room.playbackState = 'PLAYBACK_STATE_PLAYING';

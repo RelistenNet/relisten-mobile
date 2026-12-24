@@ -299,8 +299,7 @@ export class SonosRoomStore {
       !scope.stillCurrent() ||
       !stillWanted() ||
       previous !== this.currentHandle() ||
-      playback === 'gone' ||
-      playback === 'unknown' ||
+      typeof playback === 'string' ||
       playback.groupId !== choice.groupId ||
       !canJoinPlayback(playback)
     ) {
@@ -564,8 +563,7 @@ export class SonosRoomStore {
       const result = await this.recoverPending(scope, pending, canRecover);
       if (!current()) return;
       if (result === 'playing') return this.readRoomList();
-      // A paused or unresolved choice still takes precedence over an older one.
-      if (result === 'unknown' && !this.currentHandle()) return;
+      if (result === 'wait' && !this.currentHandle()) return;
     }
 
     if (this.currentHandle()) {
@@ -576,7 +574,7 @@ export class SonosRoomStore {
     const handle = await this.rooms.load(account).catch(() => undefined);
     if (!handle || !current() || !canRestore()) return;
     const playback = await this.readCandidate(scope, handle);
-    if (!current() || playback === 'unknown') return;
+    if (!current() || playback === 'unknown' || playback === 'unconfirmed') return;
     if (playback === 'gone') {
       this.remember(undefined);
     } else if (isSonosPlaying(playback) && canRestore()) {
@@ -589,14 +587,17 @@ export class SonosRoomStore {
     scope: AccountScope,
     requestId: string,
     canAdopt: () => boolean
-  ): Promise<'playing' | 'gone' | 'unknown'> {
+  ): Promise<'playing' | 'fallback' | 'wait'> {
     const playback = await this.readCandidate(scope, requestId);
-    if (!scope.stillCurrent()) return 'unknown';
+    if (!scope.stillCurrent()) return 'wait';
     if (playback === 'gone') {
       if (canAdopt()) this.clearPending();
-      return 'gone';
+      return 'fallback';
     }
-    if (playback === 'unknown' || !isSonosPlaying(playback)) return 'unknown';
+    // The speaker may never take this queue. Keep it for retry without
+    // hiding a previous room that is still playing.
+    if (playback === 'unconfirmed') return 'fallback';
+    if (playback === 'unknown' || !isSonosPlaying(playback)) return 'wait';
 
     // A cancellation while reading still needs the result to pause the room
     // left behind. Only a current choice can take over the player.
@@ -612,12 +613,13 @@ export class SonosRoomStore {
   private async readCandidate(
     scope: AccountScope,
     handle: string
-  ): Promise<SonosPlayback | 'gone' | 'unknown'> {
+  ): Promise<SonosPlayback | 'gone' | 'unconfirmed' | 'unknown'> {
     try {
       const playback = await fetchSonosPlayback(scope.api, handle);
       if (playback.handle !== handle) return 'unknown';
       if (!isSonosPlaybackLive(playback)) return 'gone';
-      return playback.status === 'active' && playback.occurrence ? playback : 'unknown';
+      if (playback.status === 'unconfirmed') return 'unconfirmed';
+      return playback.occurrence ? playback : 'unknown';
     } catch (error) {
       return isSonosUnavailable(error) ? 'gone' : 'unknown';
     }
