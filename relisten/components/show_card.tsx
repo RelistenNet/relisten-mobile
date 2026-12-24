@@ -17,6 +17,8 @@ import Plur from './plur';
 import { ShowLink } from '@/relisten/util/push_show';
 import { PopularityIndicator } from '@/relisten/components/popularity_indicator';
 
+export const SHOW_CARD_WIDTH = 176;
+
 export function ShowCardContainer({
   cn,
   className,
@@ -31,7 +33,7 @@ export function ShowCardContainer({
   PropsWithChildren) {
   const { fontScale } = useWindowDimensions();
 
-  const width = Math.round(176 * fontScale);
+  const width = Math.round(SHOW_CARD_WIDTH * fontScale);
 
   return (
     <View

@@ -10,7 +10,7 @@ import { useAccountSyncSummary } from '@/relisten/accounts/ui/sync_status';
 import { nativeMenuIcons } from '@/relisten/components/menus/native_menu_icons';
 import Plur from '@/relisten/components/plur';
 import { RelistenText } from '@/relisten/components/relisten_text';
-import { ShowCard } from '@/relisten/components/show_card';
+import { SHOW_CARD_WIDTH, ShowCard } from '@/relisten/components/show_card';
 import { DownloadedShowsList, LibraryShowsList } from '@/relisten/pages/library/library_shows_list';
 import { useDownloadedMode } from '@/relisten/library/downloaded_mode';
 import { DownloadedOnlyLinksContext } from '@/relisten/util/push_show';
@@ -24,8 +24,8 @@ import {
 import { logTabRootDebug } from '@/relisten/util/profile_logging';
 import { useGroupSegment } from '@/relisten/util/routes';
 import { Link, Stack, useFocusEffect, useRouter } from 'expo-router';
-import { useCallback, useEffect } from 'react';
-import { TouchableOpacity, View } from 'react-native';
+import { useCallback, useEffect, useState } from 'react';
+import { TouchableOpacity, useWindowDimensions, View } from 'react-native';
 
 /**
  * My Library answers what's mine (playlists, saved venues, and at the bottom
@@ -165,6 +165,10 @@ const RECENT_SHOWS = 4;
  */
 function RecentListening() {
   const recentlyPlayedShows = useHistoryRecentlyPlayedShows(RECENT_SHOWS);
+  const [gridWidth, setGridWidth] = useState(0);
+  const { fontScale } = useWindowDimensions();
+  const cardWidth = Math.round(SHOW_CARD_WIDTH * fontScale);
+  const columns = gridWidth >= RECENT_SHOWS * cardWidth ? RECENT_SHOWS : 2;
 
   return (
     <View>
@@ -182,13 +186,17 @@ function RecentListening() {
       {recentlyPlayedShows.length === 0 ? (
         <SubtitleText className="px-4 py-3">Shows you play will show up here.</SubtitleText>
       ) : (
-        <View className="w-full flex-row flex-wrap px-3 pt-2">
+        <View
+          className="mx-3 flex-row flex-wrap pt-2"
+          onLayout={(event) => setGridWidth(event.nativeEvent.layout.width)}
+        >
           {recentlyPlayedShows.map((show) => (
             <ShowCard
               show={show.show}
               key={show.show.uuid}
               sourceUuid={show.source.uuid}
-              className="my-1 shrink basis-1/2"
+              className="my-1"
+              style={{ width: `${100 / columns}%` }}
             />
           ))}
         </View>
