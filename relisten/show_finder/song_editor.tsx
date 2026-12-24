@@ -3,7 +3,7 @@ import { View } from 'react-native';
 import { RelistenButton } from '@/relisten/components/relisten_button';
 import type { SongId } from '@/relisten/api/catalog/resources';
 import type { SongRule } from '@/relisten/api/catalog/show_finder';
-import type { Choice } from './picker';
+import type { ChoiceList } from './picker';
 import { Group, Options, Field, PickField, Sheet } from './form';
 import { bounds, minuteText, minutes, songIds, numberText, setName, validBounds } from './query';
 
@@ -45,7 +45,7 @@ export function SongEditor({
   apply,
 }: {
   rule: SongRule;
-  songs: Choice<SongId>[];
+  songs: ChoiceList<SongId>;
   close: () => void;
   apply: (rule?: SongRule) => void;
 }) {
@@ -70,7 +70,9 @@ export function SongEditor({
         ? 'Use whole numbers from 1, with minimum first.'
         : !validBounds({ min: low, max: high }, 0)
           ? 'Check the length range. Enter the shorter time first.'
-          : songIds(draft).some((id) => !songs.some((s) => s.id === id))
+          : !songs.isNetworkLoading &&
+              !songs.errors?.length &&
+              songIds(draft).some((id) => !songs.data.some((s) => s.id === id))
             ? 'Replace the unavailable song.'
             : undefined;
   function save() {

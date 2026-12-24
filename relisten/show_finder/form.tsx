@@ -5,7 +5,7 @@ import { MaterialIcons } from '@expo/vector-icons';
 import { RelistenText as Text } from '@/relisten/components/relisten_text';
 import { RelistenButton } from '@/relisten/components/relisten_button';
 import { FilterChip } from '@/relisten/components/filtering/filter_chip';
-import { ChoicePicker, type Choice } from './picker';
+import { ChoicePicker, type Choice, type ChoiceList } from './picker';
 
 export function Sheet({
   title,
@@ -111,17 +111,17 @@ export function PickField<T extends string>({
   id,
   onChange,
   canClear = true,
-  loading,
 }: {
   title: string;
-  choices: Choice<T>[];
+  choices: ChoiceList<T>;
   id?: T;
   onChange: (choice?: Choice<T>) => void;
   canClear?: boolean;
-  loading?: boolean;
 }) {
   const [open, setOpen] = useState(false);
-  const name = id ? (choices.find((c) => c.id === id)?.name ?? 'Choose a replacement') : undefined;
+  const name = id
+    ? (choices.data.find((c) => c.id === id)?.name ?? 'Choose a replacement')
+    : undefined;
   return (
     <>
       <PickButton
@@ -134,7 +134,6 @@ export function PickField<T extends string>({
         <ChoicePicker
           title={title}
           choices={choices}
-          loading={loading}
           onClose={() => setOpen(false)}
           onPick={(c) => {
             setOpen(false);

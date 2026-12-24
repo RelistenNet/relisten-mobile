@@ -44,7 +44,7 @@ function useSongChoices(artist: Artist) {
         .sort((a, b) => b.count - a.count),
     [songs.data]
   );
-  return { songs, options };
+  return { ...songs, data: options };
 }
 
 export function FinderScreen({ artist }: { artist: Artist }) {
@@ -52,7 +52,8 @@ export function FinderScreen({ artist }: { artist: Artist }) {
   const [showRecents, setShowRecents] = useState(false);
   const [revision, setRevision] = useState(0);
   const { query, labels: names } = history.active;
-  const { songs, options } = useSongChoices(artist);
+  const songs = useSongChoices(artist);
+  const options = songs.data;
   const labels = useMemo(
     () => ({
       ...names,
@@ -149,8 +150,7 @@ export function FinderScreen({ artist }: { artist: Artist }) {
           query={query}
           bins={years}
           labels={filterLabels}
-          songs={options}
-          loading={songs.isNetworkLoading}
+          songs={songs}
           apply={apply}
         />
       )}

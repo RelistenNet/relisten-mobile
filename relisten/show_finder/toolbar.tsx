@@ -7,7 +7,7 @@ import { FilterChip } from '@/relisten/components/filtering/filter_chip';
 import type { Artist } from '@/relisten/realm/models/artist';
 import type { FinderPage, FinderQuery, SongRule } from '@/relisten/api/catalog/show_finder';
 import type { SongId } from '@/relisten/api/catalog/resources';
-import { ChoicePicker, type Choice } from './picker';
+import { ChoicePicker, type ChoiceList } from './picker';
 import { Filters } from './filters';
 import { SongEditor } from './song_editor';
 import { FinderSortMenu } from './sort';
@@ -20,7 +20,6 @@ export function Toolbar({
   history,
   bins,
   songs,
-  loading,
   labels,
 }: {
   artist: Artist;
@@ -28,8 +27,7 @@ export function Toolbar({
   history: () => void;
   apply: (q: FinderQuery, names?: Record<string, string>) => void;
   bins: FinderPage['years'];
-  songs: Choice<SongId>[];
-  loading: boolean;
+  songs: ChoiceList<SongId>;
   labels: Record<string, string>;
 }) {
   const [editor, edit] = useState<'add' | 'filters' | SongRule>();
@@ -126,7 +124,6 @@ export function Toolbar({
         <ChoicePicker
           title="Find a song"
           choices={songs}
-          loading={loading}
           onClose={() => edit(undefined)}
           onPick={(choice) => {
             const rule = { key: String(Date.now()), song_id: choice.id };

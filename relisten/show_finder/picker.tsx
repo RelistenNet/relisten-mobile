@@ -1,3 +1,5 @@
+import type { NetworkBackedResults } from '@/relisten/realm/network_backed_results';
+import { RelistenButton } from '@/relisten/components/relisten_button';
 import { useRef, useState } from 'react';
 import { FlatList, Modal, Pressable, View, type TextInputInstance } from 'react-native';
 import { SearchFilterBar } from '@/relisten/components/filtering/filter_bar';
@@ -10,23 +12,23 @@ export interface Choice<T extends string = string> {
   detail?: string;
   keywords?: string;
 }
+export type ChoiceList<T extends string> = NetworkBackedResults<Choice<T>[]>;
+
 export function ChoicePicker<T extends string>({
   title,
   choices,
   onPick,
   onClose,
-  loading = false,
 }: {
   title: string;
-  choices: Choice<T>[];
+  choices: ChoiceList<T>;
   onPick: (option: Choice<T>) => void;
   onClose: () => void;
-  loading?: boolean;
 }) {
   const [text, setText] = useState('');
   const input = useRef<TextInputInstance>(null);
   const term = text.trim().toLowerCase();
-  const rows = choices.filter(
+  const rows = choices.data.filter(
     (row) => !term || (row.name + ' ' + (row.keywords ?? '')).toLowerCase().includes(term)
   );
   return (
@@ -54,7 +56,18 @@ export function ChoicePicker<T extends string>({
           data={rows}
           keyboardDismissMode="on-drag"
           automaticallyAdjustKeyboardInsets
-          ListEmptyComponent={<Text className="p-4">{loading ? 'Loading...' : 'No matches'}</Text>}
+          ListEmptyComponent={
+            choices.isNetworkLoading ? (
+              <Text className="p-4">Loading...</Text>
+            ) : choices.errors?.length ? (
+              <View className="items-center gap-3 p-4">
+                <Text>Could not load choices.</Text>
+                <RelistenButton onPress={() => choices.refresh(true)}>Try again</RelistenButton>
+              </View>
+            ) : (
+              <Text className="p-4">No matches</Text>
+            )
+          }
           renderItem={({ item }) => (
             <Pressable
               accessibilityRole="button"

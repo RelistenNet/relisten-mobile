@@ -10,7 +10,7 @@ import type { Artist } from '@/relisten/realm/models/artist';
 import { useVenues } from '@/relisten/realm/models/venue_repo';
 import { useTours } from '@/relisten/realm/models/tour_repo';
 import { Field, Group, Sheet, PickField, PickButton } from './form';
-import { ChoicePicker, type Choice } from './picker';
+import { ChoicePicker, type Choice, type ChoiceList } from './picker';
 import { Years } from './years';
 import {
   bounds,
@@ -68,7 +68,7 @@ export function Filters({
   artist: Artist;
   query: FinderQuery;
   bins: FinderPage['years'];
-  songs: Choice<SongId>[];
+  songs: ChoiceList<SongId>;
   labels: Record<string, string>;
   close: () => void;
   apply: (q: FinderQuery, names: Record<string, string>) => void;
@@ -193,7 +193,7 @@ export function Filters({
         {excluded.length < 16 && (
           <PickField
             title="Exclude a song"
-            choices={songs.filter((s) => !excluded.includes(s.id))}
+            choices={{ ...songs, data: songs.data.filter((s) => !excluded.includes(s.id)) }}
             onChange={(c) => c && setDraft({ ...draft, exclude_song_ids: [...excluded, c.id] })}
           />
         )}
@@ -283,9 +283,7 @@ function VenuePicker({ artist, ...props }: CatalogPickerProps<'venue_id'>) {
       })),
     [venues.data]
   );
-  return (
-    <ChoicePicker title="Venue" choices={places} loading={venues.isNetworkLoading} {...props} />
-  );
+  return <ChoicePicker title="Venue" choices={{ ...venues, data: places }} {...props} />;
 }
 
 function TourPicker({ artist, ...props }: CatalogPickerProps<'tour_id'>) {
@@ -298,5 +296,5 @@ function TourPicker({ artist, ...props }: CatalogPickerProps<'tour_id'>) {
       })),
     [tours.data]
   );
-  return <ChoicePicker title="Tour" choices={runs} loading={tours.isNetworkLoading} {...props} />;
+  return <ChoicePicker title="Tour" choices={{ ...tours, data: runs }} {...props} />;
 }
