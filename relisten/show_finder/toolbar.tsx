@@ -1,5 +1,7 @@
 import { useEffect, useState } from 'react';
-import { View } from 'react-native';
+import { MaterialIcons } from '@expo/vector-icons';
+import { RelistenText as Text } from '@/relisten/components/relisten_text';
+import { View, Pressable } from 'react-native';
 import { ControlledFilterBar, FilterStrip } from '@/relisten/components/filtering/filter_bar';
 import { FilterChip } from '@/relisten/components/filtering/filter_chip';
 import type { Artist } from '@/relisten/realm/models/artist';
@@ -16,6 +18,7 @@ export function Toolbar({
   artist,
   query,
   apply,
+  history,
   bins,
   songs,
   loading,
@@ -23,6 +26,7 @@ export function Toolbar({
 }: {
   artist: Artist;
   query: FinderQuery;
+  history: () => void;
   apply: (q: FinderQuery, names?: Record<string, string>) => void;
   bins: FinderPage['years'];
   songs: Choice<SongId>[];
@@ -116,6 +120,15 @@ export function Toolbar({
               }
             />
           </FilterStrip>
+          <Pressable
+            className="flex-row items-center px-4"
+            accessibilityRole="button"
+            accessibilityLabel="Recent searches"
+            onPress={history}
+          >
+            <MaterialIcons name="history" size={21} color="#65E2FF" />
+            <Text className="pl-1 text-sm font-semibold">Recent</Text>
+          </Pressable>
         </View>
       </View>
       {editor === 'add' && (

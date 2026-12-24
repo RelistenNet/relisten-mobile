@@ -50,6 +50,17 @@ function options(query: FinderQuery, labels: Record<string, string>): Option[][]
   ];
 }
 
+export function sortTitle(
+  query: FinderQuery,
+  labels: Record<string, string>,
+  groups = options(query, labels)
+) {
+  const sort = query.sort ?? { by: 'date' };
+  return (
+    groups.flat().find((o) => o.sort.by === sort.by && o.sort.key === sort.key)?.title ?? 'Date'
+  );
+}
+
 export function FinderSortMenu({
   query,
   labels,
@@ -61,8 +72,7 @@ export function FinderSortMenu({
 }) {
   const groups = options(query, labels);
   const sort = query.sort ?? { by: 'date' };
-  const value =
-    groups.flat().find((o) => o.sort.by === sort.by && o.sort.key === sort.key)?.title ?? 'Date';
+  const value = sortTitle(query, labels, groups);
   const ascending = sort.direction === 'asc';
   return (
     <>

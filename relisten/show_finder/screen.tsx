@@ -1,3 +1,8 @@
+import AsyncStorage from '@react-native-async-storage/async-storage';
+import { useAccountScope } from '@/relisten/accounts/account_context';
+import { readHistory, remember, type RecentSearch } from './history';
+import { Recents } from './recents';
+import { finderRollout } from './rollout';
 import { useEffect, useState, useMemo } from 'react';
 import { ActivityIndicator, FlatList, View } from 'react-native';
 import { useShouldMakeNetworkRequests } from '@/relisten/util/netinfo';
@@ -17,8 +22,56 @@ import { useResults } from './use_results';
 import type { SearchFailure } from './pages';
 
 export function FinderScreen({ artist }: { artist: Artist }) {
-  const [query, setQuery] = useState<FinderQuery>({});
-  const [names, setNames] = useState<Record<string, string>>({});
+  const { scopeId } = useAccountScope();
+  const storageKey = 'show-finder:v1:' + scopeId + ':' + artist.uuid;
+  const [initial, setInitial] = useState<RecentSearch[]>();
+  const discovery = finderRollout(artist).discovery;
+  useEffect(() => {
+    let current = true;
+    void AsyncStorage.getItem(storageKey)
+      .then((raw) => readHistory(raw, discovery))
+      .catch(() => [])
+      .then((saved) => {
+        if (current) setInitial(saved);
+      });
+    return () => {
+      current = false;
+    };
+  }, [storageKey, discovery]);
+  return initial ? (
+    <Search artist={artist} initial={initial} storageKey={storageKey} />
+  ) : (
+    <ActivityIndicator />
+  );
+}
+
+function restore(query: FinderQuery): FinderQuery {
+  return query.sort?.by === 'random' ? { ...query, seed: String(Date.now()) } : query;
+}
+function Search({
+  artist,
+  initial,
+  storageKey,
+}: {
+  artist: Artist;
+  initial: RecentSearch[];
+  storageKey: string;
+}) {
+  const [recent, setRecent] = useState(initial);
+  const [history, showHistory] = useState(false);
+  const [revision, setRevision] = useState(0);
+  const [query, setQuery] = useState<FinderQuery>(() => restore(initial[0]?.query ?? {}));
+  const [names, setNames] = useState<Record<string, string>>(initial[0]?.labels ?? {});
+  function persist(entries: RecentSearch[]) {
+    setRecent(entries);
+    void AsyncStorage.setItem(storageKey, JSON.stringify(entries)).catch(() => {});
+  }
+  function apply(q: FinderQuery, extra?: Record<string, string>) {
+    const entries = remember(recent, q, { ...labels, ...extra });
+    persist(entries);
+    setNames(entries[0].labels);
+    setQuery(q);
+  }
   const songs = useSongs(artist.uuid);
   const options = useMemo(
     () =>
@@ -49,17 +102,31 @@ export function FinderScreen({ artist }: { artist: Artist }) {
   const padding = usePlayerBottomScrollViewProps();
   return (
     <View className="flex-1 bg-relisten-blue-900">
+      {history && (
+        <Recents
+          recent={recent}
+          close={() => showHistory(false)}
+          clear={() => {
+            persist([]);
+            showHistory(false);
+          }}
+          choose={(entry) => {
+            showHistory(false);
+            setRevision((r) => r + 1);
+            apply(restore(entry.query), entry.labels);
+          }}
+        />
+      )}
       <Toolbar
+        key={revision}
+        history={() => showHistory(true)}
         artist={artist}
         query={query}
         bins={years}
         labels={labels}
         songs={options}
         loading={songs.isNetworkLoading}
-        apply={(q, extra) => {
-          if (extra) setNames({ ...names, ...extra });
-          setQuery(q);
-        }}
+        apply={apply}
       />
       <View className="flex-row items-center justify-between px-4 py-3">
         <Text className="font-bold text-relisten-blue-200">
