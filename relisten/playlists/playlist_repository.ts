@@ -6,8 +6,7 @@ import {
   PlaylistSegment,
 } from '@/relisten/realm/models/playlists/playlist';
 import {
-  applyChanges,
-  applyPlaylistOperation,
+  playlistEditor,
   type EntryState,
   type NewEntry,
   orderedGroups,
@@ -375,13 +374,13 @@ function applyInWrite(
   let changed = false;
   let checkGuideLimits = false;
 
+  const apply = playlistEditor(snapshot);
   for (const operation of operations) {
-    const { status, changes } = applyPlaylistOperation(snapshot, operation);
+    const sizeBefore = snapshot.entries.size;
+    const { status, changes } = apply(operation);
     if (status !== 'applied') {
       continue;
     }
-    const sizeBefore = snapshot.entries.size;
-    applyChanges(snapshot, changes);
     // Only growth is refused: a playlist pushed over the limit (pending additions
     // plus another device's) can always shrink. Text blocks count, as on the server.
     if (

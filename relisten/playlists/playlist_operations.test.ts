@@ -7,6 +7,7 @@ import {
   type PlaylistSnapshot,
   type SegmentState,
   orderedGroups,
+  playlistEditor,
 } from './playlist_operations';
 
 function apply(snapshot: PlaylistSnapshot, operation: PlaylistOperation): PlaylistSnapshot {
@@ -50,6 +51,19 @@ function build(...groups: string[][]): PlaylistSnapshot {
 describe('applyPlaylistOperation', () => {
   it('appends segments and keeps entries in order', () => {
     expect(layout(build(['scarlet', 'fire'], ['dew']))).toBe('[scarlet fire] dew');
+  });
+
+  it('appends after the new last group when a batch moves a group between adds', () => {
+    const snapshot = { segments: new Map(), entries: new Map() };
+    const apply = playlistEditor(snapshot);
+    const append = (id: string) =>
+      apply({ type: 'insert_segment', segmentId: id, entries: [{ entryId: id, trackId: id }] });
+    append('a');
+    append('b');
+    apply({ type: 'move_segment', segmentId: 'a', afterSegmentId: 'b' });
+    append('c');
+    expect(layout(snapshot)).toBe('b a c');
+    expect(new Set(orderedGroups(snapshot).map((g) => g.segment.rank)).size).toBe(3);
   });
 
   it('moves a track within its group and reports a move to the same place as a no-op', () => {
