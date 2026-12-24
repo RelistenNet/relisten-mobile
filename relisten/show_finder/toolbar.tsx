@@ -91,7 +91,7 @@ export function Toolbar({
       )}
       <View className="border-t border-white/10">
         <View className="flex-row">
-          <FilterStrip>
+          <View className="flex-1 justify-center py-1 pl-4">
             <FinderSortMenu
               query={query}
               labels={labels}
@@ -103,7 +103,7 @@ export function Toolbar({
                 })
               }
             />
-          </FilterStrip>
+          </View>
           <Pressable
             className="flex-row items-center px-4"
             accessibilityRole="button"

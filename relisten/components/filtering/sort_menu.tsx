@@ -41,7 +41,7 @@ export function SortMenu<T extends SortOption>({ groups, value, onChange }: Sort
       }}
     >
       <View accessible={false} className="mr-3 min-h-[44px] flex-row items-center gap-1">
-        <RelistenText className="text-gray-300">
+        <RelistenText numberOfLines={2} className="shrink text-gray-300">
           Sort: <RelistenText className="font-bold">{value}</RelistenText>
         </RelistenText>
         <MaterialIcons name="keyboard-arrow-down" size={18} color="white" />

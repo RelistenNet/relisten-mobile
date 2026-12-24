@@ -31,14 +31,7 @@ export function Recents({
         >
           <View className="flex-1 pr-3" style={{ gap: 6 }}>
             <Text className="font-semibold">{describeSearch(entry)}</Text>
-            <Text className="text-sm text-gray-300">
-              {sortTitle(entry.query, entry.labels)}{' '}
-              {entry.query.sort?.by === 'random'
-                ? ''
-                : entry.query.sort?.direction === 'asc'
-                  ? '\u2191'
-                  : '\u2193'}
-            </Text>
+            <Text className="text-sm text-gray-300">{sortTitle(entry.query, entry.labels)}</Text>
           </View>
           <MaterialIcons name="chevron-right" color="#65E2FF" size={22} />
         </Pressable>
