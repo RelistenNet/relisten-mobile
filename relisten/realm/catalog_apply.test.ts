@@ -890,6 +890,10 @@ describe('catalog Realm apply', () => {
 
     const saved = realm.objectForPrimaryKey(Show, showUuid)!;
     expect(showVenueName(saved)).toBe('Tour Hall');
+    expect(showVenueName({ ...show, display_date: '2025-XX-XX' })).toBe('First Hall');
+    expect(showVenueName({ ...show, display_date: '2026-11-00' })).toBe('Tour Hall');
+    expect(showVenueName({ ...show, display_date: '2026' })).toBe('Canonical Hall');
+    expect(showVenueName({ ...show, display_date: '2026-02-29' })).toBe('Canonical Hall');
     expect(showVenueName({ ...show, display_date: '2026-10-XX' })).toBe('Canonical Hall');
     expect(showVenueName({ ...show, display_date: '2026-10-30' })).toBe('First Hall');
     expect(saved.venue?.name).toBe('Imported Hall');

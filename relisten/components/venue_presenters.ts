@@ -1,3 +1,4 @@
+import { showDateRange } from '@/relisten/util/show_date';
 import type {
   ShowSummaryResource,
   VenueNamePeriodResource,
@@ -15,18 +16,18 @@ export function normalizedVenueAliases(venue?: NormalizedVenue | null) {
   return venue ? [...venue.names].map((name) => name.name).join(' ') : '';
 }
 
-// Compare calendar dates as supplied. A partial date (including 00 or XX)
-// must not inherit the first day of a month or shift with the device timezone.
+// One name must cover every possible concert date. valid_to is exclusive.
 export function venueNameOn(
   date: string,
   name: string,
-  periods?: Iterable<VenueNamePeriodResource>
+  periods?: VenueNamePeriodResource[] | NormalizedVenue['namePeriods']
 ) {
-  if (!periods || !/^\d{4}-(0[1-9]|1[0-2])-(0[1-9]|[12]\d|3[01])$/.test(date)) {
-    return name;
-  }
+  if (!periods?.length) return name;
+  const range = showDateRange(date);
+  if (!range) return name;
+
   for (const { name: label, valid_from, valid_to } of periods) {
-    if ((!valid_from || valid_from <= date) && (!valid_to || date < valid_to)) {
+    if ((!valid_from || valid_from <= range.first) && (!valid_to || range.last < valid_to)) {
       return label;
     }
   }
