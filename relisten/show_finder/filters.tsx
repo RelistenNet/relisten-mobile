@@ -5,14 +5,14 @@ import { RelistenText as Text } from '@/relisten/components/relisten_text';
 import { RelistenButton } from '@/relisten/components/relisten_button';
 import { FilterChip } from '@/relisten/components/filtering/filter_chip';
 import { retainShortCatalogId } from '@/relisten/api/catalog/identity';
-import type { FinderPage, FinderQuery } from '@/relisten/api/catalog/show_finder';
+import type { FinderQuery } from '@/relisten/api/catalog/show_finder';
 import type { SongId } from '@/relisten/api/catalog/resources';
 import type { Artist } from '@/relisten/realm/models/artist';
 import { useVenues } from '@/relisten/realm/models/venue_repo';
-import { Dates } from './dates';
 import { songActions, SongSheet, type SongAction } from './song_sheet';
 import { Field, Group, PickButton } from './form';
 import { ChoicePicker, type Choice, type ChoiceList } from './picker';
+import { useYearPreview, type YearPreview } from './use_year_preview';
 import { Years } from './years';
 import {
   bounds,
@@ -59,7 +59,7 @@ function Toggle({
 export function Filters({
   artist,
   query,
-  bins,
+  appliedPreview,
   songs,
   labels,
   close,
@@ -67,7 +67,7 @@ export function Filters({
 }: {
   artist: Artist;
   query: FinderQuery;
-  bins: FinderPage['years'];
+  appliedPreview: YearPreview;
   songs: ChoiceList<SongId>;
   labels: Record<string, string>;
   close: () => void;
@@ -86,19 +86,25 @@ export function Filters({
   const included = draft.songs ?? [];
   const years = bounds(from, to);
   const minSeconds = minutes(length) ?? 0;
+  const invalidJams =
+    jams && (!validBounds({ min: Number(count) }) || !validBounds({ min: minSeconds }));
   const error =
     !validBounds(years) || [from, to].some((v) => v && v.length !== 4)
       ? 'Enter four-digit years, earliest first.'
-      : draft.date_from && draft.date_to && draft.date_from > draft.date_to
-        ? 'Choose a start date on or before the end date.'
-        : jams && (!validBounds({ min: Number(count) }) || !validBounds({ min: minSeconds }))
-          ? 'Enter a positive number of songs and minutes.'
-          : undefined;
+      : invalidJams
+        ? 'Enter a positive number of songs and minutes.'
+        : undefined;
+  const updated = useMemo(
+    () => withJams(draft, jams ? { min_songs: Number(count), min_seconds: minSeconds } : undefined),
+    [draft, jams, count, minSeconds]
+  );
+  const preview = useYearPreview(
+    artist.uuid,
+    query,
+    appliedPreview,
+    invalidJams ? undefined : updated
+  );
   function save() {
-    const updated = withJams(
-      draft,
-      jams ? { min_songs: Number(count), min_seconds: minSeconds } : undefined
-    );
     apply({ ...updated, years }, venue ? { [venue.id]: venue.name } : {});
   }
   function reset() {
@@ -176,8 +182,14 @@ export function Filters({
             : 'For example, any two songs lasting 20 minutes or more.'}
         </Text>
       </View>
-      <Years bins={bins} from={from} to={to} setFrom={setFrom} setTo={setTo} />
-      <Dates draft={draft} years={years} change={setDraft} />
+      <Years
+        artistUuid={artist.uuid}
+        preview={preview}
+        from={from}
+        to={to}
+        setFrom={setFrom}
+        setTo={setTo}
+      />
       <Group title="Venue and location">
         <PickButton
           title="Venue"

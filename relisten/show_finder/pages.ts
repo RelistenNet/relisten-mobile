@@ -24,8 +24,7 @@ export function searchFailure(error: unknown): SearchFailure {
       return { message: 'These results changed. Refresh to start again.', restart: true };
     if (error.status === 422 || error.status === 413)
       return {
-        message:
-          'Check the selected songs, dates and ranges. A saved choice may no longer be available.',
+        message: 'Check the selected songs and ranges. A saved choice may no longer be available.',
         invalid: true,
       };
     return {
@@ -35,7 +34,7 @@ export function searchFailure(error: unknown): SearchFailure {
           : error.status === 429
             ? 'Too many searches. Wait a moment and retry.'
             : code === 'finder_timeout'
-              ? 'This search timed out. Try a shorter date range.'
+              ? 'This search timed out. Try a shorter year range.'
               : 'Could not load shows.',
       timeout: code === 'finder_timeout',
       retryAt: Date.now() + (error.retryAfterMs ?? 0),

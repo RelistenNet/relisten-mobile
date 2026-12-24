@@ -1,8 +1,10 @@
 import { View, Pressable } from 'react-native';
 import { RangeSlider } from '@/relisten/components/range_slider';
 import { RelistenText as Text } from '@/relisten/components/relisten_text';
-import type { FinderPage } from '@/relisten/api/catalog/show_finder';
-import { Field, Group } from './form';
+import { useMemo } from 'react';
+import { useYears } from '@/relisten/realm/models/year_repo';
+import type { YearPreview } from './use_year_preview';
+import { Field } from './form';
 
 function YearField({
   label,
@@ -47,20 +49,29 @@ function YearField({
   );
 }
 export function Years({
-  bins,
+  artistUuid,
+  preview,
   from,
   to,
   setFrom,
   setTo,
 }: {
-  bins: FinderPage['years'];
+  artistUuid: string;
+  preview: YearPreview;
   from: string;
   to: string;
   setFrom: (v: string) => void;
   setTo: (v: string) => void;
 }) {
-  const first = bins[0]?.year ?? new Date().getFullYear();
-  const last = bins[bins.length - 1]?.year ?? first;
+  // Keep the slider independent of the current matches, even for an empty search.
+  const years = useYears(artistUuid);
+  const range = useMemo(() => {
+    const values = years.data.map((y) => Number(y.year)).filter((y) => y >= 1000 && y <= 9999);
+    return values.length ? { first: Math.min(...values), last: Math.max(...values) } : undefined;
+  }, [years.data]);
+  const bins = 'bins' in preview ? preview.bins : [];
+  const first = range?.first ?? bins[0]?.year ?? new Date().getFullYear();
+  const last = range?.last ?? bins.at(-1)?.year ?? first;
   const start = from ? Number(from) : first;
   const end = to ? Number(to) : last;
   const clamp = (n: number) => Math.min(last, Math.max(first, n || first));
@@ -68,15 +79,18 @@ export function Years({
   const counts = new Map(bins.map((b) => [b.year, b.count]));
   const visible = bins.reduce((n, b) => n + (b.year >= start && b.year <= end ? b.count : 0), 0);
   return (
-    <Group title="Years">
+    <View style={{ gap: 12 }}>
+      <View className="flex-row items-center justify-between">
+        <Text className="font-semibold text-relisten-blue-200">Years</Text>
+        <Text className="text-sm text-gray-300">
+          {'message' in preview
+            ? preview.message
+            : visible.toLocaleString() + (visible === 1 ? ' show' : ' shows')}
+        </Text>
+      </View>
       {last > first && (
         <View>
-          <View
-            style={{ marginHorizontal: 14, columnGap: 1 }}
-            className="h-12 flex-row items-end"
-            accessible
-            accessibilityLabel={visible + ' matches by year before other draft changes'}
-          >
+          <View style={{ marginHorizontal: 14, columnGap: 1 }} className="h-12 flex-row items-end">
             {Array.from({ length: last - first + 1 }, (_, i) => first + i).map((y) => (
               <View
                 key={y}
@@ -123,7 +137,7 @@ export function Years({
         <Pressable
           accessibilityRole="button"
           onPress={() => {
-            const y = from || to || String(first);
+            const y = from || to || String(bins.at(-1)?.year ?? last);
             setFrom(y);
             setTo(y);
           }}
@@ -132,6 +146,6 @@ export function Years({
           <Text className="text-relisten-blue-200">Single year</Text>
         </Pressable>
       </View>
-    </Group>
+    </View>
   );
 }

@@ -148,7 +148,11 @@ export function FinderScreen({ artist }: { artist: Artist }) {
           history={() => setShowRecents(true)}
           artist={artist}
           query={query}
-          bins={years}
+          appliedPreview={
+            years
+              ? { bins: years }
+              : { message: !online ? 'Offline' : error ? 'Preview unavailable' : 'Updating...' }
+          }
           labels={filterLabels}
           songs={songs}
           apply={apply}

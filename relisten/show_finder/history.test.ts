@@ -20,8 +20,20 @@ it('restores only the chosen labels and one copy of a shuffled search without re
   expect(saved[0].query.seed).toBeUndefined();
 });
 
-it('restores old searches without silently restricting results to a tour', () => {
-  const saved = [{ query: { month: 7, tour_id: 'tour_old', city: 'Chicago' }, labels: {} }];
+it('restores old searches without applying hidden date and tour filters', () => {
+  const saved = [
+    {
+      query: {
+        date_from: '1997-01-01',
+        date_to: '1998-01-01',
+        month: 7,
+        tour_id: 'tour_old',
+        years: { min: 1997 },
+        city: 'Chicago',
+      },
+      labels: {},
+    },
+  ];
   const [entry] = readHistory(JSON.stringify(saved));
-  expect(entry.query).toEqual({ month: 7, city: 'Chicago' });
+  expect(entry.query).toEqual({ years: { min: 1997 }, city: 'Chicago' });
 });

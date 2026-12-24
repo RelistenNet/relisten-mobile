@@ -19,12 +19,12 @@ export interface FinderRow {
 interface Results {
   rows: FinderRow[];
   total?: number;
-  years: FinderPage['years'];
+  years?: FinderPage['years'];
   cursor?: string | null;
   error?: SearchFailure;
   loading: boolean;
 }
-const initial: Results = { rows: [], years: [], loading: false };
+const initial: Results = { rows: [], loading: false };
 
 export function useResults(artistUuid: string, query: FinderQuery, online: boolean) {
   const { apiClient } = useRelistenApi();

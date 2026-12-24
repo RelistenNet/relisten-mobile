@@ -64,12 +64,6 @@ export function jamLabel(jams: NonNullable<FinderQuery['long_jams']>) {
   );
 }
 
-export function monthName(month: number) {
-  return new Date(2000, month - 1, 1).toLocaleString('en-US', {
-    month: 'long',
-  });
-}
-
 // The chip and recent-search summary describe the same restriction.
 export function showFilters(q: FinderQuery, labels: Record<string, string>) {
   const filters: { key: string; label: string; remove: () => FinderQuery }[] = [];
@@ -83,9 +77,6 @@ export function showFilters(q: FinderQuery, labels: Record<string, string>) {
       remove: () => withJams(q),
     });
   if (q.years) add('years', rangeLabel(q.years.min, q.years.max));
-  if (q.date_from) add('date_from', 'From ' + q.date_from);
-  if (q.date_to) add('date_to', 'To ' + q.date_to);
-  if (q.month) add('month', monthName(q.month));
   if (q.venue_id) add('venue_id', labels[q.venue_id] ?? 'Unavailable venue');
   add('city', q.city);
   add('region', q.region);

@@ -17,20 +17,11 @@ type SheetProps = PropsWithChildren<{
   apply?: () => void;
   disabled?: boolean;
   onShow?: () => void;
-  height?: number;
 }>;
 
 // A local stack keeps the navigation bar and any nested picker in the same
 // lifetime as the draft. No callbacks or catalog data cross route boundaries.
-export function FinderSheet({
-  title,
-  onClose,
-  apply,
-  disabled,
-  onShow,
-  height = 0.92,
-  children,
-}: SheetProps) {
+export function FinderSheet({ title, onClose, apply, disabled, onShow, children }: SheetProps) {
   const ios = Platform.OS === 'ios';
   const stack = (
     <ScreenStack style={StyleSheet.absoluteFill} pointerEvents="box-none">
@@ -45,7 +36,7 @@ export function FinderSheet({
       )}
       <ScreenStackItem
         stackPresentation={ios ? 'formSheet' : 'push'}
-        sheetAllowedDetents={[height]}
+        sheetAllowedDetents={[0.92]}
         sheetGrabberVisible
         onDismissed={onClose}
         onAppear={onShow}

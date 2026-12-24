@@ -22,9 +22,15 @@ export function readHistory(value?: string): RecentSearch[] {
             (!query.exclude_song_ids || Array.isArray(query.exclude_song_ids))
         )
         .slice(0, 12)
-        // Older searches can carry a tour constraint that Finder no longer exposes.
+        // Older searches can carry constraints that Finder no longer exposes.
         .map(({ query, labels }) => ({
-          query: { ...query, tour_id: undefined },
+          query: {
+            ...query,
+            tour_id: undefined,
+            date_from: undefined,
+            date_to: undefined,
+            month: undefined,
+          },
           labels,
         }))
     );

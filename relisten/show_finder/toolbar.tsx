@@ -5,10 +5,11 @@ import { View, Pressable } from 'react-native';
 import { ControlledFilterBar, FilterStrip } from '@/relisten/components/filtering/filter_bar';
 import { FilterChip } from '@/relisten/components/filtering/filter_chip';
 import type { Artist } from '@/relisten/realm/models/artist';
-import type { FinderPage, FinderQuery } from '@/relisten/api/catalog/show_finder';
+import type { FinderQuery } from '@/relisten/api/catalog/show_finder';
 import type { SongId } from '@/relisten/api/catalog/resources';
 import type { ChoiceList } from './picker';
 import { songActions, SongSheet, type SongAction } from './song_sheet';
+import type { YearPreview } from './use_year_preview';
 import { Filters } from './filters';
 import { FinderSortMenu } from './sort';
 import { ruleLabel, showFilters } from './query';
@@ -18,7 +19,7 @@ export function Toolbar({
   query,
   apply,
   history,
-  bins,
+  appliedPreview,
   songs,
   labels,
 }: {
@@ -26,7 +27,7 @@ export function Toolbar({
   query: FinderQuery;
   history: () => void;
   apply: (q: FinderQuery, names?: Record<string, string>) => void;
-  bins: FinderPage['years'];
+  appliedPreview: YearPreview;
   songs: ChoiceList<SongId>;
   labels: Record<string, string>;
 }) {
@@ -128,7 +129,7 @@ export function Toolbar({
         <Filters
           artist={artist}
           query={query}
-          bins={bins}
+          appliedPreview={appliedPreview}
           songs={songs}
           labels={labels}
           close={() => edit(undefined)}

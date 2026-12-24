@@ -111,12 +111,13 @@ export async function searchShows(
   artistUuid: string,
   query: FinderQuery,
   signal: AbortSignal,
-  cursor?: string
+  cursor?: string,
+  limit = 25
 ) {
   const artist = encodeUuidCatalogId(artistUuid, 'artist');
   const page = await transport.requestJson<FinderPage>(
     `/artists/${artist}/shows/search`,
-    { ...query, limit: 25, cursor },
+    { ...query, limit, cursor },
     signal
   );
   if (

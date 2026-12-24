@@ -105,6 +105,12 @@ export class RelistenApiClient {
     return searchShows(this.transport, artistUuid, query, signal, cursor);
   }
 
+  // Even a one-show page includes the histogram for the entire search.
+  async previewShowYears(artistUuid: string, query: FinderQuery, signal: AbortSignal) {
+    const page = await searchShows(this.transport, artistUuid, query, signal, undefined, 1);
+    return page.years;
+  }
+
   showWithSources(showUuid: string, options?: RelistenApiRequestOptions) {
     return this.get<ShowResource>(`/shows/${encodeUuidCatalogId(showUuid, 'show')}`, options);
   }
