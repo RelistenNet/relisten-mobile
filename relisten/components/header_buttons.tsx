@@ -62,10 +62,12 @@ export function AndroidBackHandler({ onBack }: { onBack: () => void }) {
  */
 export function TrackSelectionToolbar({
   count,
+  disabled = false,
   onCancel,
   onAdd,
 }: {
   count: number;
+  disabled?: boolean;
   onCancel: () => void;
   onAdd: () => void;
 }) {
@@ -88,7 +90,7 @@ export function TrackSelectionToolbar({
         />
       </Stack.Toolbar>
       <Stack.Toolbar placement="right">
-        <Stack.Toolbar.Button {...addButton} disabled={count === 0} onPress={onAdd}>
+        <Stack.Toolbar.Button {...addButton} disabled={disabled || count === 0} onPress={onAdd}>
           {showsBadge ? (
             <Stack.Toolbar.Badge style={{ backgroundColor: RelistenBlue[400], color: 'white' }}>
               {String(count)}

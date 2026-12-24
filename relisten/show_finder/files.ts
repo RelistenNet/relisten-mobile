@@ -7,7 +7,6 @@ export interface MatchedFile {
   sourceId: SourceId;
   shared: boolean;
   names: string[];
-  keys: string[];
   selected: boolean;
   longest: boolean;
 }
@@ -27,12 +26,10 @@ export function matchedFiles(item: FinderItem, keys?: ReadonlySet<string>) {
         sourceId: item.recommended.source_id,
         shared: false,
         names: [],
-        keys: [],
         selected: false,
         longest: false,
       };
       if (!file.names.includes(song.name)) file.names.push(song.name);
-      if (!file.keys.includes(song.key)) file.keys.push(song.key);
       file.selected ||= occurrence.selected_by_default;
       file.longest ||= occurrence.is_longest && (track.duration ?? 0) > 0;
       file.shared ||= occurrence.shared_file;
@@ -40,4 +37,17 @@ export function matchedFiles(item: FinderItem, keys?: ReadonlySet<string>) {
     }
   }
   return Array.from(files.values()).sort((a, b) => a.track.track_position - b.track.track_position);
+}
+
+export function matchingIds(
+  rows: { item: FinderItem; files: MatchedFile[] }[],
+  mode: 'matches' | 'longest' | ReadonlySet<string> = 'matches'
+) {
+  const ids = new Set<string>();
+  for (const row of rows) {
+    const files = typeof mode === 'string' ? row.files : matchedFiles(row.item, mode);
+    for (const file of files)
+      if (mode === 'longest' ? file.longest : file.selected) ids.add(file.track.id);
+  }
+  return ids;
 }
