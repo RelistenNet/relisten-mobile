@@ -37,6 +37,9 @@ export async function resolveCatalogBatch(
   catalogApi: RelistenApiClient,
   batch: CatalogReferenceRequest[],
   options: {
+    // A playlist preview can accept a replacement after checking the recording.
+    // Track replacements never establish aliases for existing library entries.
+    allowTrackReplacements?: boolean;
     isCurrent?: () => boolean;
     checkBeforeApply?: (response: CatalogResolveResponse) => void;
     applyAlso?: (references: CatalogReferenceResolution[]) => void;
@@ -62,7 +65,10 @@ export async function resolveCatalogBatch(
 
   realm.write(() => {
     applyResolvedEntities(realm, entities);
-    applyCatalogResolutions(realm, references);
+    applyCatalogResolutions(
+      realm,
+      options.allowTrackReplacements ? references.filter((ref) => ref.kind !== 'track') : references
+    );
     options.applyAlso?.(references);
   });
   return references;
