@@ -4,7 +4,8 @@ export class CatalogHttpError extends Error {
   constructor(
     readonly url: string,
     readonly status: number,
-    readonly responseBody: string
+    readonly responseBody: string,
+    readonly retryAfterMs?: number
   ) {
     super(`Relisten catalog request failed with HTTP ${status}`);
     this.name = 'CatalogHttpError';
@@ -38,6 +39,15 @@ export class CatalogProtocolError extends Error {
   }
 }
 
+function retryDelay(response: Response) {
+  const header = response.headers.get('Retry-After');
+  if (!header) return;
+  const ms = Number.isFinite(Number(header))
+    ? Number(header) * 1000
+    : Date.parse(header) - Date.now();
+  return Number.isFinite(ms) ? Math.max(0, ms) : undefined;
+}
+
 export type CatalogFetch = (input: string | URL | Request, init?: RequestInit) => Promise<Response>;
 
 export interface CatalogTransportOptions {
@@ -56,7 +66,7 @@ export class CatalogTransport {
   }
 
   /** GETs share decoding and retries; POST commands are sent once. */
-  async requestJson<T>(path: string, body?: object): Promise<T> {
+  async requestJson<T>(path: string, body?: object, signal?: AbortSignal): Promise<T> {
     if (body === undefined) return this.getJson<T>(path);
     if (!path.startsWith('/') || path.startsWith('//')) {
       throw new CatalogProtocolError('Catalog paths must be origin-relative');
@@ -64,11 +74,15 @@ export class CatalogTransport {
     const url = `${this.apiBase}/v4${path}`;
     const response = await this.fetch(url, {
       method: 'POST',
-      headers: { 'Accept': 'application/json', 'Content-Type': 'application/json' },
+      signal,
+      headers: {
+        'Accept': 'application/json',
+        'Content-Type': 'application/json',
+      },
       body: JSON.stringify(body),
     });
     if (!response.ok) {
-      throw new CatalogHttpError(url, response.status, await response.text());
+      throw new CatalogHttpError(url, response.status, await response.text(), retryDelay(response));
     }
     return response.json() as Promise<T>;
   }
@@ -82,15 +96,11 @@ export class CatalogTransport {
         const transient =
           response.status === 408 || response.status === 429 || response.status >= 500;
         if (!transient || attempt === 3) return response;
-        const retryAfter = response.headers.get('Retry-After');
-        if (retryAfter) {
-          const seconds = Number(retryAfter);
-          const wait = Number.isFinite(seconds)
-            ? seconds * 1000
-            : Date.parse(retryAfter) - Date.now();
+        const ms = retryDelay(response);
+        if (ms !== undefined) {
           // Leave longer server-directed waits to a later refresh, rather than retry early.
-          if (wait > 30_000) return response;
-          if (Number.isFinite(wait)) delay = Math.max(delay, wait);
+          if (ms > 30_000) return response;
+          delay = Math.max(delay, ms);
         }
         // Release failed bodies before the next attempt, especially for large responses.
         await response.body?.cancel();
