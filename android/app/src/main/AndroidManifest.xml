@@ -27,7 +27,7 @@
     <meta-data android:name="expo.modules.updates.EXPO_UPDATES_CHECK_ON_LAUNCH" android:value="ALWAYS"/>
     <meta-data android:name="expo.modules.updates.EXPO_UPDATES_LAUNCH_WAIT_MS" android:value="0"/>
     <meta-data android:name="expo.modules.updates.EXPO_UPDATE_URL" android:value="https://ota.relisten.net/manifest"/>
-    <meta-data android:name="expo.modules.updates.UPDATES_CONFIGURATION_REQUEST_HEADERS_KEY" android:value="{&quot;expo-channel-name&quot;:&quot;production&quot;}"/>
+    <meta-data android:name="expo.modules.updates.UPDATES_CONFIGURATION_REQUEST_HEADERS_KEY" android:value="{&quot;expo-app-id&quot;:&quot;3b18b7db-fdf8-4a2c-8c24-19e24a8fd3a8&quot;,&quot;expo-channel-name&quot;:&quot;production&quot;}"/>
     <service android:name="org.birkir.carplay.CarPlayService" tools:node="remove"/>
     <service android:name="org.birkir.carplay.CarPlayHeadlessTaskService" tools:node="remove"/>
     <activity android:name="org.birkir.carplay.activites.SignInWithGoogleActivity" tools:node="remove"/>

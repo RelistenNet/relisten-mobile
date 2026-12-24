@@ -30,6 +30,7 @@ export default ({ config }) => {
       codeSigningCertificate: './certs/certificate.pem',
       enabled: true,
       requestHeaders: {
+        'expo-app-id': config.extra.eas.projectId,
         'expo-channel-name': process.env.RELEASE_CHANNEL,
       },
     },

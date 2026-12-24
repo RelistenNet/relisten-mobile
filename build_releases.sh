@@ -4,7 +4,6 @@ set -euo pipefail
 TARGET="${1:-}"
 PLATFORM="all"
 SENTRY_AUTH_TOKEN="${SENTRY_AUTH_TOKEN:-}"
-EXPO_TOKEN="${EXPO_TOKEN:-}"
 ANDROID_JAVA_HOME="${ANDROID_JAVA_HOME:-}"
 ANDROID_JAVA_HOME_LOGGED=0
 EOAS_BIN="${EOAS_BIN:-}"
@@ -211,22 +210,6 @@ ensure_sentry_token() {
   fi
 }
 
-ensure_expo_token() {
-  # run_eoas loads .env.local itself, so a token there needs no 1Password read.
-  if [[ -z "$EXPO_TOKEN" ]] && grep -q '^EXPO_TOKEN=.' .env.local 2>/dev/null; then
-    return
-  fi
-
-  if [[ -z "$EXPO_TOKEN" ]]; then
-    EXPO_TOKEN="$(op read "op://Private/Relisten OTA Expo access token/credential")"
-  fi
-
-  if [[ -z "$EXPO_TOKEN" ]]; then
-    echo "Could not load EXPO_TOKEN from 1Password."
-    exit 1
-  fi
-}
-
 ensure_local_env_for_ota() {
   if [[ ! -f ".env.local" || ! -r ".env.local" ]]; then
     echo "Missing or unreadable .env.local for OTA export."
@@ -304,17 +287,25 @@ run_eoas() {
   if [[ -n "$EOAS_BIN" ]]; then
     eoas_command=("$EOAS_BIN")
   else
-    eoas_command=(npx eoas)
+    eoas_command=(npx --yes eoas@3.2.8)
   fi
 
   # eoas disables Expo's automatic dotenv loading during export. Load every
   # .env.local entry with Expo's parser, preserving explicit release variables,
   # then pass the merged environment only to the eoas subprocess.
   node -e '
-const { spawnSync } = require("node:child_process");
+const { execFileSync, spawnSync } = require("node:child_process");
 const { loadEnvFiles } = require("@expo/env");
 
+// An empty inherited value would block dotenv from filling it.
+if (!process.env.EXPO_TOKEN) delete process.env.EXPO_TOKEN;
 loadEnvFiles([".env.local"], { force: true, silent: true });
+if (!process.env.EXPO_TOKEN) {
+  process.env.EXPO_TOKEN = execFileSync("op", ["read", "op://Private/Expo/personal access token"], {
+    encoding: "utf8",
+  }).trim();
+  if (!process.env.EXPO_TOKEN) throw new Error("Missing Expo access token");
+}
 
 const [command, ...args] = process.argv.slice(1);
 const result = spawnSync(command, args, {
@@ -387,12 +378,8 @@ publish_ota() {
 
   configure_ota_runtime_versions
   ensure_local_env_for_ota
-  ensure_expo_token
 
   echo "Publishing OTA to branch '$branch' ($PLATFORM)..."
-  if [[ -n "$EXPO_TOKEN" ]]; then
-    export EXPO_TOKEN
-  fi
   export RELEASE_CHANNEL="$branch"
   export RELISTEN_IOS_RUNTIME_VERSION="$OTA_IOS_RUNTIME_VERSION"
   export RELISTEN_ANDROID_RUNTIME_VERSION="$OTA_ANDROID_RUNTIME_VERSION"
@@ -418,13 +405,6 @@ if (app.version !== "6.2.0" || String(app.ios.buildNumber) !== "6052") {
 }
 '
   ensure_local_env_for_ota
-  # Preserve an explicit token, but let .env.local supply it when absent.
-  # Exporting an empty value would prevent Expo's dotenv loader from filling it.
-  if [[ -n "$EXPO_TOKEN" ]]; then
-    export EXPO_TOKEN
-  else
-    unset EXPO_TOKEN
-  fi
   export RELEASE_CHANNEL="accounts-favorites-mobile"
   export RELISTEN_IOS_RUNTIME_VERSION="6.2.0+ios.6052"
   export EXPO_PUBLIC_RELISTEN_CATALOG_ORIGIN="https://api.relisten.net"

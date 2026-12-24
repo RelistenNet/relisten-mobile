@@ -39,6 +39,8 @@ DkwMR+jRkQ==&#xD;
     <integer>0</integer>
     <key>EXUpdatesRequestHeaders</key>
     <dict>
+      <key>expo-app-id</key>
+      <string>3b18b7db-fdf8-4a2c-8c24-19e24a8fd3a8</string>
       <key>expo-channel-name</key>
       <string>testflight</string>
     </dict>
