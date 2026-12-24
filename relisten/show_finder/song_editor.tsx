@@ -1,6 +1,5 @@
 import { useState } from 'react';
 import { View } from 'react-native';
-import { RelistenText as Text } from '@/relisten/components/relisten_text';
 import { RelistenButton } from '@/relisten/components/relisten_button';
 import type { SongId } from '@/relisten/api/catalog/resources';
 import type { SongRule } from '@/relisten/api/catalog/show_finder';
@@ -25,20 +24,15 @@ function RangeFields({
   return (
     <View style={{ gap: 12 }} className="flex-row">
       {(['Min', 'Max'] as const).map((label) => (
-        <View
+        <Field
           key={label}
-          className="flex-1 flex-row items-center rounded-lg border border-white/20 bg-relisten-blue-950/40 pl-3"
-        >
-          <Text className="text-sm text-gray-300">{label}</Text>
-          <Field
-            label={label + ' ' + unit}
-            className="flex-1 px-2 text-base text-white"
-            keyboardType={keyboardType}
-            placeholder="Any"
-            value={label === 'Min' ? min : max}
-            onChangeText={label === 'Min' ? changeMin : changeMax}
-          />
-        </View>
+          prefix={label}
+          label={label + ' ' + unit}
+          keyboardType={keyboardType}
+          placeholder="Any"
+          value={label === 'Min' ? min : max}
+          onChangeText={label === 'Min' ? changeMin : changeMax}
+        />
       ))}
     </View>
   );

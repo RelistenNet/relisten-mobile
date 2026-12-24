@@ -17,7 +17,7 @@ export function Sheet({
   return (
     <Modal presentationStyle="pageSheet" animationType="slide" visible onRequestClose={onClose}>
       <GestureHandlerRootView style={{ flex: 1, backgroundColor: '#001D24' }}>
-        <View style={{ gap: 12 }} className="flex-row items-center  border-b border-white/10 p-4">
+        <View style={{ gap: 12 }} className="flex-row items-center border-b border-white/10 p-4">
           <Pressable
             onPress={onClose}
             hitSlop={10}
@@ -63,17 +63,27 @@ export function Group({
     </View>
   );
 }
-export function Field({ label, ...props }: TextInputProps & { label: string }) {
+export function Field({
+  label,
+  prefix,
+  ...props
+}: TextInputProps & { label: string; prefix?: string }) {
   return (
-    <TextInput
-      accessibilityLabel={label}
-      autoCorrect={false}
-      placeholder={label}
-      placeholderTextColor="#91acb2"
-      style={{ minHeight: 46 }}
-      className="flex-1 py-3 rounded-lg border border-white/20 bg-relisten-blue-950/40 px-3 text-base text-white"
-      {...props}
-    />
+    <View
+      className="flex-1 flex-row items-center rounded-lg border border-white/20 bg-relisten-blue-950/40 px-3"
+      style={{ gap: 10 }}
+    >
+      {prefix && <Text className="text-sm text-gray-300">{prefix}</Text>}
+      <TextInput
+        accessibilityLabel={label}
+        autoCorrect={false}
+        placeholder={label}
+        placeholderTextColor="#91acb2"
+        style={{ minHeight: 46 }}
+        className="flex-1 py-3 text-base text-white"
+        {...props}
+      />
+    </View>
   );
 }
 export function Options({
