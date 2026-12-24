@@ -6,6 +6,7 @@ import type { AuthorizedAccountsApiClient } from '@/relisten/accounts/api/accoun
 import { sonosRequest } from './sonos_api';
 import {
   parsePlayback,
+  canJoinPlayback,
   sonosBounds,
   type SonosPlayback,
   type SonosQueue,
@@ -17,6 +18,18 @@ import {
 const BASE = '/v1/integrations/sonos/playback';
 
 const handlePath = (handle: string) => `${BASE}/${encodeURIComponent(handle)}`;
+
+/** The service checks each account queue against the room's current Sonos item. */
+export async function fetchJoinablePlayback(
+  api: AuthorizedAccountsApiClient
+): Promise<SonosPlayback[]> {
+  const rows = await sonosRequest<unknown>(api, BASE);
+  if (!Array.isArray(rows)) throw new Error('Invalid Sonos playback list.');
+  return rows.flatMap((row) => {
+    const playback = parsePlayback(row);
+    return playback && canJoinPlayback(playback) ? [playback] : [];
+  });
+}
 
 export async function fetchSonosPlayback(
   api: AuthorizedAccountsApiClient,

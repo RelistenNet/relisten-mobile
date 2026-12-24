@@ -21,6 +21,8 @@ interface SonosRange {
 export interface SonosOccurrence extends SonosRange {
   /** Sonos's item for this occurrence; commands name it to say which track they were meant for. */
   itemId: string;
+  artist?: string;
+  title?: string;
   /** The phone queue's identifier for this occurrence, sent with the handoff or queue edit. */
   occurrenceId: string;
   durationMillis: number | null;
@@ -133,6 +135,15 @@ export function isSonosPlaying(playback: SonosPlayback): boolean {
   return (
     playback.playbackState === 'PLAYBACK_STATE_PLAYING' ||
     playback.playbackState === 'PLAYBACK_STATE_BUFFERING'
+  );
+}
+
+/** Paused queues can be joined explicitly without starting the speakers. */
+export function canJoinPlayback(playback: SonosPlayback) {
+  return (
+    playback.status === 'active' &&
+    !!playback.occurrence &&
+    (isSonosPlaying(playback) || playback.playbackState === 'PLAYBACK_STATE_PAUSED')
   );
 }
 
@@ -317,6 +328,8 @@ function parseOccurrence(value: unknown): SonosOccurrence | null {
   return {
     ...sonosBounds(item),
     itemId: item.item_id,
+    artist: typeof item.artist === 'string' ? item.artist : undefined,
+    title: typeof item.name === 'string' ? item.name : undefined,
     occurrenceId: item.occurrence_id,
     durationMillis: typeof item.duration_millis === 'number' ? item.duration_millis : null,
   };

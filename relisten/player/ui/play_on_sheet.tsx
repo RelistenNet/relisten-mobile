@@ -3,6 +3,7 @@ import { Stack, useRouter } from 'expo-router';
 import type { ReactNode } from 'react';
 import {
   ActivityIndicator,
+  Alert,
   Linking,
   Platform,
   ScrollView,
@@ -13,6 +14,7 @@ import {
 import { CastButton } from 'react-native-google-cast';
 import AirPlayButton from 'react-native-airplay-button';
 import { useHeaderHeight } from 'expo-router/react-navigation';
+import { useAccountScope } from '@/relisten/accounts/account_context';
 import { RelistenText } from '@/relisten/components/relisten_text';
 import { SectionHeader } from '@/relisten/components/section_header';
 import { ItemSeparator } from '@/relisten/components/item_separator';
@@ -22,7 +24,8 @@ import { OutputVolumeRow } from '@/relisten/player/ui/output_volume';
 import { type PlayerOutput, usePlayerOutput } from '@/relisten/player/ui/player_output_route';
 import { groupSonosHouseholds, type SonosGroup } from '@/relisten/sonos/sonos_api';
 import { HANDOFF_UNCONFIRMED_MESSAGE } from '@/relisten/sonos/sonos_handoff';
-import { useSonosRoom } from '@/relisten/sonos/sonos_room_store';
+import { isSonosPlaying, type SonosPlayback } from '@/relisten/sonos/sonos_playback';
+import { controlledRoom, useSonosRoom } from '@/relisten/sonos/sonos_room_store';
 import { sonosSession } from '@/relisten/sonos/sonos_session';
 import { type SonosHandoffState, useSonosOutput } from '@/relisten/sonos/use_sonos_output';
 
@@ -37,6 +40,7 @@ const ICON_COLOR = 'rgba(255, 255, 255, 0.78)';
 export default function PlayOnSheet() {
   // An iOS form sheet lays content out under its native header.
   const headerHeight = useHeaderHeight();
+  const { generation } = useAccountScope();
 
   return (
     <>
@@ -48,7 +52,7 @@ export default function PlayOnSheet() {
       >
         <OutputVolumeRow />
         <ThisPhoneRow />
-        <SonosSection />
+        <SonosSection key={generation} />
         <OtherDevicesSection />
       </ScrollView>
     </>
@@ -88,7 +92,8 @@ function ThisPhoneRow() {
 
 function SonosSection() {
   const router = useRouter();
-  const { connection, handoff, hasQueue, refresh, connect, playOn } = useSonosOutput();
+  const output = useSonosOutput();
+  const { connection, refresh, connect } = output;
 
   if (connection.kind === 'unavailable') {
     return null;
@@ -140,11 +145,21 @@ function SonosSection() {
           <>
             <SonosHouseholds
               groups={connection.groups}
-              handoff={handoff}
-              hasQueue={hasQueue}
-              playOn={playOn}
+              queues={connection.queues}
+              output={output}
             />
             <ItemSeparator />
+            {!connection.queues && (
+              <>
+                <OutputRow
+                  icon={speaker}
+                  title="Could not check existing playback"
+                  subtitle="Tap to try again."
+                  onPress={() => void refresh()}
+                />
+                <ItemSeparator />
+              </>
+            )}
             <GroupInSonosRow />
           </>
         );
@@ -161,60 +176,77 @@ function SonosSection() {
 
 function SonosHouseholds({
   groups,
-  handoff,
-  hasQueue,
-  playOn,
+  queues,
+  output,
 }: {
   groups: SonosGroup[];
-  handoff: SonosHandoffState | undefined;
-  hasQueue: boolean;
-  playOn: (group: SonosGroup) => Promise<void>;
+  queues: SonosPlayback[] | undefined;
+  output: ReturnType<typeof useSonosOutput>;
 }) {
-  const remote = useSonosRoom();
-  const activeGroupId = remote.kind === 'active' ? remote.playback.groupId : undefined;
+  const controlled = controlledRoom(useSonosRoom());
 
   return groupSonosHouseholds(groups).map((rooms, index) => (
     <View key={rooms[0].householdId}>
       {/* Sonos doesn't name households, so a band sets each home's rooms apart. */}
       {index > 0 && <View className="h-3 bg-relisten-blue-800" />}
-      {rooms.map((group, roomIndex) => (
-        <View key={group.id}>
-          {roomIndex > 0 && <ItemSeparator />}
-          <SonosRoomRow
-            group={group}
-            handoff={handoff?.groupId === group.id ? handoff : undefined}
-            busy={handoff?.phase === 'connecting'}
-            hasQueue={hasQueue}
-            active={group.id === activeGroupId}
-            onPress={() => void playOn(group)}
-          />
-        </View>
-      ))}
+      {rooms.map((group, roomIndex) => {
+        const queue = queues?.find((candidate) => candidate.groupId === group.id);
+        const active = queue
+          ? queue.handle === controlled?.handle
+          : group.id === controlled?.groupId;
+        return (
+          <View key={group.id}>
+            {roomIndex > 0 && <ItemSeparator />}
+            <SonosRoomRow
+              group={group}
+              output={output}
+              queue={queue}
+              checked={queues !== undefined}
+              active={active}
+            />
+          </View>
+        );
+      })}
     </View>
   ));
 }
 
-/**
- * A room. Tapping it moves the queue there; the row then shows the handoff
- * until it settles. The room playing this device's queue is checked, and
- * tapping it again would only restart the queue, so it is inert.
- */
+/** Joining follows the speaker. Replacing sends this device's queue to it. */
 function SonosRoomRow({
   group,
-  handoff,
-  busy,
-  hasQueue,
+  queue,
+  checked,
   active,
-  onPress,
+  output,
 }: {
   group: SonosGroup;
-  handoff: SonosHandoffState | undefined;
-  busy: boolean;
-  hasQueue: boolean;
+  queue?: SonosPlayback;
+  checked: boolean;
   active: boolean;
-  onPress: () => void;
+  output: ReturnType<typeof useSonosOutput>;
 }) {
-  const status = roomStatus(handoff, hasQueue, active);
+  const { handoff, joining, join, hasQueue, playOn } = output;
+  const busy = handoff?.phase === 'connecting' || joining !== undefined;
+  const moving = handoff?.groupId === group.id ? handoff : undefined;
+  const status = roomStatus(moving, hasQueue, active, queue, joining === group.id);
+  const onPress = () => void playOn(group);
+  const choose = () => {
+    if (queue && !hasQueue) return void join(queue);
+    if (!queue && checked) return onPress();
+    Alert.alert(
+      group.name,
+      queue
+        ? 'Join to follow the room’s queue on this device, or replace it with your current queue.'
+        : 'Could not check existing playback. Playing here may replace a queue in this room.',
+      [
+        ...(queue ? [{ text: 'Join Existing Playback', onPress: () => void join(queue) }] : []),
+        ...(hasQueue
+          ? [{ text: 'Replace Room Queue', style: 'destructive' as const, onPress }]
+          : []),
+        { text: 'Cancel', style: 'cancel' },
+      ]
+    );
+  };
   return (
     <OutputRow
       icon={<MaterialCommunityIcons name="speaker" size={22} color={ICON_COLOR} />}
@@ -222,7 +254,7 @@ function SonosRoomRow({
       subtitle={status.text}
       subtitleTone={status.tone}
       trailing={status.trailing}
-      onPress={hasQueue && !busy && !active ? onPress : undefined}
+      onPress={(hasQueue || queue) && !busy && !active ? choose : undefined}
     />
   );
 }
@@ -255,10 +287,29 @@ function GroupInSonosRow() {
 function roomStatus(
   handoff: SonosHandoffState | undefined,
   hasQueue: boolean,
-  active: boolean
+  active: boolean,
+  queue: SonosPlayback | undefined,
+  joining: boolean
 ): { text?: string; tone?: 'error'; trailing?: ReactNode } {
   if (handoff?.phase === 'connecting') {
     return { text: 'Connecting…', trailing: <CancelConnectingButton /> };
+  }
+  if (joining) return { text: 'Joining...', trailing: <Spinner /> };
+  if (active) {
+    return {
+      text: queue?.playbackState === 'PLAYBACK_STATE_PAUSED' ? 'Paused' : 'Playing your queue',
+      trailing: <MaterialIcons name="check" size={20} color={RelistenBlue[300]} />,
+    };
+  }
+  if (queue) {
+    const { artist, title } = queue.occurrence ?? {};
+    const track = [artist, title].filter(Boolean).join(' - ');
+    return {
+      text: [isSonosPlaying(queue) ? 'Playing' : 'Paused', track].filter(Boolean).join(' · '),
+      trailing: (
+        <RelistenText className="pl-3 font-semibold text-relisten-blue-200">Join</RelistenText>
+      ),
+    };
   }
   // A cancelled handoff shows nothing: the listener chose the phone.
   const outcome = handoff?.phase === 'done' ? handoff.outcome : undefined;
@@ -267,12 +318,6 @@ function roomStatus(
   }
   if (outcome?.kind === 'uncertain') {
     return { text: HANDOFF_UNCONFIRMED_MESSAGE, tone: 'error' };
-  }
-  if (active || outcome?.kind === 'playing') {
-    return {
-      text: 'Playing your queue',
-      trailing: <MaterialIcons name="check" size={20} color={RelistenBlue[300]} />,
-    };
   }
   return hasQueue ? {} : { text: 'Play something first, then choose a room.' };
 }

@@ -1,13 +1,14 @@
 import { randomUUID } from 'expo-crypto';
 import { openAuthSessionAsync } from 'expo-web-browser';
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { AppState } from 'react-native';
+import { Alert, AppState } from 'react-native';
 import {
   useAccount,
   useAccountsApiClient,
   useAccountScope,
   useAccountScopeSource,
 } from '@/relisten/accounts/account_context';
+import { playbackSource, PlaybackSource } from '@/relisten/player/shared_state';
 import { useRelistenPlayer } from '@/relisten/player/relisten_player_hooks';
 import { useRelistenPlayerCurrentTrack } from '@/relisten/player/relisten_player_queue_hooks';
 import {
@@ -21,6 +22,8 @@ import {
 } from './sonos_api';
 import { handoffNeedsReconnect, handoffRequest, type SonosHandoffOutcome } from './sonos_handoff';
 import { sonosRoom, useSonosHandoffInFlight } from './sonos_room_store';
+import type { SonosPlayback } from './sonos_playback';
+import { fetchJoinablePlayback } from './sonos_playback_api';
 import { sonosSession } from './sonos_session';
 
 /**
@@ -35,7 +38,7 @@ export type SonosConnection =
   | { kind: 'signedOut' }
   | { kind: 'unavailable' }
   | { kind: 'notLinked' }
-  | { kind: 'linked'; groups: SonosGroup[] | undefined; error?: string }
+  | { kind: 'linked'; groups: SonosGroup[] | undefined; queues?: SonosPlayback[] }
   | { kind: 'error'; message: string };
 
 /**
@@ -55,40 +58,44 @@ export function useSonosOutput() {
   const account = useAccount();
   const api = useAccountsApiClient();
   const scope = useAccountScopeSource();
-  const { generation } = useAccountScope();
+  const capture = useAccountScope();
   const player = useRelistenPlayer();
   const currentTrack = useRelistenPlayerCurrentTrack();
   const signedIn = account.status === 'signedIn';
   const [connection, setConnection] = useState<SonosConnection>({ kind: 'loading' });
   const inFlight = useSonosHandoffInFlight();
-  const [finished, setFinished] = useState<
-    { groupId: string; outcome: SonosHandoffOutcome; generation: number } | undefined
-  >();
+  const [finished, setFinished] = useState<SonosHandoffState>();
   const mounted = useRef(true);
+  const latestRefresh = useRef(0);
+  const [joining, setJoining] = useState<string>();
+
+  const current = useCallback(() => mounted.current && scope.isCurrent(capture), [scope, capture]);
 
   const refresh = useCallback(async () => {
+    const request = ++latestRefresh.current;
+    const latest = () => current() && request === latestRefresh.current;
     if (!signedIn) {
       setConnection({ kind: 'signedOut' });
       return;
     }
 
     try {
-      if (!(await fetchSonosLinked(api))) {
+      const linked = await fetchSonosLinked(api);
+      if (!latest()) return;
+      if (!linked) {
         setConnection({ kind: 'notLinked' });
         return;
       }
-      setConnection((current) =>
-        current.kind === 'linked' ? current : { kind: 'linked', groups: undefined }
-      );
-      const groups = await fetchSonosGroups(api);
+      setConnection({ kind: 'linked', groups: undefined });
+      const [groups, queues] = await Promise.all([
+        fetchSonosGroups(api),
+        fetchJoinablePlayback(api).catch(() => undefined),
+      ]);
+      if (!latest()) return;
       void sonosRoom.refreshPlaybackAfterRoomList(groups);
-      if (mounted.current) {
-        setConnection({ kind: 'linked', groups });
-      }
+      setConnection({ kind: 'linked', groups, queues });
     } catch (error) {
-      if (!mounted.current) {
-        return;
-      }
+      if (!latest()) return;
       if (isSonosUnavailable(error)) {
         setConnection({ kind: 'unavailable' });
       } else if (needsSonosReconnect(error)) {
@@ -97,7 +104,7 @@ export function useSonosOutput() {
         setConnection({ kind: 'error', message: 'Couldn’t reach Sonos.' });
       }
     }
-  }, [api, signedIn]);
+  }, [api, signedIn, current]);
 
   useEffect(() => {
     mounted.current = true;
@@ -109,6 +116,7 @@ export function useSonosOutput() {
     });
     return () => {
       mounted.current = false;
+      latestRefresh.current++;
       subscription.remove();
     };
   }, [refresh]);
@@ -117,13 +125,13 @@ export function useSonosOutput() {
   const connect = useCallback(async () => {
     try {
       await openAuthSessionAsync(await beginSonosConnect(api), SONOS_CALLBACK_URL);
-      if (mounted.current) {
+      if (current()) {
         await refresh();
       }
     } catch {
-      setConnection({ kind: 'error', message: 'Couldn’t start connecting Sonos.' });
+      if (current()) setConnection({ kind: 'error', message: 'Couldn’t start connecting Sonos.' });
     }
-  }, [api, refresh]);
+  }, [api, refresh, current]);
 
   /**
    * Moves the queue to `group` (`SonosSession.moveQueueToRoom`, which also
@@ -133,12 +141,7 @@ export function useSonosOutput() {
   const playOn = useCallback(
     async (group: SonosGroup) => {
       // A sheet rendered for an earlier account can't start a handoff for this one.
-      const capture = scope.capture();
-      if (
-        !capture.isAuthenticated ||
-        capture.generation !== generation ||
-        sonosRoom.getHandoffInFlight()
-      ) {
+      if (!current() || !capture.isAuthenticated || sonosRoom.getHandoffInFlight()) {
         return;
       }
       const request = handoffRequest({
@@ -157,28 +160,47 @@ export function useSonosOutput() {
       // Once the room takes the queue, the store controls it and the session
       // routes the player there, so this phone's controls reach the room.
       const outcome = await sonosSession.moveQueueToRoom(request, group.name);
-      if (!scope.isCurrent(capture)) {
+      if (!current()) {
         return;
       }
       if (handoffNeedsReconnect(outcome)) {
         setConnection({ kind: 'notLinked' });
-      } else if (outcome.kind === 'uncertain' && mounted.current) {
+      } else if (outcome.kind === 'uncertain' || outcome.kind === 'playing') {
         void refresh();
       }
-      if (mounted.current) {
-        setFinished({ groupId: group.id, outcome, generation: capture.generation });
-      }
+      setFinished({ phase: 'done', groupId: group.id, outcome });
     },
-    [generation, player, refresh, scope]
+    [capture, current, player, refresh]
   );
+
+  const join = async (choice: SonosPlayback) => {
+    if (!current() || !capture.isAuthenticated || joining) return;
+    if (playbackSource.lastState() === PlaybackSource.Cast) {
+      Alert.alert('Disconnect Chromecast before joining Sonos.');
+      return;
+    }
+    setFinished(undefined);
+    setJoining(choice.groupId);
+    const joined = await sonosRoom.join(
+      choice,
+      () => current() && playbackSource.lastState() !== PlaybackSource.Cast
+    );
+    if (mounted.current) setJoining(undefined);
+    if (!current()) return;
+    if (!joined) {
+      Alert.alert(
+        'Could not join playback',
+        'Check that this queue is still available in the room.'
+      );
+    }
+    void refresh();
+  };
 
   const hasQueue = currentTrack !== undefined;
 
   const handoff: SonosHandoffState | undefined = inFlight
     ? { groupId: inFlight.groupId, phase: 'connecting' }
-    : finished?.generation === generation
-      ? { groupId: finished.groupId, phase: 'done', outcome: finished.outcome }
-      : undefined;
+    : finished;
 
   return {
     connection,
@@ -187,5 +209,7 @@ export function useSonosOutput() {
     refresh,
     connect,
     playOn,
+    join,
+    joining,
   };
 }

@@ -12,6 +12,7 @@ import {
 } from './sonos_api';
 import { runSonosHandoff, type SonosHandoffOutcome } from './sonos_handoff';
 import {
+  canJoinPlayback,
   isSonosPlaybackLive,
   isSonosPlaying,
   reachedTransport,
@@ -283,6 +284,31 @@ export class SonosRoomStore {
     } catch {
       // The next foreground or Play On tries again.
     }
+  }
+
+  /** Join only the queue the listener saw. A stale selection never starts a handoff. */
+  async join(choice: SonosPlayback, stillWanted: () => boolean): Promise<boolean> {
+    const scope = this.accountScope();
+    if (!scope || this.handoff || !stillWanted()) return false;
+
+    const selection = ++this.selection;
+    const previous = this.currentHandle();
+    const playback = await this.readCandidate(scope, choice.handle);
+    if (
+      selection !== this.selection ||
+      !scope.stillCurrent() ||
+      !stillWanted() ||
+      previous !== this.currentHandle() ||
+      playback === 'gone' ||
+      playback === 'unknown' ||
+      playback.groupId !== choice.groupId ||
+      !canJoinPlayback(playback)
+    ) {
+      return false;
+    }
+
+    this.restore(playback);
+    return true;
   }
 
   /** Takes over the handle a handoff just returned, remembers the room, and reads it. */

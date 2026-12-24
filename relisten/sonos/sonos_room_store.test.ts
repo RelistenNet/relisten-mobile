@@ -13,24 +13,15 @@ vi.mock('expo-crypto', () => ({
 vi.mock('@react-native-async-storage/async-storage', () => ({ default: {} }));
 
 import { AccountsApiError } from '@/relisten/accounts/api/accounts_api_client';
+import { fetchJoinablePlayback } from './sonos_playback_api';
 import { handoffRequest } from './sonos_handoff';
 import { nextSonosRepeatMode } from './sonos_playback';
 import { roomRepeatOf, SonosRoomStore, sonosRoomName } from './sonos_room_store';
-import { FakeUserService, HANDLE_UUID, lost } from './testing/fake_user_service';
+import { fakeRoomMemory, FakeUserService, HANDLE_UUID, lost } from './testing/fake_user_service';
 
 function store(rememberedRoom?: string) {
   const server = new FakeUserService();
-  let pending: string | undefined;
-  const rooms = {
-    loadPending: async () => pending,
-    savePending: async (_account: string, id: string | undefined) => {
-      pending = id;
-    },
-    load: vi.fn(async () => rememberedRoom),
-    save: vi.fn(async (_account: string, handle: string | undefined) => {
-      rememberedRoom = handle;
-    }),
-  };
+  const rooms = fakeRoomMemory(rememberedRoom);
   const remote = new SonosRoomStore(
     { wait: () => Promise.resolve(), confirmIntervalMs: 0, confirmAttempts: 3 },
     rooms
@@ -908,6 +899,16 @@ describe('SonosRoomStore', () => {
 
       expect(remote.getContact().lastInUseAt).toBe(NOW + 60_000);
     });
+  });
+
+  it('does not replace playback if another queue takes over before joining', async () => {
+    const { remote, server } = store();
+    const [choice] = await fetchJoinablePlayback(server as never);
+    server.room.status = 'evicted';
+
+    expect(await remote.join(choice, () => true)).toBe(false);
+    expect(remote.getState()).toEqual({ kind: 'none' });
+    expect(server.sent.every(({ method }) => method === 'GET')).toBe(true);
   });
 
   describe('the room this device chose', () => {

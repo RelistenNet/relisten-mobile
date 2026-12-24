@@ -40,7 +40,7 @@ export class FakeUserService {
   private readonly failures: { route: string; error: Error }[] = [];
   private readonly holds: { route: string; release?: () => void; held: Promise<void> }[] = [];
   private readonly appliedCommands = new Set<string>();
-  private clock = Date.parse('2026-11-20T06:00:00Z');
+  private clock = Date.now();
 
   request = vi.fn(async (path: string, init: { method?: string; body?: string } = {}) => {
     const method = init.method ?? 'GET';
@@ -101,6 +101,9 @@ export class FakeUserService {
   private answer(method: string, path: string, body: Record<string, unknown> | undefined) {
     const room = this.room;
     const base = `/v1/integrations/sonos/playback/${room.handle}`;
+    if (method === 'GET' && path === '/v1/integrations/sonos/playback') {
+      return room.status === 'active' ? [this.playback()] : [];
+    }
     if (method === 'GET' && path === base) {
       return this.playback();
     }
@@ -133,7 +136,7 @@ export class FakeUserService {
 
   private playback() {
     const room = this.room;
-    this.clock += 1000;
+    this.clock = Math.max(this.clock + 1, Date.now());
     const index = room.queue.entries.findIndex((entry) => entry.occurrenceId === room.occurrenceId);
     return {
       playback_handle: room.handle,
@@ -243,3 +246,17 @@ export const HANDLE_UUID = '00000000-0000-4000-8000-000000000001';
 
 /** A response that never arrived; the client may send the same request again. */
 export const lost = () => new AccountsApiError('Offline', null, null, true);
+
+export function fakeRoomMemory(rememberedRoom?: string) {
+  let pending: string | undefined;
+  return {
+    loadPending: async () => pending,
+    savePending: async (_account: string, id: string | undefined) => {
+      pending = id;
+    },
+    load: vi.fn(async () => rememberedRoom),
+    save: vi.fn(async (_account: string, handle: string | undefined) => {
+      rememberedRoom = handle;
+    }),
+  };
+}

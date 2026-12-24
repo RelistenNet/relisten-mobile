@@ -70,7 +70,14 @@ import type { SonosHandoffRequest } from './sonos_api';
 import type { SonosHandoffOutcome } from './sonos_handoff';
 import type { SonosPlayback, SonosQueueEntry, SonosTransport } from './sonos_playback';
 import { queueTracksForRoom, type RoomQueueTracks } from './sonos_queue_tracks';
-import type { RoomLeftBehind, SonosRoomChoice, SonosRoomState } from './sonos_room_store';
+import { fetchJoinablePlayback } from './sonos_playback_api';
+import { fakeRoomMemory, FakeUserService } from './testing/fake_user_service';
+import {
+  SonosRoomStore,
+  type RoomLeftBehind,
+  type SonosRoomChoice,
+  type SonosRoomState,
+} from './sonos_room_store';
 import { SonosRemoteOutput } from './sonos_remote_output';
 import { NETWORK_LOSS_GRACE_MS, SonosSession } from './sonos_session';
 import { STALE_ROOM_MS } from './sonos_where_to_play';
@@ -352,6 +359,38 @@ describe('SonosSession', () => {
     catalog.push(added);
     return added;
   }
+
+  it.each([true, false])(
+    'joins a queue from another device without changing playback (paused %s)',
+    async (paused) => {
+      stop();
+      const server = new FakeUserService();
+      const store = new SonosRoomStore(undefined, fakeRoomMemory());
+      store.bind(server as never, () => true, 'user-1');
+      session = new SonosSession(player, store, ask);
+      stop = session.start(buildRoomQueue);
+      const other = [addedElsewhere('Scarlet'), addedElsewhere('Fire')];
+      server.room.queue.entries = other.map(entry);
+      server.room.occurrenceId = other[0].identifier;
+      const [choice] = await fetchJoinablePlayback(server as never);
+
+      // The speaker advanced while the sheet was open.
+      server.room.occurrenceId = other[1].identifier;
+      server.room.positionMillis = 73_000;
+      server.room.playbackState = paused ? 'PLAYBACK_STATE_PAUSED' : 'PLAYBACK_STATE_PLAYING';
+      expect(await store.join(choice, () => true)).toBe(true);
+      await settle();
+
+      expect(player.queue.orderedTracks).toEqual(other);
+      expect(player.queue.currentTrack).toBe(other[1]);
+      expect(player.progress?.elapsed).toBe(73);
+      expect(player.state).toBe(
+        paused ? RelistenPlaybackState.Paused : RelistenPlaybackState.Playing
+      );
+      expect(server.sent.every(({ method }) => method === 'GET')).toBe(true);
+      expect(mocks.native.play).not.toHaveBeenCalled();
+    }
+  );
 
   describe('on the lock screen', () => {
     const lockScreen = { supportsRemoteOutput: true, setRemoteOutput: vi.fn() };
@@ -1169,6 +1208,21 @@ describe('SonosSession', () => {
   });
 
   describe('recordings the phone can’t find', () => {
+    it('leaves an unfamiliar room queue intact when an upcoming track cannot be resolved', async () => {
+      const gone = addedElsewhere('Gone');
+      room.queue = { version: 1, entries: [...tracks.map(entry), entry(gone)] };
+      buildRoomQueue.mockResolvedValueOnce({
+        kind: 'unavailable',
+        occurrenceIds: [gone.identifier],
+      });
+
+      room.plays(tracks[0].identifier);
+      await settle();
+
+      expect(room.saveQueue).not.toHaveBeenCalled();
+      expect(room.queue.entries).toEqual([...tracks.map(entry), entry(gone)]);
+    });
+
     it('removes upcoming tracks the catalog says are gone, from both queues', async () => {
       room.plays(tracks[0].identifier);
       await settle();
