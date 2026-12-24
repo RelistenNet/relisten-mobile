@@ -997,9 +997,7 @@ export class SonosSession {
       playingIndex >= 0 &&
       queue.entries.every((entry, index) => !gone.has(entry.occurrenceId) || index > playingIndex);
 
-    // A first read may be joining another device's queue. Until this phone
-    // has followed it, a catalog miss must not edit what the speaker plays.
-    if (!goneAreAllUpcoming || !this.currentBaseline(handle)) {
+    if (!goneAreAllUpcoming) {
       this.waitBeforeFollowing(handle, queue, UNTIL_THE_QUEUE_CHANGES);
       showToast('The room’s queue has a track that’s no longer available, so it can’t be shown.', {
         tone: 'warning',

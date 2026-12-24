@@ -1208,19 +1208,22 @@ describe('SonosSession', () => {
   });
 
   describe('recordings the phone can’t find', () => {
-    it('leaves an unfamiliar room queue intact when an upcoming track cannot be resolved', async () => {
+    it('shows a newly joined queue after removing an unavailable upcoming track', async () => {
+      const playing = addedElsewhere('Scarlet');
       const gone = addedElsewhere('Gone');
-      room.queue = { version: 1, entries: [...tracks.map(entry), entry(gone)] };
+      const next = addedElsewhere('Fire');
+      room.queue = { version: 1, entries: [playing, gone, next].map(entry) };
       buildRoomQueue.mockResolvedValueOnce({
         kind: 'unavailable',
         occurrenceIds: [gone.identifier],
       });
 
-      room.plays(tracks[0].identifier);
+      room.plays(playing.identifier);
       await settle();
 
-      expect(room.saveQueue).not.toHaveBeenCalled();
-      expect(room.queue.entries).toEqual([...tracks.map(entry), entry(gone)]);
+      expect(player.queue.orderedTracks).toEqual([playing, next]);
+      expect(player.queue.currentTrack).toBe(playing);
+      expect(room.queue.entries).toEqual([playing, next].map(entry));
     });
 
     it('removes upcoming tracks the catalog says are gone, from both queues', async () => {
