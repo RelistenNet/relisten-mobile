@@ -1,3 +1,4 @@
+import { showVenueName, showVenueLocation } from '@/relisten/components/venue_presenters';
 import {
   clipDuration,
   isContinuous,
@@ -143,7 +144,7 @@ export class PlayerQueueTrack {
   static fromSourceTrack(sourceTrack: SourceTrack, identifier?: string) {
     const artist = sourceTrack.artist;
     const source = sourceTrack.source;
-    const venue = sourceTrack.show.venue;
+    const venueName = showVenueName(sourceTrack.show);
 
     // The show's artwork, the same URL the User Service gives a Sonos room,
     // so the phone, the lock screen, Cast and Sonos all show the same image.
@@ -152,11 +153,11 @@ export class PlayerQueueTrack {
     const track = new PlayerQueueTrack(
       sourceTrack,
       sourceTrack.title,
-      [artist.name, source.displayDate, venue?.name].filter((part) => !!part).join(' • ') || '',
-      [artist.name, source.displayDate, venue?.name, venue?.location]
+      [artist.name, source.displayDate, venueName].filter((part) => !!part).join(' • ') || '',
+      [artist.name, source.displayDate, venueName, showVenueLocation(sourceTrack.show)]
         .filter((part) => !!part)
         .join(' • ') || '',
-      [source.displayDate, venue?.name].filter((part) => !!part).join(' • ') || '',
+      [source.displayDate, venueName].filter((part) => !!part).join(' • ') || '',
       albumArtUrl
     );
     if (identifier !== undefined) {

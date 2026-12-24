@@ -1,3 +1,4 @@
+import { showVenueName } from '@/relisten/components/venue_presenters';
 import { useAccount, useAccountScope } from '@/relisten/accounts/account_context';
 import {
   usePlaylistsEnabled,
@@ -349,7 +350,7 @@ function RecentlyPlayedShows() {
             <SidebarRow
               key={entry.show.uuid}
               title={entry.show.displayDate}
-              subtitle={[entry.artist.name, entry.show.venue?.name].filter(Boolean).join(' · ')}
+              subtitle={[entry.artist.name, showVenueName(entry.show)].filter(Boolean).join(' · ')}
               selected={pathname.includes(`/show/${entry.show.uuid}`)}
               href={{
                 pathname:

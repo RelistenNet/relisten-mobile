@@ -1,7 +1,8 @@
 import { ListLoadingIndicator } from '@/relisten/components/list_loading_indicator';
 import { TrackSelectionToolbar } from '@/relisten/components/header_buttons';
 import { usePlaylistsEnabled } from '@/relisten/feature_gates/playlists_gate';
-import { showVenueName, showVenueRoute } from '@/relisten/util/venue_route';
+import { showVenueName, showVenueLocation } from '@/relisten/components/venue_presenters';
+import { showVenueRoute } from '@/relisten/util/venue_route';
 import { ItemSeparator } from '@/relisten/components/item_separator';
 import { trackIdForSourceTrack } from '@/relisten/playlists/playlist_hooks';
 import { openAddToPlaylist } from '@/relisten/playlists/ui/playlist_navigation';
@@ -56,7 +57,6 @@ import {
   SourceTrackOfflineInfoType,
 } from '@/relisten/realm/models/source_track_offline_info';
 import { useShowPageFavorite } from '@/relisten/library/favorite_hooks';
-import { normalizedVenueLocation } from '@/relisten/components/venue_presenters';
 
 const logger = log.extend('source screen');
 
@@ -66,6 +66,16 @@ function getQueueableSourceTracks(source: Source, downloadedOnly: boolean) {
 
 function sourceHasDownloadableTrack(source: Source) {
   return source.allSourceTracks().some((track) => track.supportsOfflineDownload());
+}
+
+function shareShow(show: Show, source: Source) {
+  const artist = show.artist;
+  const [year, month, day] = show.displayDate.split('-');
+  const url = `https://relisten.net/${artist.slug}/${year}/${month}/${day}?source=${source.uuid}`;
+  void Share.share({
+    message: `Check out ${show.displayDate} (${showVenueName(show) ?? ''}) by ${artist.name} on @relistenapp${Platform.OS === 'ios' ? '' : `: ${url}`}`,
+    url,
+  });
 }
 
 export default function Page() {
@@ -177,20 +187,6 @@ export default function Page() {
     setIsRemovingDownloads(false);
   };
 
-  const shareShow = () => {
-    if (!show || !selectedSource) {
-      return;
-    }
-
-    const [year, month, day] = selectedSource.displayDate.split('-');
-    const url = `https://relisten.net/${artist?.slug}/${year}/${month}/${day}?source=${selectedSource.uuid}`;
-
-    void Share.share({
-      message: `Check out ${show.displayDate} (${show.venue?.name ?? ''}) by ${artist?.name} on @relistenapp${Platform.OS === 'ios' ? '' : `: ${url}`}`,
-      url,
-    });
-  };
-
   const playEntireShow = () => {
     playShow(
       selectedSource ? getQueueableSourceTracks(selectedSource, downloadedOnly)[0] : undefined
@@ -287,7 +283,7 @@ export default function Page() {
           onPlay={playEntireShow}
           onRemoveDownloads={confirmRemoveDownloads}
           onSelectTracks={() => setSelectedTrackUuids(new Set())}
-          onShare={shareShow}
+          onShare={() => shareShow(show, selectedSource)}
           onSwitchSource={switchSource}
         />
       )}
@@ -435,8 +431,7 @@ export const SourceHeader = ({
   const groupSegment = useGroupSegment();
   const { fontScale } = useWindowDimensions();
   const displayVenueName = showVenueName(show);
-  const displayVenueLocation =
-    show.venue?.location ?? normalizedVenueLocation(show.artistVenue?.venue);
+  const displayVenueLocation = showVenueLocation(show);
 
   const pushVenue = () => {
     const venueRoute = showVenueRoute(show, groupSegment);
@@ -524,14 +519,7 @@ export const SourceHeader = ({
           hitSlop={sourceActionHitSlop}
           textClassName="text-l"
           accessibilityLabel="Share show"
-          onPress={() => {
-            const [year, month, day] = show.displayDate.split('-');
-            const url = `https://relisten.net/${artist?.slug}/${year}/${month}/${day}?source=${source.uuid}`;
-            Share.share({
-              message: `Check out ${show.displayDate} (${show.venue?.name ?? ''}) by ${artist?.name} on @relistenapp${Platform.OS === 'ios' ? '' : `: ${url}`}`,
-              url: url,
-            }).then(() => {});
-          }}
+          onPress={() => shareShow(show, source)}
         >
           <MaterialIcons name="ios-share" size={20 * fontScale} />
         </RelistenButton>

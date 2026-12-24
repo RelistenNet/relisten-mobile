@@ -1,3 +1,4 @@
+import { showVenueName, showVenueLocation } from '@/relisten/components/venue_presenters';
 import type {
   LiveSummaryResource,
   LiveSummaryShowResource,
@@ -136,8 +137,8 @@ function liveShow<TArtist>(
     showUuid,
     sourceUuid,
     displayDate: entry.show.display_date,
-    venueName: entry.show.imported_venue?.name ?? undefined,
-    venueLocation: entry.show.imported_venue?.location ?? undefined,
+    venueName: showVenueName(entry.show),
+    venueLocation: showVenueLocation(entry.show) || undefined,
     listeners: estimateListeners(entry.listened_seconds, windowMinutes),
     nowPlaying:
       track && trackUuid && trackSourceUuid ? { title: track.title, trackUuid } : undefined,

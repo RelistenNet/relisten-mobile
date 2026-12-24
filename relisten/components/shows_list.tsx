@@ -40,7 +40,11 @@ import {
   useShowHasOfflineTracks,
 } from '@/relisten/realm/root_services';
 import { useFavorite } from '@/relisten/library/favorite_hooks';
-import { showVenueLabel, showVenueLocation, showVenueName } from '@/relisten/util/venue_route';
+import {
+  showVenueLabel,
+  showVenueLocation,
+  showVenueName,
+} from '@/relisten/components/venue_presenters';
 
 interface ShowListItemProps {
   show: Show;
@@ -362,6 +366,8 @@ export function useShowFilters(
           return (
             searchForSubstring(show.displayDate, search) ||
             searchForSubstring(showVenueName(show), search) ||
+            searchForSubstring(show.artistVenue?.venue.name, search) ||
+            searchForSubstring(show.venue?.name, search) ||
             searchForSubstring(showVenueLocation(show), search) ||
             searchForSubstring(show.venue?.pastNames, search) ||
             searchForSubstring(show.artist.name.toLowerCase(), search)

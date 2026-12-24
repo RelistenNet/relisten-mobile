@@ -1,3 +1,8 @@
+import {
+  showVenueName,
+  showVenueLocation,
+  showVenueLabel,
+} from '@/relisten/components/venue_presenters';
 import { useShareTrack } from './share_track';
 import { RelistenPlaybackState } from '@/modules/relisten-audio-player';
 import { RelistenText } from '@/relisten/components/relisten_text';
@@ -55,14 +60,17 @@ function ShowIdentity({ visualizerActive, width }: { visualizerActive: boolean; 
   }
 
   const show = currentTrack.show;
-  const venue = show.venue;
+  const venueName = showVenueName(show);
+  const location = showVenueLocation(show);
   const { day, month, year } = playerPosterDate(show.displayDate);
   const posterScale = Math.min(Math.max(width / 402, 0.82), 1.12);
 
   return (
     <View
       accessible
-      accessibilityLabel={`${currentTrack.artist.name}, ${show.displayDate}${venue ? `, ${venue.name}, ${venue.location}` : ''}`}
+      accessibilityLabel={[currentTrack.artist.name, show.displayDate, venueName, location]
+        .filter(Boolean)
+        .join(', ')}
       className="w-full items-center"
     >
       <View
@@ -111,7 +119,7 @@ function ShowIdentity({ visualizerActive, width }: { visualizerActive: boolean; 
           </RelistenText>
         </View>
 
-        {venue && (
+        {venueName && (
           <View className="mt-0.5 w-full items-center">
             <View className="w-full flex-row items-center gap-4 px-7">
               <View className="h-px min-w-[16px] flex-1 bg-relisten-blue-700/60" />
@@ -126,7 +134,7 @@ function ShowIdentity({ visualizerActive, width }: { visualizerActive: boolean; 
                   maxWidth: '78%',
                 }}
               >
-                {venue.name}
+                {venueName}
               </RelistenText>
               <View className="h-px min-w-[16px] flex-1 bg-relisten-blue-700/60" />
             </View>
@@ -141,7 +149,7 @@ function ShowIdentity({ visualizerActive, width }: { visualizerActive: boolean; 
                 letterSpacing: 3 * posterScale,
               }}
             >
-              {venue.location}
+              {location}
             </RelistenText>
           </View>
         )}
@@ -169,13 +177,13 @@ function CurrentTrackInfo({ headingRef }: { headingRef?: Ref<ViewInstance> }) {
     return null;
   }
 
+  const venueLabel = showVenueLabel(show, ' · ');
   const accessibilityLabel = [
     'Now Playing',
     track.title,
     artist.name,
     playerDisplayDate(show.displayDate),
-    show.venue?.name,
-    show.venue?.location,
+    venueLabel,
   ]
     .filter(Boolean)
     .join(', ');
@@ -236,12 +244,12 @@ function CurrentTrackInfo({ headingRef }: { headingRef?: Ref<ViewInstance> }) {
           {artist.name}
           {isAccessibilityLayout ? ` · ${playerDisplayDate(show.displayDate)}` : ''}
         </RelistenText>
-        {show.venue ? (
+        {venueLabel ? (
           <RelistenText
             className="mt-0.5 text-base text-gray-400"
             numberOfLines={fontScale < 1.4 ? 1 : undefined}
           >
-            {show.venue.name} · {show.venue.location}
+            {venueLabel}
           </RelistenText>
         ) : null}
       </View>

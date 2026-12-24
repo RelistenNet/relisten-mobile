@@ -299,7 +299,7 @@ function computeVenues(plays: readonly RewindPlay[]) {
     }
     const venue = venues.get(play.venue.key) ?? {
       key: play.venue.key,
-      name: play.venue.name,
+      name: play.venue.canonicalName ?? play.venue.name,
       location: play.venue.location,
       plays: 0,
       shows: 0,

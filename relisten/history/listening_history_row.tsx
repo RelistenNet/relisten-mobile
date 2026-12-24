@@ -1,3 +1,4 @@
+import { showVenueLabel } from '@/relisten/components/venue_presenters';
 import { TrackDuration } from '@/relisten/components/track_duration';
 import { Ionicons } from '@expo/vector-icons';
 import { type HistorySelection } from '@/relisten/history/history_selection';
@@ -22,15 +23,13 @@ export function ListeningHistoryRow({
   onStartSelection,
 }: ListeningHistoryRowProps) {
   const sourceTrack = entry.sourceTrack;
-  const venue = sourceTrack.show.venue;
   const goToShow = useGoToShow();
   const viewShow = () => goToShow(sourceTrack);
   const accessibilityLabel = [
     `View show for ${sourceTrack.title}`,
     sourceTrack.artist.name,
     sourceTrack.show.displayDate,
-    venue?.name,
-    venue?.location,
+    showVenueLabel(sourceTrack.show),
     `played at ${entry.playbackStartedAt.toLocaleString()}`,
   ]
     .filter(Boolean)

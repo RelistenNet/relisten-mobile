@@ -19,7 +19,7 @@ import {
 } from '@/relisten/components/source/source_components';
 import { usePlayerBottomScrollViewProps } from '@/relisten/player/ui/player_bar_layout';
 import { useFullShowWithSelectedSource } from '@/relisten/realm/models/show_repo';
-import { showVenueLabel } from '@/relisten/util/venue_route';
+import { showVenueLabel } from '@/relisten/components/venue_presenters';
 
 function Section({ title, children }: PropsWithChildren<{ title: string }>) {
   return (

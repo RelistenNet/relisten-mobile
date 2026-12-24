@@ -18,7 +18,11 @@ import type {
 import { setCatalogFavorite, favoriteTargetForCatalogId } from './favorite_catalog_target';
 import { FavoriteMembershipProjection } from './favorite_membership_projection';
 import { UserFavorite } from '@/relisten/realm/models/library/user_favorite';
-import { NormalizedVenue, NormalizedVenueName } from '@/relisten/realm/models/catalog';
+import {
+  NormalizedVenue,
+  NormalizedVenueName,
+  VenueNamePeriod,
+} from '@/relisten/realm/models/catalog';
 import { FavoriteRepository } from './favorite_repository';
 import { useFavorite, useShowPageFavorite } from './favorite_hooks';
 import { FAVORITE_REALM_MODELS, FavoriteMutation } from '@/relisten/realm/models/library';
@@ -92,6 +96,7 @@ describe('FavoriteMembershipProjection canonical targets', () => {
         CatalogRedirect,
         NormalizedVenue,
         NormalizedVenueName,
+        VenueNamePeriod,
         { name: 'Artist', primaryKey: 'uuid', properties: { uuid: 'string' } },
         {
           name: 'Show',

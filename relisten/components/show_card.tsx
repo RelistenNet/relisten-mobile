@@ -1,3 +1,4 @@
+import { showVenueName, showVenueLocation } from '@/relisten/components/venue_presenters';
 import { useReducedMotion } from 'react-native-reanimated';
 import { RelistenText } from '@/relisten/components/relisten_text';
 import { Show } from '@/relisten/realm/models/show';
@@ -127,17 +128,10 @@ export function ShowCard({
   sourceUuid?: string;
   showArtist?: boolean;
 } & ViewProps) {
-  const details: string[] = [];
-
-  if (show.venue) {
-    if (show.venue.name) {
-      details.push(show.venue.name.trim());
-    }
-
-    if (show.venue.location) {
-      details.push(show.venue.location.trim());
-    }
-  } else {
+  const details = [showVenueName(show)?.trim(), showVenueLocation(show)?.trim()].filter(
+    (line): line is string => !!line
+  );
+  if (!details.length) {
     details.push('Venue Unknown');
   }
 

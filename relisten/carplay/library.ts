@@ -1,3 +1,4 @@
+import { formatShowDetail } from './show_formatters';
 import { playlistsEnabled } from '@/relisten/feature_gates/playlists_gate';
 import {
   canAccessPlaylist,
@@ -287,12 +288,6 @@ export function createRecentTemplate(ctx: RelistenCarPlayContext): ListTemplate 
 }
 
 function formatLibraryShowDetail(ctx: RelistenCarPlayContext, show: Show) {
-  const venue = show.venue?.name;
-  const location = show.venue?.location;
-  const locationText = [venue, location].filter(Boolean).join(' • ');
   const offline = ctx.libraryIndex.showHasOfflineTracks(show.uuid) ? 'Offline' : undefined;
-  const rating = show.avgRating ? `${show.humanizedAvgRating()}★` : undefined;
-  const duration = show.avgDuration ? show.humanizedAvgDuration() : undefined;
-
-  return [locationText, rating, duration, offline].filter(Boolean).join(' • ');
+  return [formatShowDetail(show), offline].filter(Boolean).join(' • ');
 }

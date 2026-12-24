@@ -331,6 +331,8 @@ function applyNormalizedVenue(realm: Realm, resource: VenueResource) {
       longitude: resource.longitude,
       coordinatePrecision: resource.coordinate_precision,
       names: resource.names,
+      // Older responses lack history. Only an explicit empty list clears a cached timeline.
+      ...(resource.name_periods && { namePeriods: resource.name_periods }),
     } as unknown as Realm.Unmanaged<NormalizedVenue>,
     Realm.UpdateMode.Modified
   );

@@ -37,6 +37,19 @@ const part = (ordinal: number, songId?: string): RewindPart => ({
   songName: songId ? songId.toUpperCase() : undefined,
 });
 
+it('ranks one venue across eras while showing the name from each concert', () => {
+  const venue = { key: 'albany', canonicalName: 'MVP Arena' };
+  const stats = computeRewind(2026, [
+    play('2026-03-01T20:00:00', { venue: { ...venue, name: 'Knickerbocker Arena' } }),
+    play('2026-03-02T20:00:00', { venue: { ...venue, name: 'Pepsi Arena' } }),
+  ]);
+  expect(stats.topShows.map((show) => show.venueName).sort()).toEqual([
+    'Knickerbocker Arena',
+    'Pepsi Arena',
+  ]);
+  expect(stats.venues.top).toMatchObject([{ name: 'MVP Arena', shows: 2 }]);
+});
+
 describe('setlist', () => {
   it('credits every song in a multi-part track', () => {
     const stats = computeRewind(2026, [

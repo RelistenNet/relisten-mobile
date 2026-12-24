@@ -28,7 +28,11 @@ import {
   PopularityWindow,
   PopularityWindows,
 } from '@/relisten/realm/models/popularity';
-import { CATALOG_REALM_MODELS } from '@/relisten/realm/models/catalog';
+import {
+  ArtistVenue,
+  CATALOG_REALM_MODELS,
+  NormalizedVenue,
+} from '@/relisten/realm/models/catalog';
 import { searchLocal } from './search_local';
 
 const TEST_REALM_PATH = '/tmp/relisten-search-local-test.realm';
@@ -205,6 +209,33 @@ describe('searchLocal', () => {
         (show) => show.uuid
       )
     ).toEqual(['show-2022']);
+  });
+
+  it('finds downloads by the name on the concert and the venue page', () => {
+    realm.write(() => {
+      const seeded = seedShow();
+      addTrack(seeded, 'creek', 'Creek', SourceTrackOfflineInfoStatus.Succeeded);
+      const venue = realm.create(NormalizedVenue, {
+        id: 'venue_1',
+        name: 'Current Hall',
+        kind: 'room',
+        globalShowCount: 1,
+        namePeriods: [{ name: 'Old Hall', valid_from: null, valid_to: '2023-01-01' }],
+      });
+      seeded.show.artistVenue = realm.create(ArtistVenue, {
+        id: 'artist_venue_1',
+        artistUuid: seeded.artist.uuid,
+        venueId: venue.id,
+        venue,
+        artistShowCount: 1,
+        createdAt: now,
+        updatedAt: now,
+      });
+    });
+    for (const name of ['old hall', 'current hall']) {
+      const matches = searchLocal(realm, name, { includePlaylists: false, libraryUserId: null });
+      expect(matches.shows.map((show) => show.uuid)).toEqual(['show-2022']);
+    }
   });
 
   it('leaves out an artist and show with nothing downloaded', () => {

@@ -11,7 +11,8 @@ import {
   type RelistenTabGroupSegment,
   useGroupSegment,
 } from '@/relisten/util/routes';
-import { showVenueName, showVenueRoute } from '@/relisten/util/venue_route';
+import { showVenueName } from '@/relisten/components/venue_presenters';
+import { showVenueRoute } from '@/relisten/util/venue_route';
 import { router, useSegments } from 'expo-router';
 import { type ReactNode, useCallback, useMemo, useRef } from 'react';
 import { Platform, Pressable, View } from 'react-native';

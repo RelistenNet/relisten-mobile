@@ -19,7 +19,7 @@ import type { Source } from '@/relisten/realm/models/source';
 import type { SourceTrack } from '@/relisten/realm/models/source_track';
 import { useRealm } from '@/relisten/realm/schema';
 import type { RelistenTabGroupSegment } from '@/relisten/util/routes';
-import { showVenueName } from '@/relisten/util/venue_route';
+import { showVenueName } from '@/relisten/components/venue_presenters';
 import { focusSetlistTracks } from '../add_tracks_focus';
 import { sourceHref } from '../search_routes';
 import { useAddTracks } from './add_tracks_context';
@@ -163,7 +163,7 @@ function SourceSummary({
   source,
   onOtherRecordings,
 }: {
-  show: { displayDate: string; sourceCount: number } & Parameters<typeof showVenueName>[0];
+  show: Show;
   source: Source;
   onOtherRecordings: () => void;
 }) {
