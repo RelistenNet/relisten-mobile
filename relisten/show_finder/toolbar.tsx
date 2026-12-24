@@ -69,9 +69,10 @@ export function Toolbar({
                 key={rule.key}
                 selected
                 onPress={() => edit(rule)}
+                icon="edit"
                 accessibilityLabel={'Edit ' + ruleLabel(rule, labels)}
               >
-                {ruleLabel(rule, labels, true)} {'\u2304'}
+                {ruleLabel(rule, labels, true)}
               </FilterChip>
             ))}
             {filters.map(({ key, label, remove }) => (
@@ -79,9 +80,10 @@ export function Toolbar({
                 selected
                 key={key}
                 onPress={() => submit(remove())}
+                icon="close"
                 accessibilityLabel={'Remove ' + label}
               >
-                {label} {'\u00d7'}
+                {label}
               </FilterChip>
             ))}
           </FilterStrip>

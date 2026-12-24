@@ -1,3 +1,4 @@
+import { MaterialIcons } from '@expo/vector-icons';
 import type { PropsWithChildren } from 'react';
 import { Pressable } from 'react-native';
 import { RelistenText } from '../relisten_text';
@@ -8,10 +9,12 @@ export function FilterChip({
   selected,
   onPress,
   accessibilityLabel,
+  icon,
 }: PropsWithChildren<{
   selected?: boolean;
   onPress: () => void;
   accessibilityLabel?: string;
+  icon?: 'edit' | 'close';
 }>) {
   return (
     <Pressable
@@ -26,7 +29,8 @@ export function FilterChip({
       accessibilityState={{ selected }}
       onPress={onPress}
     >
-      <RelistenText className="text-base font-bold">{children}</RelistenText>
+      <RelistenText className="shrink text-base font-bold">{children}</RelistenText>
+      {icon && <MaterialIcons name={icon} size={16} color="white" style={{ marginLeft: 5 }} />}
     </Pressable>
   );
 }

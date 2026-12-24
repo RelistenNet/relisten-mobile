@@ -129,10 +129,11 @@ export function Filters({
               <FilterChip
                 key={key}
                 selected
+                icon="close"
                 accessibilityLabel={'Remove filter ' + label}
                 onPress={() => setDraft(remove())}
               >
-                {label} {'\u00d7'}
+                {label}
               </FilterChip>
             ))}
           </View>

@@ -5,6 +5,7 @@ import { FlatList, Pressable, View, TextInput, type TextInputInstance } from 're
 import { FinderSheet } from './sheet';
 import { RelistenText as Text } from '@/relisten/components/relisten_text';
 import { MaterialIcons } from '@expo/vector-icons';
+import { RelistenBlue } from '@/relisten/relisten_blue';
 
 export interface Choice<T extends string = string> {
   id: T;
@@ -76,10 +77,20 @@ export function ChoicePicker<T extends string>({
             accessibilityRole="button"
             onPress={() => onPick(item)}
             accessibilityLabel={[item.name, item.detail].filter(Boolean).join(', ')}
-            className="flex-row items-center gap-3 border-b border-white/10 px-4 py-4 active:bg-relisten-blue-800"
           >
-            <Text className="flex-1 font-semibold">{item.name}</Text>
-            <Text className="max-w-[48%] text-right text-sm text-gray-300">{item.detail}</Text>
+            {({ pressed }) => (
+              <View
+                className="flex-row items-center border-b border-white/10 px-4 py-2"
+                style={{
+                  minHeight: 48,
+                  gap: 12,
+                  backgroundColor: pressed ? RelistenBlue[800] : RelistenBlue[900],
+                }}
+              >
+                <Text className="flex-1 font-semibold">{item.name}</Text>
+                <Text className="max-w-[48%] text-right text-sm text-gray-300">{item.detail}</Text>
+              </View>
+            )}
           </Pressable>
         )}
       />
