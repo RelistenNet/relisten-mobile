@@ -15,7 +15,7 @@ import { openPlaylistSelection } from '@/relisten/playlists/ui/playlist_selectio
 import { useRealm } from '@/relisten/realm/schema';
 import { trackDuration } from '@/relisten/util/duration';
 import { Sheet } from './form';
-import { reportFinder } from './rollout';
+import { reportFinder } from './events';
 import type { FinderRow } from './use_results';
 
 type Preview = NonNullable<Awaited<ReturnType<typeof resolvePlaylistFiles>>>;

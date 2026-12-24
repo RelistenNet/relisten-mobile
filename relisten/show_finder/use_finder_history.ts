@@ -8,7 +8,7 @@ export function restore(query: FinderQuery): FinderQuery {
   return query.sort?.by === 'random' ? { ...query, seed: String(Date.now()) } : query;
 }
 
-export function useFinderHistory(artistUuid: string, discovery: boolean) {
+export function useFinderHistory(artistUuid: string) {
   const { scopeId } = useAccountScope();
   const storageKey = 'show-finder:v1:' + scopeId + ':' + artistUuid;
   const [recent, setRecent] = useState<RecentSearch[]>([]);
@@ -17,7 +17,7 @@ export function useFinderHistory(artistUuid: string, discovery: boolean) {
   useEffect(() => {
     let current = true;
     void AsyncStorage.getItem(storageKey)
-      .then((raw) => readHistory(raw, discovery))
+      .then((raw) => readHistory(raw))
       .catch(() => [])
       .then((saved) => {
         if (!current) return;
@@ -27,7 +27,7 @@ export function useFinderHistory(artistUuid: string, discovery: boolean) {
     return () => {
       current = false;
     };
-  }, [storageKey, discovery]);
+  }, [storageKey]);
 
   function persist(entries: RecentSearch[]) {
     setRecent(entries);

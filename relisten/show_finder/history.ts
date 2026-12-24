@@ -6,7 +6,7 @@ export interface RecentSearch {
   labels: Record<string, string>;
 }
 
-export function readHistory(value: string | null, discovery: boolean): RecentSearch[] {
+export function readHistory(value: string | null): RecentSearch[] {
   if (!value) return [];
   const rows: RecentSearch[] = JSON.parse(value);
   return rows
@@ -14,7 +14,6 @@ export function readHistory(value: string | null, discovery: boolean): RecentSea
       ({ query, labels }) =>
         labels &&
         query &&
-        (!query.long_jams || discovery) &&
         (!query.songs ||
           (Array.isArray(query.songs) &&
             query.songs.every((r) => r.song_id.startsWith('song_')))) &&

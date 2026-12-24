@@ -12,7 +12,6 @@ import { Filters } from './filters';
 import { SongEditor } from './song_editor';
 import { FinderSortMenu } from './sort';
 import { DEFAULT_LONG_JAMS, ruleLabel, showFilters, updateRule, withJams } from './query';
-import { finderRollout } from './rollout';
 
 export function Toolbar({
   artist,
@@ -35,7 +34,6 @@ export function Toolbar({
 }) {
   const [editor, edit] = useState<'add' | 'filters' | SongRule>();
   const [text, setText] = useState(query.q ?? '');
-  const discovery = finderRollout(artist).discovery;
   const rules = query.songs ?? [];
   const filters = showFilters(query, labels);
   useEffect(() => {
@@ -62,16 +60,15 @@ export function Toolbar({
         >
           Filters
         </FilterChip>
-        {discovery && (
-          <FilterChip
-            selected={!!query.long_jams}
-            onPress={() =>
-              query.long_jams ? edit('filters') : submit(withJams(query, DEFAULT_LONG_JAMS))
-            }
-          >
-            Long jams
-          </FilterChip>
-        )}
+
+        <FilterChip
+          selected={!!query.long_jams}
+          onPress={() =>
+            query.long_jams ? edit('filters') : submit(withJams(query, DEFAULT_LONG_JAMS))
+          }
+        >
+          Long jams
+        </FilterChip>
       </ControlledFilterBar>
       {(rules.length > 0 || filters.length > 0) && (
         <View className="flex-row pb-2">
@@ -144,7 +141,6 @@ export function Toolbar({
           bins={bins}
           songs={songs}
           labels={labels}
-          discovery={discovery}
           close={() => edit(undefined)}
           apply={submit}
         />

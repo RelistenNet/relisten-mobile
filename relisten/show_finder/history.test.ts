@@ -14,7 +14,7 @@ it('restores only the chosen labels and one copy of a shuffled search without re
     { sort: query.sort, songs: [{ key: 'new', song_id: 'song_hf5bcx7b' }], seed: 'second' },
     labels
   );
-  const saved = readHistory(JSON.stringify(repeated), true);
+  const saved = readHistory(JSON.stringify(repeated));
   expect(saved).toHaveLength(1);
   expect(saved[0].labels).toEqual({ song_hf5bcx7b: 'Tweezer' });
   expect(saved[0].query.seed).toBeUndefined();

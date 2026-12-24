@@ -1,7 +1,6 @@
 import { Stack } from 'expo-router';
 import { restore, useFinderHistory } from './use_finder_history';
 import { Recents } from './recents';
-import { finderRollout } from './rollout';
 import { useEffect, useState, useMemo } from 'react';
 import { ActivityIndicator, FlatList, Pressable, View } from 'react-native';
 import { useShouldMakeNetworkRequests } from '@/relisten/util/netinfo';
@@ -25,7 +24,7 @@ import { useResults } from './use_results';
 import type { SearchFailure } from './pages';
 
 export function FinderScreen({ artist }: { artist: Artist }) {
-  const history = useFinderHistory(artist.uuid, finderRollout(artist).discovery);
+  const history = useFinderHistory(artist.uuid);
   return history ? <Search artist={artist} history={history} /> : <ActivityIndicator />;
 }
 
@@ -65,7 +64,10 @@ function Search({
   const { query, labels: names } = history.active;
   const { songs, options } = useSongChoices(artist);
   const labels = useMemo(
-    () => ({ ...names, ...Object.fromEntries(options.map((o) => [o.id, o.name])) }),
+    () => ({
+      ...names,
+      ...Object.fromEntries(options.map((o) => [o.id, o.name])),
+    }),
     [names, options]
   );
   function apply(q: FinderQuery, extra?: Record<string, string>) {
@@ -85,7 +87,10 @@ function Search({
       filterLabels = { ...labels };
       for (const id of missing) filterLabels[id] = (labels[id] ?? 'Song') + ' (unavailable)';
       const names = missing.map((id) => labels[id] ?? 'Unknown song').join(', ');
-      error = { ...error, message: 'Replace or remove ' + names + ' to search again.' };
+      error = {
+        ...error,
+        message: 'Replace or remove ' + names + ' to search again.',
+      };
     }
   }
   let summary = artist.name;
@@ -103,11 +108,7 @@ function Search({
       action = <Action label="Select all matches" press={selectAll} />;
   } else if (total !== undefined) {
     summary = total.toLocaleString() + ' ' + artist.name + (total === 1 ? ' show' : ' shows');
-    if (
-      !error?.restart &&
-      finderRollout(artist).playlists &&
-      rows.some((row) => row.files.length)
-    ) {
+    if (!error?.restart && rows.some((row) => row.files.length)) {
       action = <Action label="Select tracks" press={start} />;
     }
   }

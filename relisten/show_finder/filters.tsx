@@ -64,7 +64,6 @@ export function Filters({
   labels,
   close,
   apply,
-  discovery,
 }: {
   artist: Artist;
   query: FinderQuery;
@@ -73,7 +72,6 @@ export function Filters({
   labels: Record<string, string>;
   close: () => void;
   apply: (q: FinderQuery, names: Record<string, string>) => void;
-  discovery: boolean;
 }) {
   const [draft, setDraft] = useState(query);
   const [from, setFrom] = useState(numberText(query.years?.min));
@@ -136,38 +134,38 @@ export function Filters({
   return (
     <Sheet title="Show filters" apply={save} error={error} onClose={close}>
       <Years bins={bins} from={from} to={to} setFrom={setFrom} setTo={setTo} />
-      {discovery && (
-        <View className="rounded-xl bg-relisten-blue-800/40 p-4">
-          <Toggle label="Long jams" value={jams} onChange={setJams} />
-          {jams && (
-            <>
-              <View style={{ gap: 12 }} className="mt-2 flex-row">
-                <View style={{ gap: 4 }} className="flex-1">
-                  <Text>Min songs</Text>
-                  <Field
-                    label="Songs"
-                    value={count}
-                    keyboardType="number-pad"
-                    onChangeText={setCount}
-                  />
-                </View>
-                <View style={{ gap: 4 }} className="flex-1">
-                  <Text>Minutes each</Text>
-                  <Field
-                    label="Minutes each"
-                    value={length}
-                    keyboardType="decimal-pad"
-                    onChangeText={setLength}
-                  />
-                </View>
+
+      <View className="rounded-xl bg-relisten-blue-800/40 p-4">
+        <Toggle label="Long jams" value={jams} onChange={setJams} />
+        {jams && (
+          <>
+            <View style={{ gap: 12 }} className="mt-2 flex-row">
+              <View style={{ gap: 4 }} className="flex-1">
+                <Text>Min songs</Text>
+                <Field
+                  label="Songs"
+                  value={count}
+                  keyboardType="number-pad"
+                  onChangeText={setCount}
+                />
               </View>
-              <Text className="mt-3 text-sm text-gray-300">
-                Any song in the show can count. Each song counts once.
-              </Text>
-            </>
-          )}
-        </View>
-      )}
+              <View style={{ gap: 4 }} className="flex-1">
+                <Text>Minutes each</Text>
+                <Field
+                  label="Minutes each"
+                  value={length}
+                  keyboardType="decimal-pad"
+                  onChangeText={setLength}
+                />
+              </View>
+            </View>
+            <Text className="mt-3 text-sm text-gray-300">
+              Any song in the show can count. Each song counts once.
+            </Text>
+          </>
+        )}
+      </View>
+
       <Toggle
         label="Soundboard only"
         value={!!draft.soundboard_only}
@@ -181,7 +179,10 @@ export function Filters({
                 key={id}
                 selected
                 onPress={() =>
-                  setDraft({ ...draft, exclude_song_ids: excluded.filter((x) => x !== id) })
+                  setDraft({
+                    ...draft,
+                    exclude_song_ids: excluded.filter((x) => x !== id),
+                  })
                 }
               >
                 {labels[id] ?? 'Unavailable song'} {'\u00d7'}

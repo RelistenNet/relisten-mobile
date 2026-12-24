@@ -1,4 +1,3 @@
-import { finderRollout } from '@/relisten/show_finder/rollout';
 import { MaterialIcons } from '@expo/vector-icons';
 import { RelistenButton } from '@/relisten/components/relisten_button';
 import { Artist } from '@/relisten/realm/models/artist';
@@ -142,7 +141,7 @@ export function ArtistActionButtons({
 
   return (
     <>
-      {finderRollout(artist).enabled && (
+      {artist.features().normalization && (
         <View className="w-full px-4 pb-4">
           <Link
             href={{ pathname: currentRoute + '/show-finder', params: { artistUuid: artist.uuid } }}
