@@ -151,16 +151,18 @@ export default function AddToPlaylistSheet() {
         return;
       }
     } catch (error) {
+      if (error instanceof PlaylistLimitError) {
+        Alert.alert(error.message);
+        return;
+      }
       // Undo registration follows the Realm transaction. Don't offer a second
       // append if the transaction committed before an error was reported.
-      if (playlist.isValid() && readPlaylistSnapshot(realm, playlistId).entries.size > entryCount) {
+      if (playlist.isValid() && playlist.entryCount > entryCount) {
         finish();
         Alert.alert('Check the playlist before adding again', 'The playlist changed while saving.');
         return;
       }
-      Alert.alert(
-        error instanceof PlaylistLimitError ? error.message : 'Couldn’t add to playlist.'
-      );
+      Alert.alert('Couldn’t add to playlist.');
       return;
     }
     finish();
