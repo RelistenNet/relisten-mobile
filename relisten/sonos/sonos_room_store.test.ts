@@ -20,9 +20,16 @@ import { FakeUserService, HANDLE_UUID, lost } from './testing/fake_user_service'
 
 function store(rememberedRoom?: string) {
   const server = new FakeUserService();
+  let pending: string | undefined;
   const rooms = {
+    loadPending: async () => pending,
+    savePending: async (_account: string, id: string | undefined) => {
+      pending = id;
+    },
     load: vi.fn(async () => rememberedRoom),
-    save: vi.fn(async () => {}),
+    save: vi.fn(async (_account: string, handle: string | undefined) => {
+      rememberedRoom = handle;
+    }),
   };
   const remote = new SonosRoomStore(
     { wait: () => Promise.resolve(), confirmIntervalMs: 0, confirmAttempts: 3 },
@@ -625,6 +632,91 @@ describe('SonosRoomStore', () => {
         reconnect: false,
       });
       expect(server.requestsTo('POST /v1/integrations/sonos/handoffs')).toBe(1);
+    });
+
+    it('recovers an interrupted submission from the playing item without loading it again', async () => {
+      const { server, remote } = store();
+      server.room.handle = request().request_id;
+      server.room.playbackState = 'PLAYBACK_STATE_PLAYING';
+      server.request.mockResolvedValueOnce({
+        request_id: request().request_id,
+        status: 'interrupted',
+      });
+
+      expect(await remote.handOff(request(), 'Office')).toEqual({
+        kind: 'playing',
+        handle: server.room.handle,
+      });
+      await flush();
+      expect(shown(remote)?.playback.handle).toBe(server.room.handle);
+      expect(server.sent.every(({ method }) => method === 'GET')).toBe(true);
+    });
+
+    it('recovers after relaunch even if the app never received a handoff response', async () => {
+      const { server, remote, rooms } = store();
+      server.room.handle = request().request_id;
+      const release = server.holdNext('POST /v1/integrations/sonos/handoffs');
+      const moving = remote.handOff(request(), 'Office');
+      await flush();
+
+      const relaunched = new SonosRoomStore(undefined, rooms);
+      relaunched.bind(server as never, () => true, 'user-1');
+      server.room.status = 'unconfirmed';
+      server.room.playbackState = 'PLAYBACK_STATE_BUFFERING';
+      await relaunched.discover(() => true);
+      expect(relaunched.getState()).toEqual({ kind: 'none' });
+
+      server.room.status = 'active';
+      server.room.playbackState = 'PLAYBACK_STATE_PLAYING';
+      server.room.occurrenceId = 'q2';
+      await relaunched.discover(() => true);
+      expect(shown(relaunched)?.playback.occurrence?.occurrenceId).toBe('q2');
+      expect(server.requestsTo('POST /v1/integrations/sonos/handoffs')).toBe(1);
+      expect(server.commands()).toEqual([]);
+      release();
+      await moving;
+    });
+
+    it('follows a delayed move from a paused room when the app returns', async () => {
+      const { remote, rooms, server } = await adopted();
+      server.room.handle = 'new-queue';
+      server.room.groupId = 'g2';
+      server.room.playbackState = 'PLAYBACK_STATE_PLAYING';
+      await rooms.savePending('user-1', server.room.handle);
+
+      await remote.discover(() => false);
+
+      expect(shown(remote)?.playback.handle).toBe('new-queue');
+      expect(server.commands()).toEqual([]);
+    });
+
+    it('falls back to the previous room only after the pending queue is gone', async () => {
+      const { server, remote, rooms } = store('h1');
+      await rooms.savePending('user-1', 'new-queue');
+      server.room.playbackState = 'PLAYBACK_STATE_PLAYING';
+      server.failNext('/playback/new-queue', lost());
+      await remote.discover(() => true);
+      expect(remote.getState()).toEqual({ kind: 'none' });
+
+      await remote.discover(() => true);
+      expect(shown(remote)?.playback.handle).toBe('h1');
+      expect(await rooms.loadPending()).toBeUndefined();
+    });
+
+    it('ignores a late recovery after the listener chooses another room', async () => {
+      const { server, remote, rooms } = store();
+      await rooms.savePending('user-1', server.room.handle);
+      server.room.playbackState = 'PLAYBACK_STATE_PLAYING';
+      const release = server.holdNext('GET /v1/integrations/sonos/playback/h1');
+      const discovery = remote.discover(() => true);
+      await flush();
+      const finish = server.holdNext('POST /v1/integrations/sonos/handoffs');
+      const moving = remote.handOff({ ...request(), group_id: 'g2' }, 'Kitchen');
+      release();
+      await discovery;
+      expect(remote.getState()).toEqual({ kind: 'none' });
+      finish();
+      await moving;
     });
 
     it('takes over the room once it confirms, remembering the order it sent', async () => {

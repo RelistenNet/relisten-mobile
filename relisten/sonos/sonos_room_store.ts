@@ -186,6 +186,8 @@ export class SonosRoomStore {
    * latest was taken over by a newer play or pause and stops waiting.
    */
   private latestCommand = 0;
+  /** A later discovery or explicit output choice supersedes an outstanding restore. */
+  private selection = 0;
   /** The last transport command's send; the next one waits for it (`sendAfterEarlierCommands`). */
   private sending: Promise<unknown> = Promise.resolve();
   /** Each group's last volume this run, shown while the room is read again. */
@@ -233,6 +235,7 @@ export class SonosRoomStore {
     if (api === this.api && isCurrentScope === this.isCurrentScope && account === this.account) {
       return;
     }
+    this.selection++;
     this.api = api;
     this.isCurrentScope = isCurrentScope;
     this.account = account;
@@ -314,6 +317,7 @@ export class SonosRoomStore {
       };
     }
 
+    this.selection++;
     const room: SonosRoomChoice = { groupId: request.group_id, groupName };
     let abandon = () => {};
     const abandoned = new Promise<SonosHandoffOutcome>((resolve) => {
@@ -336,6 +340,7 @@ export class SonosRoomStore {
       return undefined;
     }
 
+    this.clearPending();
     this.endHandoff();
     handoff.abandon();
     return handoff.running.then(
@@ -372,12 +377,28 @@ export class SonosRoomStore {
   ): Promise<SonosHandoffOutcome> {
     // False once this handoff is abandoned (`abandonHandoff` pauses a room it lands in).
     const stillWanted = () => this.handoff?.room === room;
+    const canAdopt = () => stillWanted() && scope.stillCurrent();
     try {
+      // The app can be suspended after the speaker gets the queue but before
+      // the response arrives. Record this device's choice before sending it.
+      if (this.account) {
+        await this.rooms.savePending(this.account, request.request_id).catch(() => {});
+        if (!canAdopt()) {
+          return { kind: 'uncertain', reconnect: false };
+        }
+      }
       // The runner reports a handoff that settled after the account changed as uncertain.
       const outcome = await runSonosHandoff(scope.api, request, scope.stillCurrent, {
         wait: this.timing.wait,
       });
-      if (outcome.kind === 'playing' && stillWanted()) {
+      if (!canAdopt()) return outcome;
+
+      if (outcome.kind === 'uncertain' && !outcome.reconnect) {
+        const recovered = await this.recoverPending(scope, request.request_id, canAdopt);
+        if (recovered === 'playing') return { kind: 'playing', handle: request.request_id };
+      } else if (outcome.kind === 'refused') {
+        this.clearPending();
+      } else if (outcome.kind === 'playing') {
         // Recorded before adopting: adopting routes the player at once, and the
         // session's first read of the new room compares against this order.
         this.handedOff = {
@@ -495,44 +516,96 @@ export class SonosRoomStore {
    * there. A paused room stays remembered; Play On still offers it.
    */
   async discover(canRestore: () => boolean) {
-    if (this.handoff) {
-      // The handoff decides the room; an older remembered one mustn't win meanwhile.
-      return;
+    const scope = this.accountScope();
+    const account = this.account;
+    if (!scope || !account || this.handoff) return;
+
+    const selection = ++this.selection;
+    const current = () => selection === this.selection && scope.stillCurrent();
+
+    // A move pauses the previous room. If its confirmation was lost, that
+    // room can still be selected even though the new one is playing.
+    const pending = await this.rooms.loadPending(account).catch(() => undefined);
+    if (!current()) return;
+    const canRecover = () => {
+      if (!current()) return false;
+      const room = this.state;
+      return room.kind === 'none'
+        ? canRestore()
+        : room.kind === 'active' && !room.pending && !isSonosPlaying(room.playback);
+    };
+    if (pending && canRecover()) {
+      const result = await this.recoverPending(scope, pending, canRecover);
+      if (!current()) return;
+      if (result === 'playing') return this.readRoomList();
+      // A paused or unresolved choice still takes precedence over an older one.
+      if (result === 'unknown' && !this.currentHandle()) return;
     }
-    if (this.currentHandle() !== undefined) {
-      // Speakers may have been grouped differently while the app was away.
+
+    if (this.currentHandle()) {
       await Promise.all([this.refresh(), this.readRoomList()]);
       return;
     }
 
-    const scope = this.accountScope();
-    const account = this.account;
-    if (!scope || !account) {
-      return;
-    }
     const handle = await this.rooms.load(account).catch(() => undefined);
-    if (!handle || !canRestore()) {
-      return;
+    if (!handle || !current() || !canRestore()) return;
+    const playback = await this.readCandidate(scope, handle);
+    if (!current() || playback === 'unknown') return;
+    if (playback === 'gone') {
+      this.remember(undefined);
+    } else if (isSonosPlaying(playback) && canRestore()) {
+      this.apply(playback);
+      await this.readRoomList();
     }
+  }
 
+  private async recoverPending(
+    scope: AccountScope,
+    requestId: string,
+    canAdopt: () => boolean
+  ): Promise<'playing' | 'gone' | 'unknown'> {
+    const playback = await this.readCandidate(scope, requestId);
+    if (!scope.stillCurrent()) return 'unknown';
+    if (playback === 'gone') {
+      if (canAdopt()) this.clearPending();
+      return 'gone';
+    }
+    if (playback === 'unknown' || !isSonosPlaying(playback)) return 'unknown';
+
+    // A cancellation while reading still needs the result to pause the room
+    // left behind. Only a current choice can take over the player.
+    if (canAdopt()) this.restore(playback);
+    return 'playing';
+  }
+
+  /**
+   * The service uses the request ID as the queue handle. Even after the
+   * dispatch deadline, GET playback checks the room's current item against
+   * that queue and confirms a lost load. Only a definitive end forgets it.
+   */
+  private async readCandidate(
+    scope: AccountScope,
+    handle: string
+  ): Promise<SonosPlayback | 'gone' | 'unknown'> {
     try {
       const playback = await fetchSonosPlayback(scope.api, handle);
-      if (!scope.stillCurrent() || this.currentHandle() !== undefined) {
-        return;
-      }
-      if (!isSonosPlaybackLive(playback)) {
-        this.remember(undefined);
-      } else if (isSonosPlaying(playback) && canRestore()) {
-        this.apply(playback);
-        // Refresh the server's group names when restoring a saved room.
-        await this.readRoomList();
-      }
-      // A live room that isn't restored now (paused, or the phone started
-      // playing meanwhile) stays remembered for the next launch.
+      if (playback.handle !== handle) return 'unknown';
+      if (!isSonosPlaybackLive(playback)) return 'gone';
+      return playback.status === 'active' && playback.occurrence ? playback : 'unknown';
     } catch (error) {
-      if (isSonosUnavailable(error)) {
-        this.remember(undefined);
-      }
+      return isSonosUnavailable(error) ? 'gone' : 'unknown';
+    }
+  }
+
+  private restore(playback: SonosPlayback) {
+    this.remember(playback.handle);
+    this.contact = NO_CONTACT;
+    this.apply(playback);
+  }
+
+  private clearPending() {
+    if (this.account) {
+      void this.rooms.savePending(this.account, undefined).catch(() => {});
     }
   }
 
@@ -583,6 +656,8 @@ export class SonosRoomStore {
 
   /** Stops controlling the room without changing it, as when playback moves back to the phone. */
   release() {
+    this.selection++;
+    this.clearPending();
     this.endPlayback(undefined);
   }
 
@@ -626,6 +701,7 @@ export class SonosRoomStore {
       itemId,
       queueVersion: current.playback.queueVersion,
     });
+    this.selection++;
     const command = ++this.latestCommand;
     this.set({ ...current, pending: transport.action, commandError: undefined });
 
@@ -892,7 +968,10 @@ export class SonosRoomStore {
     }
 
     const current = this.state;
-    const pending = current.kind === 'none' ? undefined : current.pending;
+    const pending =
+      current.kind !== 'none' && this.currentHandle() === playback.handle
+        ? current.pending
+        : undefined;
     if (playback.status === 'unconfirmed' || !playback.occurrence) {
       this.set({
         kind: 'checking',
@@ -952,6 +1031,8 @@ export class SonosRoomStore {
   private remember(handle: string | undefined) {
     if (this.account) {
       void this.rooms.save(this.account, handle).catch(() => {});
+      // Losing the old room during a move must not forget the pending one.
+      if (handle) this.clearPending();
     }
   }
 
