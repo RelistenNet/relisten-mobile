@@ -280,7 +280,7 @@ function PlayerBottomBarContents({ placementBackend }: PlayerBottomBarContentsPr
                     maxFontSizeMultiplier={metadataFontSizeLimit}
                     numberOfLines={1}
                   >
-                    {' · '}
+                    {', '}
                     {playerQueueDate(track.show.displayDate)}
                   </RelistenText>
                 </View>

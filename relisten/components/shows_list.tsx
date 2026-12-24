@@ -156,7 +156,7 @@ export const ShowRow = React.forwardRef<
               </SubtitleText>
               <SubtitleText className="text-right pl-2">
                 <Plur word="tape" count={fields.sourceCount} />
-                {fields.avgDurationLabel ? '\u00A0•\u00A0' + fields.avgDurationLabel : ''}
+                {fields.avgDurationLabel ? ',\u00A0' + fields.avgDurationLabel : ''}
               </SubtitleText>
             </SubtitleRow>
             {children}

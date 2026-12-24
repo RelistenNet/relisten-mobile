@@ -338,7 +338,7 @@ function PickerRow({
     alreadyAdded ? 'Already added' : artistLine(summary.artistNames),
   ]
     .filter(Boolean)
-    .join(' · ');
+    .join(', ');
 
   return (
     <TouchableOpacity

@@ -7,10 +7,10 @@ import { isTrimmed, playedSeconds } from '@/relisten/playlists/playlist_ranges';
 import { trackDuration } from '@/relisten/util/duration';
 import type { PlaylistFact } from '@/relisten/playlists/ui/playlist_row_layout';
 
-/** "6 tracks · 1 hr 21 min". Duration is left out until tracks have loaded. */
+/** "6 tracks, 1 hr 21 min". Duration is left out until tracks have loaded. */
 export function playlistSizeLine(entryCount: number, durationSeconds: number): string {
   const tracks = `${entryCount.toLocaleString()} ${plur('track', entryCount)}`;
-  return durationSeconds > 0 ? `${tracks} · ${humanDuration(durationSeconds)}` : tracks;
+  return durationSeconds > 0 ? `${tracks}, ${humanDuration(durationSeconds)}` : tracks;
 }
 
 /** The playlist's author as a row fact. */
