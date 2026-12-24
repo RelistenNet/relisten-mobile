@@ -1,6 +1,11 @@
 import { useRef, useState } from 'react';
 import { type LayoutChangeEvent, View } from 'react-native';
-import { GestureDetector, usePanGesture } from 'react-native-gesture-handler';
+import {
+  GestureDetector,
+  useCompetingGestures,
+  usePanGesture,
+  useTapGesture,
+} from 'react-native-gesture-handler';
 import { RelistenBlue } from '@/relisten/relisten_blue';
 
 const HANDLE_WIDTH = 14;
@@ -45,9 +50,31 @@ export function RangeSlider({
 
   const seekTime = (x: number) => Math.round(Math.max(start, Math.min(endValue, valueAt(x))));
 
+  function handleAt(value: number) {
+    const end: RangeEnd = value - start <= endValue - value ? 'start' : 'end';
+    // Grabbing a handle by its center must not shift a long recording
+    // by dozens of seconds. Only taps away from the handles jump.
+    const boundary = end === 'start' ? start : endValue;
+    const onHandle = Math.abs(value - boundary) * width <= HANDLE_WIDTH * span;
+    return { end, origin: onHandle ? boundary : value, onHandle };
+  }
+
+  // Audio scrubs start on contact. In a filter form, wait for a tap or
+  // horizontal drag so scrolling past the slider cannot change the range.
+  const tap = useTapGesture({
+    disableReanimated: true,
+    enabled: !onScrub,
+    maxDistance: 8,
+    onActivate: ({ x }) => {
+      const target = handleAt(valueAt(x));
+      if (!target.onHandle) onMove(target.end, target.origin);
+    },
+  });
   const pan = usePanGesture({
     disableReanimated: true,
-    minDistance: 0,
+    minDistance: onScrub ? 0 : undefined,
+    activeOffsetX: onScrub ? undefined : [-8, 8],
+    failOffsetY: onScrub ? undefined : [-8, 8],
     onBegin: (event) => {
       const value = valueAt(event.x);
       if (onSeek && value > start && value < endValue) {
@@ -55,13 +82,9 @@ export function RangeSlider({
         onScrub?.(seekTime(event.x));
         return;
       }
-      const end: RangeEnd = value - start <= endValue - value ? 'start' : 'end';
-      // Grabbing a handle by its center must not shift a long recording
-      // by dozens of seconds. Only taps away from the handles jump.
-      const boundary = end === 'start' ? start : endValue;
-      const onHandle = Math.abs(value - boundary) * width <= HANDLE_WIDTH * span;
-      drag.current = { end, origin: onHandle ? boundary : value };
-      if (!onHandle) onMove(end, value);
+      const target = handleAt(value);
+      drag.current = target;
+      if (onScrub && !target.onHandle) onMove(target.end, value);
     },
     onUpdate: (event) => {
       const target = drag.current;
@@ -79,6 +102,7 @@ export function RangeSlider({
       drag.current = undefined;
     },
   });
+  const gesture = useCompetingGestures(tap, pan);
 
   const onLayout = (event: LayoutChangeEvent) => setWidth(event.nativeEvent.layout.width);
 
@@ -87,7 +111,7 @@ export function RangeSlider({
   const endX = x(endValue);
 
   return (
-    <GestureDetector gesture={pan}>
+    <GestureDetector gesture={gesture}>
       <View
         accessible={!!onScrub}
         accessibilityRole={onScrub ? 'adjustable' : undefined}
