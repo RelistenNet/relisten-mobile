@@ -462,6 +462,12 @@ export interface YearWithShowsResource extends YearResource {
 export interface TourWithShowsResource extends TourResource {
   shows: ShowSummaryResource[];
 }
+
+export interface SourceTextFileResource {
+  name: string;
+  text: string;
+}
+
 export interface SourceReviewResource {
   id: string;
   source_id: SourceId;

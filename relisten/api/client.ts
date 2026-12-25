@@ -20,6 +20,7 @@ import type {
   SongWithTracksResource,
   SourceResource,
   SourceReviewResource,
+  SourceTextFileResource,
   TourResource,
   TourWithShowsResource,
   TrackResource,
@@ -201,6 +202,13 @@ export class RelistenApiClient {
   tour(tourUuid: string, options?: RelistenApiRequestOptions) {
     return this.get<TourWithShowsResource>(
       `/tours/${encodeUuidCatalogId(tourUuid, 'tour')}`,
+      options
+    );
+  }
+
+  sourceTextFiles(sourceUuid: string, options?: RelistenApiRequestOptions) {
+    return this.get<SourceTextFileResource[]>(
+      `/sources/${encodeUuidCatalogId(sourceUuid, 'source')}/text-files`,
       options
     );
   }

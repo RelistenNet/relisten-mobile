@@ -11,3 +11,13 @@ export function useSourceReviews(sourceUuid: string) {
     )
   );
 }
+
+export function useSourceTextFiles(sourceUuid: string) {
+  return useNetworkOnlyResults(
+    `text-files:${sourceUuid}`,
+    useCallback(
+      (api: RelistenApiClient, force: boolean) => api.sourceTextFiles(sourceUuid, { force }),
+      [sourceUuid]
+    )
+  );
+}
