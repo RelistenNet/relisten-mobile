@@ -11,12 +11,7 @@
     "ts:check": "tsc",
     "lint": "eslint app relisten",
     "pods": "npx pod-install",
-    "postinstall": "patch-package",
-    "store:sonos": "bash tooling/store-screenshots/sonos/build.sh",
-    "store:capture": "python3 tooling/store-screenshots/retake.py",
-    "store:render": "python3 tooling/store-screenshots/gallery.py",
-    "store:review": "python3 tooling/store-screenshots/serve.py",
-    "store:screenshots": "swift tooling/store-screenshots/generate-store-screenshots.swift"
+    "postinstall": "patch-package"
   },
   "dependencies": {
     "@expo/material-symbols": "^0.1.1",
