@@ -1,3 +1,4 @@
+import { cleanTrackTitle } from '@/relisten/util/track_title';
 import { RelistenPlaybackState } from '@/modules/relisten-audio-player';
 import { useIsWideLayout } from '@/relisten/util/wide_layout';
 import { setPlayerRailOpen } from './player_rail_state';
@@ -254,7 +255,7 @@ function PlayerBottomBarContents({ placementBackend }: PlayerBottomBarContentsPr
                 maxFontSizeMultiplier={metadataFontSizeLimit}
                 numberOfLines={1}
               >
-                {track?.title ?? ''}
+                {cleanTrackTitle(track)}
               </RelistenText>
               {output?.connecting ? (
                 // Taps don't reach the room until it takes the queue, so say where it's going.

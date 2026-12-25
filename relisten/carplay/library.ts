@@ -1,3 +1,4 @@
+import { cleanTrackTitle } from '@/relisten/util/track_title';
 import { formatShowDetail } from './show_formatters';
 import {
   canAccessPlaylist,
@@ -250,7 +251,7 @@ export function createRecentTemplate(ctx: RelistenCarPlayContext): ListTemplate 
 
       return {
         id: entry.uuid,
-        text: entry.sourceTrack.title,
+        text: cleanTrackTitle(entry.sourceTrack),
         detailText: subtitle,
         showsDisclosureIndicator: false,
       };

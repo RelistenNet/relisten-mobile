@@ -17,6 +17,20 @@ import { RelistenPlayerQueue, PlayerQueueTrack, transitionMs } from './relisten_
 import type { RelistenPlayer } from './relisten_player';
 import type { SourceTrack } from '@/relisten/realm/models/source_track';
 
+it('sends native playback a clean title while keeping the recorded title for the setlist', () => {
+  const sourceTrack = {
+    title: 'Melanie* >',
+    footnotes: [{ marker: '*', text: 'with Matt Peskie on meows', start: 7, length: 1 }],
+    artist: { name: 'Guster' },
+    source: { displayDate: '2003-12-20' },
+    show: { uuid: 'show' },
+    streamingUrl: () => 'https://example.com/melanie.mp3',
+  } as unknown as SourceTrack;
+  const entry = PlayerQueueTrack.fromSourceTrack(sourceTrack);
+  expect(entry.toStreamable(false).title).toBe('Melanie >');
+  expect(entry.sourceTrack.title).toBe('Melanie* >');
+});
+
 describe('trimmed playlist occurrences', () => {
   const sourceTrack = {
     uuid: 'scarlet',
