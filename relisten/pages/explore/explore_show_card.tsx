@@ -30,7 +30,7 @@ export function ExploreShowCard({
 }: {
   artist: Artist;
   showUuid: string;
-  sourceUuid?: string;
+  sourceUuid: string;
   focusTrackUuid?: string;
   displayDate: string;
   showArtist?: boolean;

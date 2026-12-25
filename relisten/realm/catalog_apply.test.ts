@@ -1683,6 +1683,18 @@ describe('catalog Realm apply', () => {
     });
   }
 
+  it('keeps the tape count for a date link when only the show summary is cached', async () => {
+    realm.write(() => {
+      seedArtistAndYear(realm);
+      applyShowSummaries(realm, [showSummaryResource({ sourceCount: 1 })]);
+    });
+    expect(await openTrackLink(realm, null, showLink)).toMatchObject({
+      showUuid,
+      sourceCount: 1,
+      sourceUuid: undefined,
+    });
+  });
+
   it('refreshes an old show once, then opens both exact spellings and the filename offline', async () => {
     const track = seedLegacyShow();
     const api = catalogApi(async () => Response.json(linkShow(renamed)));
@@ -1691,6 +1703,7 @@ describe('catalog Realm apply', () => {
     const target = {
       artist: expect.objectContaining({ uuid: artistUuid }),
       showUuid,
+      sourceCount: 1,
       sourceUuid: sourceAUuid,
       trackUuid: trackAUuid,
     };

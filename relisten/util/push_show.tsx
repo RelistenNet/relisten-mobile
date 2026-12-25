@@ -9,11 +9,13 @@ import { DOWNLOADED_ONLY_PARAM } from '@/relisten/util/netinfo';
 import { createContext, useContext } from 'react';
 import { defaultShowHref } from './show_route';
 
-export interface PushShowOptions {
+/** A show link needs the tape count unless it already names a recording. */
+export type PushShowOptions = (
+  | { sourceCount: number; sourceUuid?: string }
+  | { sourceUuid: string; sourceCount?: number }
+) & {
   artist: Artist;
   showUuid: string;
-  sourceCount?: number;
-  sourceUuid?: string;
   playTrackUuid?: string;
   startSeconds?: number;
   /** Scrolls to and highlights this track without playing it. Needs `sourceUuid`. */
@@ -29,7 +31,7 @@ export interface PushShowOptions {
   downloadedOnly?: boolean;
   /** Pick an offline recording without changing which tracks can play. */
   preferOffline?: OfflinePreference;
-}
+};
 
 /**
  * True inside My Library's Downloaded mode, so the shows and playlists listed

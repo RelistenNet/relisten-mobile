@@ -82,7 +82,13 @@ export async function openTrackLink(
       ? lookup()
       : { sourceUuid: source ? match.sourceUuid : undefined, needsRefresh: false };
   }
-  return { artist, showUuid, sourceUuid: match.sourceUuid, trackUuid: match.trackUuid };
+  return {
+    artist,
+    showUuid,
+    sourceCount: show.sourceCount,
+    sourceUuid: match.sourceUuid,
+    trackUuid: match.trackUuid,
+  };
 }
 
 export async function trackShareLink(
