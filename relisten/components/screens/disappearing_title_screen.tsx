@@ -55,7 +55,13 @@ export const DisappearingHeaderScreen = <TProps extends InjectedScrollProps>({
       headerTitle: ({ children }: { children: string }) => {
         return (
           <Animated.View style={{ opacity: headerOpacity }}>
-            <RelistenText className="text-xl font-semibold">{children}</RelistenText>
+            <RelistenText
+              className="text-xl font-semibold"
+              numberOfLines={1}
+              maxFontSizeMultiplier={1.2}
+            >
+              {children}
+            </RelistenText>
           </Animated.View>
         );
       },
