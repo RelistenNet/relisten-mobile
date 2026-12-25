@@ -788,6 +788,8 @@ final class GaplessMP3PlayerTests: XCTestCase {
 
         let status = await player.status()
         XCTAssertEqual(status.playbackPhase, .failed)
+        XCTAssertFalse(status.isPlaying)
+        XCTAssertEqual(status.currentTime, 1.25, accuracy: 0.01)
         XCTAssertEqual(status.playbackFailure?.kind, .invalidMedia)
         XCTAssertEqual(status.playbackFailure?.message, "Invalid media file")
     }
@@ -906,6 +908,21 @@ final class GaplessMP3PlayerTests: XCTestCase {
 
         XCTAssertTrue(player.play())
         try await waitForScheduledDuration(graph, atLeast: 1)
+        let resumed = await player.status()
+        XCTAssertTrue(resumed.isPlaying)
+        XCTAssertEqual(resumed.currentTime, 2, accuracy: 0.05)
+        await player.teardown()
+    }
+
+    func testPlayDuringPausedSeekStillSchedulesAudio() async throws {
+        let graph = TestOutputGraph()
+        let player = makePlayer(outputGraph: graph)
+        let current = fixtureSource(id: "current", fixtureName: "gd77-s2t07-first-5s.mp3")
+        try await player.prepare(current: current, next: nil)
+        // Submit Play while the seek owns the output queue, before its async cleanup.
+        graph.onPausedReset = { [weak player] in _ = player?.play() }
+        try await player.seek(to: 2)
+        try await waitUntil("audio scheduled after Play") { graph.totalScheduledDuration() > 0 }
         let resumed = await player.status()
         XCTAssertTrue(resumed.isPlaying)
         XCTAssertEqual(resumed.currentTime, 2, accuracy: 0.05)
@@ -2378,6 +2395,7 @@ private final class TestOutputGraph: PCMOutputControlling, @unchecked Sendable {
     private var playing: Bool
     private var engineRunning = false
     private var engineStoppedBySystem: (@Sendable () -> Void)?
+    var onPausedReset: (@Sendable () -> Void)?
     private var resetCount = 0
     private var outputVolume: Float = 1.0
     private var audioAdjustmentConfiguration: AudioAdjustmentConfiguration = .disabled
@@ -2481,7 +2499,11 @@ private final class TestOutputGraph: PCMOutputControlling, @unchecked Sendable {
         scheduledChunks = []
         playedBackCallbacks = []
         resetCount += 1
-        if startEngine { engineRunning = true }
+        if startEngine {
+            engineRunning = true
+        } else {
+            onPausedReset?()
+        }
     }
 
     func setCurrentTime(_ time: TimeInterval) {

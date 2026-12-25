@@ -62,6 +62,7 @@ actor GaplessPlaybackCoordinator {
     private let parser = MP3GaplessMetadataParser()
     private var preparedPlayback: PreparedPlayback?
     private var pendingTransitionPlayback: PendingTrackTransition?
+    private var activePipeline: PlaybackOperation?
     private var playbackTask: Task<Void, Never>?
     private var isReadyToPlay = false
     private var scheduledThroughTime: TimeInterval = 0
@@ -174,6 +175,7 @@ actor GaplessPlaybackCoordinator {
     /// Starts the streaming playback loop. Callers provide the scheduling/time hooks so
     /// this actor remains platform-neutral and testable without owning AVFoundation.
     func startPlayback(
+        pipeline: PlaybackOperation,
         startTime: TimeInterval,
         playbackPolicy: GaplessPlaybackPolicy,
         scheduleChunk: @escaping @Sendable (ScheduledProducerChunk) async throws -> Void,
@@ -186,9 +188,9 @@ actor GaplessPlaybackCoordinator {
             throw GaplessMP3PlayerError.sourceNotPrepared
         }
 
-        try Task.checkCancellation()
+        try pipeline.checkCancellation()
         stopPlayback()
-        isReadyToPlay = false
+        activePipeline = pipeline
         scheduledThroughTime = startTime
         playbackStartTime = startTime
         lastPlaybackFailure = nil
@@ -207,7 +209,7 @@ actor GaplessPlaybackCoordinator {
             } catch is CancellationError {
                 return
             } catch {
-                guard !Task.isCancelled else { return }
+                guard !Task.isCancelled, !pipeline.isCancelled else { return }
                 self.recordPlaybackFailure(error)
                 await playbackFailed(error)
                 return
@@ -215,9 +217,14 @@ actor GaplessPlaybackCoordinator {
         }
     }
 
-    /// Cancels any active playback task and clears runtime state. Source sessions keep
-    /// their own lifecycle so metadata/cache work can still be reused afterwards.
-    func stopPlayback() {
+    func stopCancelledPlayback() {
+        // A newer Play may already have started while the seek was suspended.
+        guard activePipeline?.isCancelled == true else { return }
+        stopPlayback()
+    }
+
+    private func stopPlayback() {
+        activePipeline = nil
         playbackTask?.cancel()
         playbackTask = nil
         pendingTransitionPlayback = nil
@@ -304,6 +311,7 @@ actor GaplessPlaybackCoordinator {
         )
 
         while true {
+            try Task.checkCancellation()
             installActivePlaybackContext(
                 playback: currentPlayback,
                 currentStartTime: currentStartTime,
@@ -355,6 +363,7 @@ actor GaplessPlaybackCoordinator {
             currentTrackTimelineOrigin = transitionBoundaryTime
         }
 
+        try Task.checkCancellation()
         activePlaybackContext = nil
         cancelNextProducerTask()
 

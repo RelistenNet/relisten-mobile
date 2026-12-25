@@ -18,6 +18,7 @@ final class PCMOutputGraph: PCMOutputControlling, @unchecked Sendable {
     private let equalizer = AVAudioUnitEQ(numberOfBands: AudioAdjustmentConfiguration.frequenciesHz.count)
     private let spectrumTap = AudioSpectrumTap()
     private let format: AVAudioFormat
+    private var bufferGeneration: UInt64 = 0
     private var pendingBufferCount = 0
     private var decodeFinished = false
     private var wantsPlayback = false
@@ -163,6 +164,7 @@ final class PCMOutputGraph: PCMOutputControlling, @unchecked Sendable {
         // The new session's explicit offset replaces the old clock, including on backward seeks.
         self.timelineOffset = timelineOffset
         self.lastKnownTime = timelineOffset
+        bufferGeneration &+= 1
         self.pendingBufferCount = 0
         self.decodeFinished = false
         self.wantsPlayback = false
@@ -180,10 +182,13 @@ final class PCMOutputGraph: PCMOutputControlling, @unchecked Sendable {
     func schedule(_ chunk: PCMChunk, playedBack: (@Sendable () -> Void)?) throws {
         dispatchPrecondition(condition: .onQueue(ownerQueue))
         let buffer = try chunk.toAVAudioPCMBuffer(interleaved: false)
+        let generation = bufferGeneration
         pendingBufferCount += 1
         playerNode.scheduleBuffer(buffer, completionCallbackType: .dataPlayedBack) { [weak self, ownerQueue] _ in
             ownerQueue.async { [weak self] in
-                self?.handleScheduledBufferDrain(playedBack: playedBack)
+                // stop() also drains discarded buffers. They belong to the old timeline.
+                guard let self, self.bufferGeneration == generation else { return }
+                self.handleScheduledBufferDrain(playedBack: playedBack)
             }
         }
         if wantsPlayback && !playerNode.isPlaying {

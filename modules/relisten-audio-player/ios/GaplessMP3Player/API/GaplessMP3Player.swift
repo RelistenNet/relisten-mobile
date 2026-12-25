@@ -138,7 +138,7 @@ public final class GaplessMP3Player: @unchecked Sendable {
     private var preparation: PlaybackOperation?
     // Owned by playbackQueue. Pause keeps the decoder and its scheduled buffers.
     // A seek, replacement or lost output graph needs a fresh pipeline.
-    private var pipelineStart: Task<Void, Never>?
+    private var pipeline: PlaybackOperation?
     private var pausedClockReaders: [CheckedContinuation<TimeInterval, Error>] = []
     private let playbackQueueSpecificKey = DispatchSpecificKey<Void>()
     private let stateStore = LockedValue(PlaybackState())
@@ -303,7 +303,7 @@ public final class GaplessMP3Player: @unchecked Sendable {
             self.resetToStoppedOnPlaybackQueue(suppressPlaybackFinishedEvent: true)
         }
 
-        await coordinator.stopPlayback()
+        await coordinator.stopCancelledPlayback()
     }
 
     public func teardown() async {
@@ -315,40 +315,16 @@ public final class GaplessMP3Player: @unchecked Sendable {
     }
 
     public func seek(to time: TimeInterval) async throws {
-        let shouldResumePlayback = try await performOnPlaybackQueue {
-            let absoluteTimelineTime = self.absoluteTimelineTimeOnPlaybackQueue()
-            _ = self.applyPendingTrackTransitionIfNeededOnPlaybackQueue(absoluteTimelineTime: absoluteTimelineTime)
-
-            guard let duration = self.stateStore.get().latestPreparationReport?.current.trimmedDuration else {
+        try await performOnPlaybackQueue {
+            _ = self.applyPendingTrackTransitionIfNeededOnPlaybackQueue()
+            let state = self.stateStore.get()
+            guard let duration = state.latestPreparationReport?.current.trimmedDuration else {
                 throw GaplessMP3PlayerError.sourceNotPrepared
             }
-
-            self.invalidatePipelineOnPlaybackQueue()
-            let clampedTime = max(0, min(time, duration))
-            let shouldResumePlayback = self.stateStore.get().playbackPhase == .playing
-            try self.stateStore.withValue { state in
-                state.requestedStartTime = clampedTime
-                state.publicTimelineOffset = 0
-                state.pendingTrackTransition = nil
-                state.scheduledTrackBoundaries = []
-                try state.outputGraph?.reset(timelineOffset: clampedTime, startEngine: shouldResumePlayback)
-            }
-            self.refreshSnapshotOnPlaybackQueue(absoluteTimelineTime: clampedTime)
-            return shouldResumePlayback
+            try self.resetPipelineOnPlaybackQueue(at: max(0, min(time, duration)), play: state.playbackPhase == .playing)
         }
-
         await promoteCoordinatorTransitionIfNeeded()
-        await coordinator.stopPlayback()
-
-        if shouldResumePlayback {
-            // A seek during playback is not a pause: user intent is still
-            // playing, but reset/stopPlayback cleared the decode pipeline.
-            // Force the startup path so audio is scheduled at the new target.
-            playbackQueue.async { [weak self] in
-                guard let self, self.stateStore.get().playbackPhase == .playing else { return }
-                self.playOnPlaybackQueue(restartPipelineIfPlaying: true)
-            }
-        }
+        await coordinator.stopCancelledPlayback()
     }
 
     public func setNext(_ source: GaplessPlaybackSource?) async throws {
@@ -457,47 +433,44 @@ public final class GaplessMP3Player: @unchecked Sendable {
         )
     }
 
-    private func startPipeline(at startTime: TimeInterval, sessionID: String?) async {
+    private func startPipeline(_ operation: PlaybackOperation, at startTime: TimeInterval, sessionID: String?) async {
+        guard !operation.isCancelled else { return }
+        await promoteCoordinatorTransitionIfNeeded()
         await coordinator.setRuntimeEventHandler(makeRuntimeEventBridge(sessionID: sessionID))
         await coordinator.setHTTPLogHandler(makeHTTPLogBridge(sessionID: sessionID))
 
         do {
             try await coordinator.startPlayback(
+                pipeline: operation,
                 startTime: startTime,
                 playbackPolicy: playbackPolicy,
                 scheduleChunk: { [weak self] scheduledChunk in
                     guard let self else { throw CancellationError() }
-                    try await self.scheduleChunkOnPlaybackQueue(scheduledChunk, sessionID: sessionID)
+                    try await self.scheduleChunkOnPlaybackQueue(scheduledChunk, operation: operation, sessionID: sessionID)
                 },
                 currentTimeProvider: { [weak self] in
                     guard let self else { throw CancellationError() }
-                    return try await self.currentAbsoluteTimelineTimeOnPlaybackQueue()
+                    return try await self.currentAbsoluteTimelineTimeOnPlaybackQueue(operation)
                 },
                 trackTransitionScheduled: { [weak self] report, boundaryTime in
                     guard let self else { return }
-                    await self.recordPendingTransition(report: report, boundaryTime: boundaryTime)
+                    await self.recordPendingTransition(operation, report: report, boundaryTime: boundaryTime)
                 },
                 playbackFinished: { [weak self] in
                     guard let self else { return }
-                    await self.handlePlaybackFinished(sessionID: sessionID)
+                    await self.handlePlaybackFinished(operation, sessionID: sessionID)
                 },
                 playbackFailed: { [weak self] error in
                     guard let self else { return }
-                    await self.handlePlaybackFailure(error, sessionID: sessionID)
+                    await self.handlePlaybackFailure(error, operation: operation, sessionID: sessionID)
                 }
             )
         } catch {
-            guard !Task.isCancelled else { return }
-            let shouldHandleFailure = await performOnPlaybackQueue {
-                self.stateStore.get().activePipelineSessionID == sessionID
-            }
-            if shouldHandleFailure {
-                await handlePlaybackFailure(error, sessionID: sessionID)
-            }
+            await handlePlaybackFailure(error, operation: operation, sessionID: sessionID)
         }
     }
 
-    private func playOnPlaybackQueue(restartPipelineIfPlaying: Bool = false) {
+    private func playOnPlaybackQueue() {
         dispatchPrecondition(condition: .onQueue(playbackQueue))
         _ = applyPendingTrackTransitionIfNeededOnPlaybackQueue()
 
@@ -505,7 +478,7 @@ public final class GaplessMP3Player: @unchecked Sendable {
         // iOS can stop the engine while we still count as playing (a phone
         // call, a route change) and drop the queued audio with it. Nudging the
         // graph would leave that silence in place, so restart from here.
-        if stateStore.get().playbackPhase == .playing && !restartPipelineIfPlaying,
+        if stateStore.get().playbackPhase == .playing,
            stateStore.get().outputGraph?.isEngineRunning == false {
             restartOutputAtCurrentPositionOnPlaybackQueue(reason: "play")
             return
@@ -515,7 +488,7 @@ public final class GaplessMP3Player: @unchecked Sendable {
         // timeline. Resetting here would discard the buffer and reopen the MP3
         // at an estimated byte offset on every tap.
         let phase = stateStore.get().playbackPhase
-        if !restartPipelineIfPlaying && (phase == .playing || (phase == .paused && pipelineStart != nil)) {
+        if phase == .playing || (phase == .paused && pipeline != nil) {
             do {
                 try stateStore.withValue { state in
                     try state.outputGraph?.requestPlay()
@@ -530,27 +503,36 @@ public final class GaplessMP3Player: @unchecked Sendable {
             return
         }
 
-        let startTime = stateStore.get().requestedStartTime
         do {
-            try stateStore.withValue { state in
-                state.playbackPhase = .playing
-                state.publicTimelineOffset = 0
-                state.pendingTrackTransition = nil
-                state.lastPlaybackFailure = nil
-                state.scheduledTrackBoundaries = []
-                try state.outputGraph?.reset(timelineOffset: startTime, startEngine: true)
-                try state.outputGraph?.requestPlay()
-            }
+            try resetPipelineOnPlaybackQueue(at: stateStore.get().requestedStartTime, play: true)
         } catch {
             handlePlaybackFailureOnPlaybackQueue(error)
-            return
+        }
+    }
+
+    // Reset and decide whether to restart in one queue turn. A later command
+    // can invalidate this decoder without an old seek restarting it again.
+    private func resetPipelineOnPlaybackQueue(at startTime: TimeInterval, play: Bool) throws {
+        invalidatePipelineOnPlaybackQueue()
+        let sessionID = self.sessionID
+        try stateStore.withValue { state in
+            state.requestedStartTime = startTime
+            state.publicTimelineOffset = 0
+            state.lastPlaybackFailure = nil
+            state.activePipelineSessionID = play ? sessionID : nil
+            try state.outputGraph?.reset(timelineOffset: startTime, startEngine: play)
+            if play {
+                try state.outputGraph?.requestPlay()
+                state.playbackPhase = .playing
+            }
         }
         refreshSnapshotOnPlaybackQueue(absoluteTimelineTime: startTime)
+        guard play else { return }
 
-        let sessionID = self.sessionID
-        stateStore.withValue { $0.activePipelineSessionID = sessionID }
-        pipelineStart = Task { [weak self] in
-            await self?.startPipeline(at: startTime, sessionID: sessionID)
+        let operation = PlaybackOperation()
+        pipeline = operation
+        Task { [weak self] in
+            await self?.startPipeline(operation, at: startTime, sessionID: sessionID)
         }
     }
 
@@ -588,20 +570,10 @@ public final class GaplessMP3Player: @unchecked Sendable {
             playbackLogDurationField("time", position)
         )
 
-        Task { [weak self] in
-            do {
-                try await self?.seek(to: position)
-            } catch {
-                // Usually the call still holds the audio session. Playback
-                // stays "playing" with the engine stopped, so the next play
-                // (or the interruption ending) comes back through here.
-                playerLifecycleLog.error(
-                    "failed",
-                    "output restart after engine stop",
-                    playbackLogField("reason", reason),
-                    playbackLogField("error", String(describing: error))
-                )
-            }
+        do {
+            try resetPipelineOnPlaybackQueue(at: position, play: true)
+        } catch {
+            handlePlaybackFailureOnPlaybackQueue(error)
         }
     }
 
@@ -621,8 +593,12 @@ public final class GaplessMP3Player: @unchecked Sendable {
 
     private func invalidatePipelineOnPlaybackQueue() {
         dispatchPrecondition(condition: .onQueue(playbackQueue))
-        pipelineStart?.cancel()
-        pipelineStart = nil
+        pipeline?.cancel()
+        pipeline = nil
+        stateStore.withValue {
+            $0.scheduledTrackBoundaries = []
+            $0.pendingTrackTransition = nil
+        }
         for reader in pausedClockReaders { reader.resume(throwing: CancellationError()) }
         pausedClockReaders.removeAll()
     }
@@ -778,10 +754,11 @@ public final class GaplessMP3Player: @unchecked Sendable {
 
     private func scheduleChunkOnPlaybackQueue(
         _ scheduledChunk: ScheduledProducerChunk,
+        operation: PlaybackOperation,
         sessionID explicitSessionID: String?
     ) async throws {
         try await performOnPlaybackQueue {
-            guard self.pipelineStart != nil else { throw CancellationError() }
+            try operation.checkCancellation()
             guard let outputGraph = self.stateStore.get().outputGraph else {
                 throw GaplessMP3PlayerError.sourceNotPrepared
             }
@@ -833,10 +810,10 @@ public final class GaplessMP3Player: @unchecked Sendable {
 
     // Once buffered, both the decoder and the next-track preloader poll the
     // playhead. Park them while paused instead of waking every 50 ms.
-    private func currentAbsoluteTimelineTimeOnPlaybackQueue() async throws -> TimeInterval {
+    private func currentAbsoluteTimelineTimeOnPlaybackQueue(_ operation: PlaybackOperation) async throws -> TimeInterval {
         try await withCheckedThrowingContinuation { continuation in
             playbackQueue.async {
-                if self.pipelineStart == nil {
+                if operation.isCancelled {
                     continuation.resume(throwing: CancellationError())
                 } else if self.stateStore.get().playbackPhase == .paused {
                     self.pausedClockReaders.append(continuation)
@@ -856,8 +833,9 @@ public final class GaplessMP3Player: @unchecked Sendable {
         pausedClockReaders.removeAll()
     }
 
-    private func recordPendingTransition(report: GaplessPreparationReport, boundaryTime: TimeInterval) async {
+    private func recordPendingTransition(_ operation: PlaybackOperation, report: GaplessPreparationReport, boundaryTime: TimeInterval) async {
         await performOnPlaybackQueue {
+            guard !operation.isCancelled else { return }
             self.stateStore.withValue {
                 $0.pendingTrackTransition = PendingTrackTransition(report: report, boundaryTime: boundaryTime)
             }
@@ -871,8 +849,9 @@ public final class GaplessMP3Player: @unchecked Sendable {
         }
     }
 
-    private func handlePlaybackFinished(sessionID explicitSessionID: String? = nil) async {
+    private func handlePlaybackFinished(_ operation: PlaybackOperation? = nil, sessionID explicitSessionID: String? = nil) async {
         let outcome = await performOnPlaybackQueue {
+            guard operation?.isCancelled != true else { return DecodeCompletionOutcome.suppressed }
             let sessionID = explicitSessionID ?? self.stateStore.get().activePipelineSessionID
             let currentSourceID = self.stateStore.get().currentSource?.id
             self.stateStore.withValue {
@@ -933,36 +912,28 @@ public final class GaplessMP3Player: @unchecked Sendable {
         }
     }
 
-    private func handlePlaybackFailure(_ error: Error, sessionID explicitSessionID: String? = nil) async {
-        let appliedFailure = await performOnPlaybackQueue {
-            self.applyPlaybackFailureOnPlaybackQueue(error, sessionID: explicitSessionID)
+    private func handlePlaybackFailure(_ error: Error, operation: PlaybackOperation? = nil, sessionID: String? = nil) async {
+        await performOnPlaybackQueue {
+            guard operation?.isCancelled != true else { return }
+            self.handlePlaybackFailureOnPlaybackQueue(error, sessionID: sessionID)
         }
-        guard let appliedFailure else { return }
-        dispatchPlaybackFailure(appliedFailure.failure, sessionID: appliedFailure.sessionID)
     }
 
     private func handlePlaybackFailureOnPlaybackQueue(_ error: Error, sessionID explicitSessionID: String? = nil) {
         dispatchPrecondition(condition: .onQueue(playbackQueue))
-        guard let appliedFailure = applyPlaybackFailureOnPlaybackQueue(error, sessionID: explicitSessionID) else { return }
-        dispatchPlaybackFailure(appliedFailure.failure, sessionID: appliedFailure.sessionID)
-    }
-
-    private func applyPlaybackFailureOnPlaybackQueue(
-        _ error: Error,
-        sessionID explicitSessionID: String?
-    ) -> (failure: GaplessPlaybackFailure, sessionID: String?)? {
-        dispatchPrecondition(condition: .onQueue(playbackQueue))
-        guard let failure = GaplessPlaybackFailure.make(from: error) else { return nil }
+        guard let failure = GaplessPlaybackFailure.make(from: error) else { return }
+        let position = absoluteTimelineTimeOnPlaybackQueue()
         invalidatePipelineOnPlaybackQueue()
         let sessionID = explicitSessionID ?? stateStore.get().activePipelineSessionID
         stateStore.withValue {
+            $0.outputGraph?.pause()
+            $0.requestedStartTime = max(position - $0.publicTimelineOffset, 0)
             $0.playbackPhase = .failed
             $0.lastPlaybackFailure = failure
             $0.activePipelineSessionID = nil
-            $0.scheduledTrackBoundaries = []
         }
         refreshSnapshotOnPlaybackQueue()
-        return (failure, sessionID)
+        dispatchPlaybackFailure(failure, sessionID: sessionID)
     }
 
     private func dispatchPlaybackFailure(_ failure: GaplessPlaybackFailure, sessionID: String?) {
