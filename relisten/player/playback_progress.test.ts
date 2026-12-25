@@ -226,6 +226,13 @@ afterEach(() => scenario.dispose());
 describe('native requests and confirmation', () => {
   beforeEach(() => scenario.startPlayingQueue());
 
+  it('pauses instead of issuing another resume when tapped during buffering', () => {
+    scenario.emit({ playbackState: RelistenPlaybackState.Stalled });
+    player.togglePauseResume();
+    expect(player.state).toBe(RelistenPlaybackState.Paused);
+    expect(mocks.native.pause).toHaveBeenCalledOnce();
+  });
+
   it('queues the next request when native auto-advance arrives before the pending pause resolves', async () => {
     player.queue.addTrackToEndOfQueue([track('third', 430)]);
     const third = player.queue.orderedTracks[2];

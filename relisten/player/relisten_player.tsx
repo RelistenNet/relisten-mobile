@@ -225,8 +225,7 @@ export class RelistenPlayer {
    */
   get isPlayingOrStarting() {
     return (
-      this.state === RelistenPlaybackState.Playing ||
-      this.state === RelistenPlaybackState.Stalled ||
+      isPlaybackUnderway(this.state) ||
       this.activePlayRequest !== undefined ||
       this.nextPlayRequest !== undefined
     );
@@ -252,7 +251,7 @@ export class RelistenPlayer {
   togglePauseResume() {
     this.addPlayerListeners();
 
-    if (this.state === RelistenPlaybackState.Playing) {
+    if (isPlaybackUnderway(this.state)) {
       this.pause();
       return;
     }
@@ -1185,6 +1184,6 @@ function isPastPlayThreshold(progress: PlaybackContextProgress) {
 }
 
 /** Playing, or stalled while playing; not paused or stopped. */
-function isPlaybackUnderway(state: RelistenPlaybackState) {
+export function isPlaybackUnderway(state: RelistenPlaybackState) {
   return state === RelistenPlaybackState.Playing || state === RelistenPlaybackState.Stalled;
 }

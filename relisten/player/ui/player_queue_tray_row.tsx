@@ -1,7 +1,7 @@
 import { showVenueName } from '@/relisten/components/venue_presenters';
 import { rangeLabel } from '@/relisten/playlists/playlist_ranges';
 import { TrackDuration } from '@/relisten/components/track_duration';
-import { RelistenPlaybackState } from '@/modules/relisten-audio-player';
+import { isPlaybackUnderway } from '@/relisten/player/relisten_player';
 import { RelistenText } from '@/relisten/components/relisten_text';
 import {
   offlineIndicatorState,
@@ -23,7 +23,7 @@ import { QueueDragHandle } from './player_queue_row';
 function CurrentTrackPlaybackButton() {
   const player = useRelistenPlayer();
   const state = useRelistenPlayerPlaybackState();
-  const playing = state === RelistenPlaybackState.Playing;
+  const playing = isPlaybackUnderway(state);
   return (
     <TouchableOpacity
       accessibilityRole="button"
