@@ -202,7 +202,21 @@ pick_android_java_home() {
   done
 }
 
-ensure_sentry_token() {
+# Load just the native release credentials. Local development settings must
+# not override the service URLs or channel chosen by the build profile.
+local_release_token() {
+  node -e '
+const { env } = require("@expo/env").parseEnvFiles([".env.local"]);
+process.stdout.write(env[process.argv[1]] ?? "");
+' "$1"
+}
+
+ensure_native_tokens() {
+  if [[ -r .env.local ]]; then
+    EXPO_TOKEN="${EXPO_TOKEN:-$(local_release_token EXPO_TOKEN)}"
+    SENTRY_AUTH_TOKEN="${SENTRY_AUTH_TOKEN:-$(local_release_token SENTRY_AUTH_TOKEN)}"
+    export EXPO_TOKEN
+  fi
   if [[ -z "$SENTRY_AUTH_TOKEN" ]]; then
     # Needed so Sentry sourcemaps are uploaded during release builds
     SENTRY_AUTH_TOKEN="$(op read "op://Private/Relisten Sentry SaaS/CI org auth token")"
@@ -326,7 +340,7 @@ build_ios() {
   local build_number ipa
   build_number="$(node -p 'require("./app.json").expo.ios.buildNumber')"
   ipa="build-ios-${profile}-${build_number}.ipa"
-  ensure_sentry_token
+  ensure_native_tokens
   echo "Building iOS ($profile)..."
   # Non-interactive, so a missing credential fails the build instead of waiting on a prompt.
   env PATH="$XCODE_SAFE_PATH" SENTRY_AUTH_TOKEN="$SENTRY_AUTH_TOKEN" npx eas-cli@latest build -p ios --profile "$profile" --local --non-interactive --output "$ipa"
@@ -344,7 +358,7 @@ submit_ios() {
 
 build_android() {
   local profile="$1"
-  ensure_sentry_token
+  ensure_native_tokens
   echo "Building Android ($profile)..."
   SENTRY_AUTH_TOKEN="$SENTRY_AUTH_TOKEN" run_with_android_env npx eas-cli@latest build -p android --profile "$profile" --local
 }
