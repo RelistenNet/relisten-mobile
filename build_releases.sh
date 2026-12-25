@@ -202,13 +202,25 @@ pick_android_java_home() {
   done
 }
 
-# Load just the native release credentials. Local development settings must
-# not override the service URLs or channel chosen by the build profile.
+# Read release credentials individually so local service URLs stay out of releases.
 local_release_token() {
   node -e '
 const { env } = require("@expo/env").parseEnvFiles([".env.local"]);
 process.stdout.write(env[process.argv[1]] ?? "");
 ' "$1"
+}
+
+configure_release_catalog() {
+  local masked
+  masked="$(node -e '
+const mask = require("./tooling/catalog_client_key.cjs");
+const { env } = require("@expo/env").parseEnvFiles([".env.local"]);
+process.stdout.write(mask(process.env.RELISTEN_MOBILE_CLIENT_KEY ?? env.RELISTEN_MOBILE_CLIENT_KEY));
+')"
+  export EXPO_PUBLIC_RELISTEN_CLIENT_KEY_BYTES="$masked"
+  unset RELISTEN_MOBILE_CLIENT_KEY EXPO_PUBLIC_RELISTEN_SERVICES EXPO_PUBLIC_RELISTEN_CATALOG_ORIGIN
+  unset EXPO_PUBLIC_RELISTEN_AUTH_ISSUER EXPO_PUBLIC_RELISTEN_ACCOUNTS_ORIGIN
+  unset EXPO_PUBLIC_RELISTEN_OIDC_IOS_CLIENT_ID EXPO_PUBLIC_RELISTEN_OIDC_ANDROID_CLIENT_ID
 }
 
 ensure_native_tokens() {
@@ -304,16 +316,13 @@ run_eoas() {
     eoas_command=(npx --yes eoas@3.2.8)
   fi
 
-  # eoas disables Expo's automatic dotenv loading during export. Load every
-  # .env.local entry with Expo's parser, preserving explicit release variables,
-  # then pass the merged environment only to the eoas subprocess.
+  # eoas disables dotenv during export. Only forward the additional settings it needs.
   node -e '
 const { execFileSync, spawnSync } = require("node:child_process");
-const { loadEnvFiles } = require("@expo/env");
-
-// An empty inherited value would block dotenv from filling it.
-if (!process.env.EXPO_TOKEN) delete process.env.EXPO_TOKEN;
-loadEnvFiles([".env.local"], { force: true, silent: true });
+const { env } = require("@expo/env").parseEnvFiles([".env.local"]);
+for (const name of ["EXPO_TOKEN", "EXPO_PUBLIC_LASTFM_API_KEY", "EXPO_PUBLIC_LASTFM_API_SECRET"]) {
+  if (env[name]) process.env[name] ||= env[name];
+}
 if (!process.env.EXPO_TOKEN) {
   process.env.EXPO_TOKEN = execFileSync("op", ["read", "op://Private/Expo/personal access token"], {
     encoding: "utf8",
@@ -321,6 +330,7 @@ if (!process.env.EXPO_TOKEN) {
   if (!process.env.EXPO_TOKEN) throw new Error("Missing Expo access token");
 }
 
+process.env.EXPO_NO_DOTENV = "1";
 const [command, ...args] = process.argv.slice(1);
 const result = spawnSync(command, args, {
   env: process.env,
@@ -343,7 +353,7 @@ build_ios() {
   ensure_native_tokens
   echo "Building iOS ($profile)..."
   # Non-interactive, so a missing credential fails the build instead of waiting on a prompt.
-  env PATH="$XCODE_SAFE_PATH" SENTRY_AUTH_TOKEN="$SENTRY_AUTH_TOKEN" npx eas-cli@latest build -p ios --profile "$profile" --local --non-interactive --output "$ipa"
+  env EXPO_NO_DOTENV=1 PATH="$XCODE_SAFE_PATH" SENTRY_AUTH_TOKEN="$SENTRY_AUTH_TOKEN" npx eas-cli@latest build -p ios --profile "$profile" --local --non-interactive --output "$ipa"
   submit_ios "$profile" "$ipa"
 }
 
@@ -353,14 +363,14 @@ submit_ios() {
   local profile="$1"
   local ipa="$2"
   echo "Uploading $ipa to App Store Connect ($profile)..."
-  npx eas-cli@latest submit -p ios --profile "$profile" --path "$ipa" --non-interactive
+  EXPO_NO_DOTENV=1 npx eas-cli@latest submit -p ios --profile "$profile" --path "$ipa" --non-interactive
 }
 
 build_android() {
   local profile="$1"
   ensure_native_tokens
   echo "Building Android ($profile)..."
-  SENTRY_AUTH_TOKEN="$SENTRY_AUTH_TOKEN" run_with_android_env npx eas-cli@latest build -p android --profile "$profile" --local
+  EXPO_NO_DOTENV=1 SENTRY_AUTH_TOKEN="$SENTRY_AUTH_TOKEN" run_with_android_env npx eas-cli@latest build -p android --profile "$profile" --local
 }
 
 build_target() {
@@ -425,6 +435,10 @@ if (app.version !== "6.2.0" || String(app.ios.buildNumber) !== "6052") {
   echo "Publishing iOS only: accounts-favorites-mobile / 6.2.0+ios.6052"
   run_eoas publish --branch accounts-favorites-mobile --platform ios --nonInteractive --outputDir dist/accounts-favorites-mobile-ios
 }
+
+if [[ "$TARGET" != "android-env" ]]; then
+  configure_release_catalog
+fi
 
 case "$TARGET" in
 android-env)

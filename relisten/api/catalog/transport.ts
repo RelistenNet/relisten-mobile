@@ -1,4 +1,4 @@
-import { catalogApiBase } from '@/relisten/api/catalog_config';
+import { catalogApiBase, PRODUCTION_CATALOG_ORIGIN } from '@/relisten/api/catalog_config';
 
 export class CatalogHttpError extends Error {
   constructor(
@@ -7,7 +7,11 @@ export class CatalogHttpError extends Error {
     readonly responseBody: string,
     readonly retryAfterMs?: number
   ) {
-    super(`Relisten catalog request failed with HTTP ${status}`);
+    super(
+      status === 401
+        ? 'Relisten catalog rejected the app configuration (HTTP 401)'
+        : `Relisten catalog request failed with HTTP ${status}`
+    );
     this.name = 'CatalogHttpError';
   }
 }
@@ -65,20 +69,34 @@ export class CatalogTransport {
     this.fetch = options.fetch ?? globalThis.fetch.bind(globalThis);
   }
 
-  /** GETs share decoding and retries; POST commands are sent once. */
-  async requestJson<T>(path: string, body?: object, signal?: AbortSignal): Promise<T> {
-    if (body === undefined) return this.getJson<T>(path);
+  private prepareRequest(path: string) {
     if (!path.startsWith('/') || path.startsWith('//')) {
       throw new CatalogProtocolError('Catalog paths must be origin-relative');
     }
     const url = `${this.apiBase}/v4${path}`;
+    const headers = new Headers({ Accept: 'application/json' });
+    const encoded = process.env.EXPO_PUBLIC_RELISTEN_CLIENT_KEY_BYTES;
+    // Normalize dot segments before checking the full origin and path boundary.
+    if (encoded && new URL(url).href.startsWith(`${PRODUCTION_CATALOG_ORIGIN}/api/v4/`)) {
+      const [mask, bytes]: [number[], number[]] = JSON.parse(encoded);
+      const key = String.fromCharCode(...bytes.map((byte, i) => byte ^ mask[i]));
+      headers.set('X-Relisten-Client-Key', key);
+      // Fetch can forward custom headers to a redirect outside the catalog.
+      return { url, headers, redirect: 'manual' as const };
+    }
+    return { url, headers };
+  }
+
+  /** GETs share decoding and retries; POST commands are sent once. */
+  async requestJson<T>(path: string, body?: object, signal?: AbortSignal): Promise<T> {
+    if (body === undefined) return this.getJson<T>(path);
+    const { url, headers, redirect } = this.prepareRequest(path);
+    headers.set('Content-Type', 'application/json');
     const response = await this.fetch(url, {
       method: 'POST',
       signal,
-      headers: {
-        'Accept': 'application/json',
-        'Content-Type': 'application/json',
-      },
+      headers,
+      redirect,
       body: JSON.stringify(body),
     });
     if (!response.ok) {
@@ -88,11 +106,11 @@ export class CatalogTransport {
   }
 
   /** Retry transient GET failures only; commands must not be duplicated. */
-  private async fetchGet(url: string, headers: Headers): Promise<Response> {
+  private async fetchGet(url: string, init: RequestInit): Promise<Response> {
     for (let attempt = 0; ; attempt += 1) {
       let delay = 100 * 2 ** attempt;
       try {
-        const response = await this.fetch(url, { headers, method: 'GET' });
+        const response = await this.fetch(url, init);
         const transient =
           response.status === 408 || response.status === 429 || response.status >= 500;
         if (!transient || attempt === 3) return response;
@@ -112,16 +130,11 @@ export class CatalogTransport {
   }
 
   async getJson<T>(path: string, force = false): Promise<T> {
-    if (!path.startsWith('/') || path.startsWith('//')) {
-      throw new CatalogProtocolError('Catalog paths must be origin-relative');
-    }
-
-    const url = `${this.apiBase}/v4${path}`;
-    const headers = new Headers({ Accept: 'application/json' });
+    const { url, headers, redirect } = this.prepareRequest(path);
     // On iOS no-cache returned fresh data but left the old response in URLCache.
     // Revalidate the same URL so reopening the screen also gets the new body.
     if (force) headers.set('Cache-Control', 'max-age=0');
-    const response = await this.fetchGet(url, headers);
+    const response = await this.fetchGet(url, { headers, redirect, method: 'GET' });
 
     if (!response.ok) {
       let responseBody = '';

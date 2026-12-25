@@ -1,6 +1,6 @@
 import { usesLocalServices } from '@/relisten/util/service_target';
 
-const PRODUCTION_CATALOG_ORIGIN = 'https://api.relisten.net';
+export const PRODUCTION_CATALOG_ORIGIN = 'https://api.relisten.net';
 const LOCAL_CATALOG_ORIGIN = 'http://localhost:3823';
 
 export function catalogApiBase() {
