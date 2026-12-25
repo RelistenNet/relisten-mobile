@@ -182,10 +182,10 @@ function RecentListening() {
       <RewindTray />
 
       {recentlyPlayedShows.length === 0 ? (
-        <SubtitleText className="px-4 py-3">Shows you play will show up here.</SubtitleText>
+        <SubtitleText className="px-4 pt-2 pb-3">Shows you play will show up here.</SubtitleText>
       ) : (
         <View
-          className="mx-3 flex-row flex-wrap pt-2"
+          className="mx-3 flex-row flex-wrap pt-1"
           onLayout={(event) => setGridWidth(event.nativeEvent.layout.width)}
         >
           {recentlyPlayedShows.map((show) => (
