@@ -448,6 +448,35 @@ final class GaplessMP3PlayerTests: XCTestCase {
         XCTAssertEqual(failure.kind, .audioPipeline)
     }
 
+    func testPauseDuringStartupKeepsBufferedAudioSilentUntilResume() async throws {
+        let output = TestOutputGraph()
+        let player = makePlayer(outputGraph: output)
+        let source = fixtureSource(id: "current", fixtureName: "gd77-s2t07-first-5s.mp3")
+        try await player.prepare(current: source, next: nil)
+        XCTAssertTrue(player.play())
+        player.pause()
+
+        try await waitUntil("decoder fills the paused buffer") {
+            output.totalScheduledDuration() > 2
+        }
+        let paused = await player.status()
+        XCTAssertEqual(paused.playbackPhase, .paused)
+        XCTAssertFalse(paused.isPlaying)
+        XCTAssertEqual(paused.currentTime, 0, accuracy: 0.01)
+
+        let resets = output.resets
+        for _ in 0..<10 {
+            XCTAssertTrue(player.play())
+            player.pause()
+        }
+        XCTAssertTrue(player.play())
+        let resumed = await player.status()
+        XCTAssertTrue(resumed.isPlaying)
+        XCTAssertGreaterThan(resumed.bufferedDuration, 0)
+        XCTAssertEqual(output.resets, resets)
+        await player.teardown()
+    }
+
     func testPlayWhileAlreadyPlayingDoesNotResetToRequestedStartTime() async throws {
         let outputGraph = TestOutputGraph(currentTime: 4, isPlaying: true)
         let player = makePlayer(outputGraph: outputGraph)
@@ -497,7 +526,7 @@ final class GaplessMP3PlayerTests: XCTestCase {
         XCTAssertEqual(status.currentTime, 2, accuracy: 0.05)
     }
 
-    func testEngineStoppedBySystemWhilePausedStaysSilent() async throws {
+    func testEngineStoppedWhilePausedRebuildsLostBuffersOnlyOnResume() async throws {
         let outputGraph = TestOutputGraph()
         let player = makePlayer(outputGraph: outputGraph)
         let current = fixtureSource(id: "current", fixtureName: "gd77-s2t07-first-5s.mp3")
@@ -518,6 +547,12 @@ final class GaplessMP3PlayerTests: XCTestCase {
         XCTAssertFalse(outputGraph.isEngineRunning)
         let status = await player.status()
         XCTAssertEqual(status.playbackPhase, .paused)
+
+        XCTAssertTrue(player.play())
+        try await waitUntil("resume replaces the lost output buffers") {
+            outputGraph.resets > resetsBeforeStop && outputGraph.totalScheduledDuration() > 0
+        }
+        await player.teardown()
     }
 
     // Control Center's play, or the call ending, while the engine is stopped
@@ -811,6 +846,27 @@ final class GaplessMP3PlayerTests: XCTestCase {
         XCTAssertFalse(outputGraph.isPlaying)
         XCTAssertEqual(nearEndStatus.currentSourceDownload?.state, .localFile)
         XCTAssertEqual(nearEndStatus.currentSourceDownload?.resolvedFileURL, current.url)
+    }
+
+    func testSeekWhilePausedDiscardsTheOldBufferAndResumesAtTheNewPosition() async throws {
+        let graph = TestOutputGraph()
+        let player = makePlayer(outputGraph: graph)
+        let current = fixtureSource(id: "current", fixtureName: "gd77-s2t07-first-5s.mp3")
+        try await player.prepare(current: current, next: nil)
+        XCTAssertTrue(player.play())
+        try await waitForScheduledDuration(graph, atLeast: 3)
+        player.pause()
+        try await player.seek(to: 2)
+        let paused = await player.status()
+        XCTAssertFalse(paused.isPlaying)
+        XCTAssertEqual(paused.currentTime, 2, accuracy: 0.01)
+
+        XCTAssertTrue(player.play())
+        try await waitForScheduledDuration(graph, atLeast: 1)
+        let resumed = await player.status()
+        XCTAssertTrue(resumed.isPlaying)
+        XCTAssertEqual(resumed.currentTime, 2, accuracy: 0.05)
+        await player.teardown()
     }
 
     func testSeekWhilePlayingRestartsPipelineAfterGraphReset() async throws {

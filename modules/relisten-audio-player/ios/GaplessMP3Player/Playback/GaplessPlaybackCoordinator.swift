@@ -15,6 +15,8 @@ struct ScheduledProducerChunk: Sendable {
 /// any queueing or bridge concerns. Its job is to make one current track and one next
 /// track look like a single continuous PCM timeline.
 actor GaplessPlaybackCoordinator {
+    typealias PlaybackClock = @Sendable () async throws -> TimeInterval
+
     struct RuntimeStatus: Sendable {
         var isReadyToPlay: Bool
         var scheduledThroughTime: TimeInterval
@@ -41,7 +43,7 @@ actor GaplessPlaybackCoordinator {
         var currentStartTime: TimeInterval
         var currentTrackTimelineOrigin: TimeInterval
         var plan: PlaybackSessionPlan
-        var currentTimeProvider: @Sendable () async -> TimeInterval
+        var currentTimeProvider: PlaybackClock
     }
 
     private struct NextProducerTaskState {
@@ -172,8 +174,7 @@ actor GaplessPlaybackCoordinator {
         startTime: TimeInterval,
         playbackPolicy: GaplessPlaybackPolicy,
         scheduleChunk: @escaping @Sendable (ScheduledProducerChunk) async throws -> Void,
-        currentTimeProvider: @escaping @Sendable () async -> TimeInterval,
-        becameReady: @escaping @Sendable () async -> Void,
+        currentTimeProvider: @escaping PlaybackClock,
         trackTransitionScheduled: @escaping @Sendable (GaplessPreparationReport, TimeInterval) async -> Void,
         playbackFinished: @escaping @Sendable () async -> Void,
         playbackFailed: @escaping @Sendable (Error) async -> Void
@@ -182,6 +183,7 @@ actor GaplessPlaybackCoordinator {
             throw GaplessMP3PlayerError.sourceNotPrepared
         }
 
+        try Task.checkCancellation()
         stopPlayback()
         isReadyToPlay = false
         scheduledThroughTime = startTime
@@ -196,13 +198,13 @@ actor GaplessPlaybackCoordinator {
                     plan: PlaybackSessionPlan(policy: playbackPolicy),
                     scheduleChunk: scheduleChunk,
                     currentTimeProvider: currentTimeProvider,
-                    becameReady: becameReady,
                     trackTransitionScheduled: trackTransitionScheduled,
                     playbackFinished: playbackFinished
                 )
             } catch is CancellationError {
                 return
             } catch {
+                guard !Task.isCancelled else { return }
                 self.recordPlaybackFailure(error)
                 await playbackFailed(error)
                 return
@@ -278,8 +280,7 @@ actor GaplessPlaybackCoordinator {
         startTime: TimeInterval,
         plan: PlaybackSessionPlan,
         scheduleChunk: @escaping @Sendable (ScheduledProducerChunk) async throws -> Void,
-        currentTimeProvider: @escaping @Sendable () async -> TimeInterval,
-        becameReady: @escaping @Sendable () async -> Void,
+        currentTimeProvider: @escaping PlaybackClock,
         trackTransitionScheduled: @escaping @Sendable (GaplessPreparationReport, TimeInterval) async -> Void,
         playbackFinished: @escaping @Sendable () async -> Void
     ) async throws {
@@ -313,8 +314,7 @@ actor GaplessPlaybackCoordinator {
                 startupBufferTarget: startupBufferTarget,
                 maxBufferedAhead: maxBufferedAhead,
                 scheduleChunk: scheduleChunk,
-                currentTimeProvider: currentTimeProvider,
-                becameReady: becameReady
+                currentTimeProvider: currentTimeProvider
             )
 
             let nextProducer: TrackPCMProducer
@@ -355,11 +355,7 @@ actor GaplessPlaybackCoordinator {
         activePlaybackContext = nil
         cancelNextProducerTask()
 
-        if !isReadyToPlay {
-            isReadyToPlay = true
-            await becameReady()
-        }
-
+        isReadyToPlay = true
         await playbackFinished()
     }
 
@@ -375,7 +371,7 @@ actor GaplessPlaybackCoordinator {
         currentStartTime: TimeInterval,
         currentTrackTimelineOrigin: TimeInterval,
         plan: PlaybackSessionPlan,
-        currentTimeProvider: @escaping @Sendable () async -> TimeInterval
+        currentTimeProvider: @escaping PlaybackClock
     ) {
         activePlaybackContext = ActivePlaybackContext(
             currentSourceID: playback.current.source.id,
@@ -467,7 +463,7 @@ actor GaplessPlaybackCoordinator {
         currentStartTime: TimeInterval,
         currentTrackTimelineOrigin: TimeInterval,
         plan: PlaybackSessionPlan,
-        currentTimeProvider: @escaping @Sendable () async -> TimeInterval
+        currentTimeProvider: @escaping PlaybackClock
     ) -> Task<TrackPCMProducer, Error> {
         let fade = overlap(from: currentTrackDuration, into: nextTrack)
         let transitionTime = currentTrackDuration - fade
@@ -476,7 +472,7 @@ actor GaplessPlaybackCoordinator {
             while !plan.shouldBeginNextTrackPreload(currentTime: position, transitionTime: transitionTime) {
                 try Task.checkCancellation()
                 try await Task.sleep(for: .milliseconds(50))
-                position = await currentTimeProvider() - currentTrackTimelineOrigin
+                position = try await currentTimeProvider() - currentTrackTimelineOrigin
             }
             try Task.checkCancellation()
             try await sourceManager.preload(nextTrack.source)
@@ -523,7 +519,8 @@ actor GaplessPlaybackCoordinator {
                     playbackLogField("current", playbackSnapshot(for: currentSourceID)?.current.source.id)
                 )
             } catch is CancellationError {
-                if Task.isCancelled {
+                // Only retry when a queue edit replaced this preload.
+                if Task.isCancelled || self.nextProducerTaskState?.task == nextProducerTaskState.task {
                     throw CancellationError()
                 }
             }
@@ -553,16 +550,19 @@ actor GaplessPlaybackCoordinator {
         startupBufferTarget: TimeInterval,
         maxBufferedAhead: TimeInterval,
         scheduleChunk: @escaping @Sendable (ScheduledProducerChunk) async throws -> Void,
-        currentTimeProvider: @escaping @Sendable () async -> TimeInterval,
-        becameReady: @escaping @Sendable () async -> Void
+        currentTimeProvider: @escaping PlaybackClock
     ) async throws -> TrackPCMProducer? {
         while var scheduledChunk = try await producer.nextChunk() {
             try Task.checkCancellation()
 
             // Backpressure is based on scheduled-ahead time instead of raw bytes because
             // audible underruns are what matter at this layer.
-            while (scheduledThroughTime - (await currentTimeProvider())) > maxBufferedAhead {
+            // The playhead cannot precede the start. Fill the initial buffer
+            // even if the listener paused before the first chunk arrived.
+            while scheduledThroughTime - playbackStartTime > maxBufferedAhead {
+                let now = try await currentTimeProvider()
                 try Task.checkCancellation()
+                if scheduledThroughTime - now <= maxBufferedAhead { break }
                 try await Task.sleep(for: .milliseconds(50))
             }
 
@@ -585,11 +585,11 @@ actor GaplessPlaybackCoordinator {
                 }
             }
             try await scheduleChunk(scheduledChunk)
+            try Task.checkCancellation()
             scheduledThroughTime = end
 
             if !isReadyToPlay && (scheduledThroughTime - playbackStartTime) >= startupBufferTarget {
                 isReadyToPlay = true
-                await becameReady()
             }
             if let mixedNext { return mixedNext }
         }
