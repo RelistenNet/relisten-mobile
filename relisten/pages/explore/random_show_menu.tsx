@@ -1,4 +1,4 @@
-import { decodeUuidCatalogId } from '@/relisten/api/catalog/identity';
+import { catalogShowTarget } from '@/relisten/util/show_route';
 import { useRelistenApi } from '@/relisten/api/context';
 import { nativeMenuIcons } from '@/relisten/components/menus/native_menu_icons';
 import { showToast } from '@/relisten/components/toast';
@@ -50,7 +50,7 @@ export function RandomShowMenu() {
     const randomShow = await apiClient.randomShow(artist.uuid);
 
     if (randomShow.data) {
-      pushShow({ artist, showUuid: decodeUuidCatalogId(randomShow.data.id, 'show') });
+      pushShow({ artist, ...catalogShowTarget(randomShow.data) });
     } else {
       showToast('Couldn’t find a random show. Try again.');
     }

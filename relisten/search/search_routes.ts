@@ -1,6 +1,7 @@
 import type { Href } from 'expo-router';
 import { decodeUuidCatalogId } from '@/relisten/api/catalog/identity';
 import type { RelistenTabGroupSegment } from '@/relisten/util/routes';
+import { catalogShowTarget } from '@/relisten/util/show_route';
 import type { SearchCatalogRow } from './search_types';
 
 /**
@@ -17,7 +18,9 @@ const isSharedVenue = (venueId: string) => venueId.startsWith('venue_');
  * A row that names a source or file opens exactly that one; the file is
  * focused, never played.
  */
-export type SearchTapTarget = { kind: 'push'; href: Href } | { kind: 'show'; showUuid: string };
+export type SearchTapTarget =
+  | { kind: 'push'; href: Href }
+  | { kind: 'show'; showUuid: string; sourceCount: number };
 
 export function searchTapTarget(
   row: SearchCatalogRow,
@@ -84,7 +87,7 @@ export function searchTapTarget(
     case 'show':
       return row.source
         ? source(row.show.id, row.source.id)
-        : { kind: 'show', showUuid: decodeUuidCatalogId(row.show.id, 'show') };
+        : { kind: 'show', ...catalogShowTarget(row.show) };
     case 'performance': {
       const track = row.preview_track;
       return source(track.show_id, track.source_id, track.id);

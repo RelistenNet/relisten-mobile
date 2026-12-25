@@ -7,10 +7,12 @@ import { NavigationOptions } from 'expo-router/build/global-state/routing';
 import { Artist } from '@/relisten/realm/models/artist';
 import { DOWNLOADED_ONLY_PARAM } from '@/relisten/util/netinfo';
 import { createContext, useContext } from 'react';
+import { defaultShowHref } from './show_route';
 
 export interface PushShowOptions {
   artist: Artist;
   showUuid: string;
+  sourceCount?: number;
   sourceUuid?: string;
   playTrackUuid?: string;
   startSeconds?: number;
@@ -38,10 +40,10 @@ export const DownloadedOnlyLinksContext = createContext(false);
 function showHref(
   userSettings: UserSettings,
   groupSegment: RelistenTabGroupSegment,
-  hasMultipleSources: boolean,
   {
     artist,
     showUuid,
+    sourceCount,
     sourceUuid,
     playTrackUuid,
     startSeconds,
@@ -51,11 +53,11 @@ function showHref(
     preferOffline,
   }: PushShowOptions
 ): Href {
-  const effectiveGroupSegement = overrideGroupSegment ?? groupSegment;
+  const tab = overrideGroupSegment ?? groupSegment;
 
   if (downloadedOnly || preferOffline) {
     return {
-      pathname: `/relisten/tabs/${effectiveGroupSegement}/[artistUuid]/show/[showUuid]/source/[sourceUuid]/`,
+      pathname: `/relisten/tabs/${tab}/[artistUuid]/show/[showUuid]/source/[sourceUuid]/`,
       params: {
         artistUuid: artist.uuid,
         showUuid,
@@ -69,7 +71,7 @@ function showHref(
   // if a specific source is specified, go right to it
   if (sourceUuid && sourceUuid !== 'initial') {
     return {
-      pathname: `/relisten/tabs/${effectiveGroupSegement}/[artistUuid]/show/[showUuid]/source/[sourceUuid]/`,
+      pathname: `/relisten/tabs/${tab}/[artistUuid]/show/[showUuid]/source/[sourceUuid]/`,
       params: {
         artistUuid: artist.uuid,
         showUuid,
@@ -81,27 +83,14 @@ function showHref(
     };
   }
 
-  if (
-    !hasMultipleSources ||
-    userSettings.autoselectPrimarySourceWithDefault() === AutoselectPrimarySource.Always
-  ) {
-    return {
-      pathname: `/relisten/tabs/${effectiveGroupSegement}/[artistUuid]/show/[showUuid]/source/[sourceUuid]/`,
-      params: {
-        artistUuid: artist.uuid,
-        showUuid,
-        sourceUuid: 'initial',
-      },
-    };
-  } else {
-    return {
-      pathname: `/relisten/tabs/${effectiveGroupSegement}/[artistUuid]/show/[showUuid]/sources/`,
-      params: {
-        artistUuid: artist.uuid,
-        showUuid,
-      },
-    };
-  }
+  return defaultShowHref(tab, {
+    artistUuid: artist.uuid,
+    showUuid,
+    sourceCount,
+    autoSelect:
+      !artist.features().multiple_sources ||
+      userSettings.autoselectPrimarySourceWithDefault() === AutoselectPrimarySource.Always,
+  });
 }
 
 export function ShowLink({ show, ...props }: { show: PushShowOptions } & Omit<LinkProps, 'href'>) {
@@ -111,7 +100,7 @@ export function ShowLink({ show, ...props }: { show: PushShowOptions } & Omit<Li
 
   return (
     <Link
-      href={showHref(userSettings, groupSegment, show.artist.features().multiple_sources, {
+      href={showHref(userSettings, groupSegment, {
         downloadedOnly,
         ...show,
       })}
@@ -127,12 +116,7 @@ export function ShowRedirect({
   const userSettings = useUserSettings();
   const groupSegment = useGroupSegment();
 
-  return (
-    <Redirect
-      href={showHref(userSettings, groupSegment, show.artist.features().multiple_sources, show)}
-      {...props}
-    />
-  );
+  return <Redirect href={showHref(userSettings, groupSegment, show)} {...props} />;
 }
 
 export function usePushShowRespectingUserSettings() {
@@ -142,12 +126,7 @@ export function usePushShowRespectingUserSettings() {
 
   return {
     pushShow(pushShowOptions: PushShowOptions, options?: NavigationOptions) {
-      const href = showHref(
-        userSettings,
-        groupSegment,
-        pushShowOptions.artist.features().multiple_sources,
-        pushShowOptions
-      );
+      const href = showHref(userSettings, groupSegment, pushShowOptions);
 
       router.push(href, options);
     },

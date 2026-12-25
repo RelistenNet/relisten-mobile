@@ -177,6 +177,7 @@ const ShowListItemView = ({
       show={{
         artist: show.artist,
         showUuid: show.uuid,
+        sourceCount: show.sourceCount,
         preferOffline,
       }}
       asChild

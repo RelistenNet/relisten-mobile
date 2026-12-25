@@ -1,10 +1,11 @@
-import { describe, expect, it, vi } from 'vitest';
+import { assert, describe, expect, it, vi } from 'vitest';
 
 vi.mock('expo-crypto', () => ({
   getRandomValues: (bytes: Uint8Array<ArrayBuffer>) => globalThis.crypto.getRandomValues(bytes),
 }));
 
 import { encodeUuidCatalogId } from '@/relisten/api/catalog/identity';
+import { defaultShowHref } from '@/relisten/util/show_route';
 import { searchTapTarget } from './search_routes';
 import {
   artist as catalogArtist,
@@ -59,11 +60,24 @@ describe('searchTapTarget', () => {
     });
   });
 
-  it('opens a show without a named source through the source settings', () => {
-    expect(searchTapTarget(showRow, artist, '(search)')).toEqual({
-      kind: 'show',
-      showUuid: SHOW,
+  it('opens a one-tape show directly even with automatic selection off', () => {
+    const target = searchTapTarget(showRow, artist, '(search)');
+    assert(target.kind === 'show');
+    const route = defaultShowHref('(search)', { ...target, artistUuid: ARTIST, autoSelect: false });
+    expect(route).toEqual({
+      pathname: '/relisten/tabs/(search)/[artistUuid]/show/[showUuid]/source/[sourceUuid]/',
+      params: { artistUuid: ARTIST, showUuid: SHOW, sourceUuid: 'initial' },
     });
+  });
+
+  it('keeps the picker for a choice of tapes or an unknown count', () => {
+    const show = { artistUuid: ARTIST, showUuid: SHOW, autoSelect: false };
+    for (const sourceCount of [2, undefined]) {
+      expect(defaultShowHref('(search)', { ...show, sourceCount })).toEqual({
+        pathname: '/relisten/tabs/(search)/[artistUuid]/show/[showUuid]/sources/',
+        params: { artistUuid: ARTIST, showUuid: SHOW },
+      });
+    }
   });
 
   it('opens a show at the source that matched the search', () => {

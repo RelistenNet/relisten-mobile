@@ -1,5 +1,5 @@
 import { useRelistenApi } from '@/relisten/api/context';
-import { decodeUuidCatalogId } from '@/relisten/api/catalog/identity';
+import { catalogShowTarget } from '@/relisten/util/show_route';
 import {
   ARTIST_SORT_FILTERS,
   artistBrowse,
@@ -57,7 +57,7 @@ const FavoritesSectionHeader = ({ favorites }: { favorites: Artist[] }) => {
     if (randomShow.data) {
       pushShow({
         artist: randomFavorite,
-        showUuid: decodeUuidCatalogId(randomShow.data.id, 'show'),
+        ...catalogShowTarget(randomShow.data),
         overrideGroupSegment: '(artists)',
       });
     }

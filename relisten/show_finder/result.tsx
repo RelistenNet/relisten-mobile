@@ -38,7 +38,7 @@ export function ShowResult({
   const tab = useGroupSegment();
   function open(focusTrackUuid?: string) {
     const showUuid = fields.uuid;
-    if (!sourceUuid) return pushShow({ artist, showUuid });
+    if (!sourceUuid) return pushShow({ artist, showUuid, sourceCount: fields.sourceCount });
     router.push(
       sourceHref(
         tab,

@@ -7,7 +7,7 @@ import { seedCatalogSearchArtist } from '@/relisten/realm/catalog_apply';
 import { Artist } from '@/relisten/realm/models/artist';
 import { ensureCatalogArtist } from '@/relisten/realm/catalog_artists';
 import { useRealm } from '@/relisten/realm/schema';
-import { usePushShowRespectingUserSettings } from '@/relisten/util/push_show';
+import { type PushShowOptions, usePushShowRespectingUserSettings } from '@/relisten/util/push_show';
 import { type RelistenTabGroupSegment, useGroupSegment } from '@/relisten/util/routes';
 import { log } from '@/relisten/util/logging';
 import { searchTapTarget } from './search_routes';
@@ -61,7 +61,7 @@ export function useOpenSearchResult(tabOverride?: RelistenTabGroupSegment) {
       followSearchTap(row, opening, {
         loadArtist,
         push: (href) => router.push(href),
-        pushShow: (artist, showUuid) => pushShow({ artist, showUuid, overrideGroupSegment: tab }),
+        pushShow,
         tab,
       }),
     [loadArtist, pushShow, router, tab]
@@ -83,7 +83,7 @@ async function followSearchTap(
   }: {
     loadArtist: (row: SearchCatalogRow) => Promise<Artist | null>;
     push: (href: Href) => void;
-    pushShow: (artist: Artist, showUuid: string) => void;
+    pushShow: (options: PushShowOptions) => void;
     tab: RelistenTabGroupSegment;
   }
 ) {
@@ -99,7 +99,12 @@ async function followSearchTap(
       push(target.href);
     } else if (artist) {
       // A show always has its artist; `searchTapTarget` throws otherwise.
-      pushShow(artist, target.showUuid);
+      pushShow({
+        artist,
+        showUuid: target.showUuid,
+        sourceCount: target.sourceCount,
+        overrideGroupSegment: tab,
+      });
     }
   } catch (error) {
     logger.warn(`Search result could not open: ${error instanceof Error ? error.name : 'unknown'}`);
