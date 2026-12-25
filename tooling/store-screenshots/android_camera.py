@@ -132,8 +132,9 @@ class Android(Camera):
             x1, y1, x2, y2 = map(int, re.findall(r"-?\d+", node.get("bounds")))
             yield name, ((x1 + x2) // 2, (y1 + y2) // 2)
 
-    def find(self, label):
-        for _ in range(2):
+    def wait(self, label):
+        deadline = time.monotonic() + 18
+        while time.monotonic() < deadline:
             for name, point in self.controls():
                 if name.casefold().startswith(label.casefold()):
                     return point
@@ -141,7 +142,7 @@ class Android(Camera):
         raise RuntimeError(f"Can't see {label} on Android.")
 
     def tap(self, label):
-        self.point(*self.find(label))
+        self.point(*self.wait(label))
 
     def wait_for_playback(self):
         # Animated progress bars can keep UIAutomator waiting for an idle window.
@@ -187,8 +188,13 @@ class Android(Camera):
     def player(self):
         self.wait_for_playback()
         self.point(518, 2060)
-        self.point(482, 1058)
+        time.sleep(1)  # Let the full player settle before seeking into Scarlet.
+        self.point(490, 998)
         time.sleep(1)
+
+    def taper_notes(self):
+        self.wait_for_playback()
+        self.point(518, 2060)
 
     def prepare_output(self, url):
         self.open(url)
@@ -215,12 +221,16 @@ class Android(Camera):
         self.swipe(560, 1612, 560, 1300, 610)
         self.wait_for_playback()
 
+    def choose_finder_song(self, song):
+        self.text(song)
+        self.tap(song + ",")
+
     def select_tracks(self, open_sheet):
         self.tap("Select tracks to add")
         self.swipe(517, 1843, 519, 371, 340)
         for track in ["14, Scarlet", "15, Fire", "20, Morning Dew"]:
             self.tap(track)
-        add = self.find("Add to Playlist, 3")
+        add = self.wait("Add to Playlist, 3")
         if open_sheet:
             self.point(*add)
 

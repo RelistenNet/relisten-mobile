@@ -2,6 +2,7 @@
 
 import json
 import os
+import re
 import subprocess
 import time
 from contextlib import contextmanager
@@ -231,11 +232,20 @@ class Apple(Camera):
         if self.tablet:
             self.swipe("511,841", "511,215", 0.46)
             self.point(382, 615)  # Rebuild the queue from Scarlet before seeking.
-            self.point(1177, 395)
+            self.point(1177, 377)
             self.point(492, 12)
         else:
             self.tap("Open player for Scarlet")
-            self.point(177, 453)
+            self.point(177, 430)
+        self.wait("Pause")
+
+    def taper_notes(self):
+        if self.tablet:
+            # Cue the rest of the set and scroll past the taper's email.
+            self.tap("Funkytown, 4:45")
+            self.swipe("545,785", "545,447", 1.0)
+        else:
+            self.tap("Open player for Funkytown")
         self.wait("Pause")
 
     def prepare_output(self, url):
@@ -262,6 +272,20 @@ class Apple(Camera):
         time.sleep(1.6)
         self.control(phone=(350, 780), tablet=(1311, 800))
         self.frame_library()
+
+    def choose_finder_song(self, song):
+        self.wait("Search Include a song")
+        self.text(song)
+        # The iPad player can also contain "Tweezer,". Only the picker's
+        # button includes the song's current show count.
+        pattern = rf"\|button\|({re.escape(song)}, [0-9,]+ shows?)\|"
+        for _ in range(5):
+            controls = self.rocket("elements", "--agent", "--agent-mode", "act")
+            if match := re.search(pattern, controls, re.IGNORECASE):
+                self.tap(match[1])
+                return
+            time.sleep(0.6)
+        raise RuntimeError(f"Could not find {song} in the Phish picker.")
 
     def select_tracks(self, open_sheet):
         self.wait("Select tracks to add")

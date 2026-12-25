@@ -116,6 +116,7 @@ class Camera:
 
     def check_still(self, file, shot):
         # A moving list is safe to retry. A privacy or dimension warning is not.
+        required = [*shot["expect"], *shot.get("showDates", [])]
         time.sleep(1.1)
         with TemporaryDirectory() as tmp:
             prior = Path(tmp) / "previous.png"
@@ -124,7 +125,7 @@ class Camera:
                 time.sleep(0.7)
                 self.snap(file)
                 result = subprocess.run(
-                    [self.check, file, *self.size, prior, shot["id"], *shot["expect"]],
+                    [self.check, file, *self.size, prior, shot["id"], *required],
                     check=False,
                     capture_output=True,
                     text=True,

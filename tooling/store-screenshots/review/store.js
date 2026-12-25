@@ -68,12 +68,15 @@ function enableZoom($, art) {
 function storeGallery() {
   const $ = (selector) => document.querySelector(selector);
   const planKey = 'relisten-store-plan';
+  const earlierKey = planKey + '-earlier';
   const original = JSON.stringify(shots);
   const draft = JSON.parse(localStorage.getItem(planKey) || 'null');
   const plan = draft?.original === original ? draft.plan : structuredClone(shots);
-  if (draft && draft.original !== original) {
+  const replaced = draft && draft.original !== original ? draft.plan : null;
+  const earlier = replaced || JSON.parse(localStorage.getItem(earlierKey) || 'null');
+  if (earlier) {
     $('#legacyPlan').hidden = false;
-    $('#legacyPlan').onclick = () => download('earlier-shots', draft.plan);
+    $('#legacyPlan').onclick = () => download('earlier-shots', earlier);
   }
   let platform = 'ios';
   let slot = plan[0].id;
@@ -121,6 +124,8 @@ function storeGallery() {
     showCommands();
     const data = JSON.stringify(plan);
     try {
+      // Keep one previous draft when the first edit replaces an older gallery.
+      if (replaced) localStorage.setItem(earlierKey, JSON.stringify(replaced));
       if (data === original) localStorage.removeItem(planKey);
       else localStorage.setItem(planKey, JSON.stringify({ original, plan }));
       saved = true;
@@ -198,7 +203,7 @@ function storeGallery() {
       const isAlt = index >= device().limit;
       button.className = isAlt ? 'extra' : '';
       button.setAttribute('aria-pressed', group.id === slot);
-      button.setAttribute('aria-label', (isAlt ? 'Alternate' : index + 1) + ' · ' + group.label);
+      button.setAttribute('aria-label', (isAlt ? 'Alternate' : index + 1) + ' · ' + v.name);
       button.onclick = () => choose(group.id);
       const image = new Image();
       const key = platform + '-' + v.id;
@@ -236,7 +241,9 @@ function storeGallery() {
     if (response.status === 422)
       throw new Error('Try a shorter headline or lower the device to leave more room.');
     if (response.status === 400)
-      throw new Error('Check your plan. Give each shot a headline, directions and required text.');
+      throw new Error(
+        'Check the headline, instructions and required text. Show Finder needs a song and distinct dates in YYYY-MM-DD format for the selected shows.'
+      );
     if (!response.ok)
       throw new Error("The Mac couldn't render your edit. Save the plan and try again.");
     return response.blob();
@@ -384,6 +391,7 @@ function storeGallery() {
     if ('url' in v) {
       const linkHints = {
         '01-show': 'Cue “Scarlet Begonias” for the player',
+        '01-footnotes': 'Use the Guster medley. Check that no contact details are visible.',
         '03-offline': 'Denver download · Use capture.py for a different show',
         '05-build': 'Keep the Cornell track numbers. Stage other picks by hand.',
         '06-shuffle': 'Keep the Cornell track numbers. Stage other picks by hand.',
@@ -400,24 +408,32 @@ function storeGallery() {
         3
       );
     }
-    if ('query' in v)
-      field(fields, 'Search for', v.query, (t) => {
+    if ('query' in v) {
+      const prompt = v.id === '04-search' ? 'Search for' : 'Phish song · Set 2 · 20+ minutes';
+      field(fields, prompt, v.query, (t) => {
         v.query = t.trim();
         save();
       });
-    field(
-      fields,
-      'Required text · one phrase per line',
-      v.expect.join('\n'),
-      (s) => {
-        v.expect = s
-          .split('\n')
-          .map((t) => t.trim())
-          .filter(Boolean);
-        save();
-      },
-      4
-    );
+    }
+    function lines(key, title) {
+      field(
+        fields,
+        title,
+        v[key].join('\n'),
+        (value) => {
+          v[key] = value
+            .split('\n')
+            .map((t) => t.trim())
+            .filter(Boolean);
+          save();
+        },
+        4
+      );
+    }
+    if ('showDates' in v) {
+      lines('showDates', 'Shows to select · one visible date per line, YYYY-MM-DD');
+    }
+    lines('expect', 'Required text · one phrase per line');
     showCommands();
   }
 
@@ -459,6 +475,9 @@ function storeGallery() {
     if (v.id === '10-sonos') {
       note.textContent =
         'The rooms and their queues are examples. Retakes use the app’s Play On screen. No Sonos account or speakers are needed.';
+    } else if (v.id === '05-finder') {
+      note.textContent =
+        'Choose Show Finder results to see the search before selection. The Cornell setlist is the other option for this slot.';
     } else if (v.id === '03-offline') {
       note.textContent =
         platform === 'android'
@@ -490,7 +509,7 @@ function storeGallery() {
       device().name + ' · ' + (index >= count ? 'Alternate' : index + 1 + ' of ' + count);
     $('#prev').disabled = $('#earlier').disabled = index === 0;
     $('#next').disabled = $('#later').disabled = index === groups.length - 1;
-    $('#subject').textContent = group.label;
+    $('#subject').textContent = v.name;
     $('#explain').textContent = v.instructions;
     showChoices(group, v);
     showArt(v);

@@ -2,11 +2,14 @@
 
 import json
 import re
+from datetime import date
 from pathlib import Path
 from urllib.parse import urlsplit
 
 TOOLS = Path(__file__).resolve().parent
-ROOT = TOOLS.parents[1] / "dist" / "store-screenshots"
+# Expo replaces dist/ during OTA exports. A concurrent release must not
+# discard the gallery, the device locks or a capture waiting for review.
+ROOT = TOOLS.parents[1] / "out" / "store-screenshots"
 PLAN = TOOLS / "shots.json"
 PUBLIC = ROOT / "public"
 ARCHIVE_PREFIX = "Relisten-7"
@@ -165,6 +168,13 @@ def apply_variant(variant, edit, platforms):
         if not valid_text(edit["query"]):
             raise ValueError(f"Missing search for {key}")
         variant["query"] = edit["query"]
+    if "showDates" in variant:
+        dates = edit["showDates"]
+        if not isinstance(dates, list) or not dates or len(set(dates)) != len(dates):
+            raise ValueError(f"Use distinct show dates for {key}.")
+        if any(date.fromisoformat(day).isoformat() != day for day in dates):
+            raise ValueError(f"Use YYYY-MM-DD for {key}.")
+        variant["showDates"] = dates
 
 
 def apply_group(group, edit):
@@ -183,11 +193,16 @@ def apply_group(group, edit):
     group["chosen"] = edit["chosen"]
 
     proposed = {v["id"]: v for v in edit["variants"]}
+    # A saved plan predating a new alternate still selects its original
+    # image. Keep the current defaults for versions it never contained.
+    for required in {key, *group["chosen"].values()}:
+        if required not in proposed:
+            raise ValueError(f"Missing capture {required}")
     for variant in group["variants"]:
-        if variant["id"] not in proposed:
-            raise ValueError(f"Missing capture {variant['id']}")
         apply_variant(
-            variant, proposed[variant["id"]], variant.get("platforms", positions)
+            variant,
+            proposed.get(variant["id"], variant),
+            variant.get("platforms", positions),
         )
 
 

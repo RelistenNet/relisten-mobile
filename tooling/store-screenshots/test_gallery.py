@@ -1,4 +1,4 @@
-"""The pending set and the ZIP are the two handoffs during a screenshot review."""
+"""Protect saved edits, unapproved retakes and the files handed to the stores."""
 
 import unittest
 from pathlib import Path
@@ -8,10 +8,31 @@ from zipfile import ZipFile
 
 import capture
 import gallery
-from store_plan import ARCHIVE_PREFIX, load_plan, sequence, variants
+from store_plan import (
+    ARCHIVE_PREFIX,
+    apply_edits,
+    load_plan,
+    options,
+    selected,
+    sequence,
+    variants,
+)
 
 
 class GalleryTest(unittest.TestCase):
+    def test_changed_default_preserves_an_older_plans_pick_and_caption(self):
+        saved = load_plan()
+        old = next(group for group in saved if group["id"] == "05-build")
+        cornell = next(v for v in old["variants"] if v["id"] == old["id"])
+        cornell["headlines"]["default"] = ["My picks from Cornell"]
+        old["variants"] = [cornell]
+        old["chosen"] = {}
+
+        merged = apply_edits(load_plan(), saved)
+        slot = next(group for group in merged if group["id"] == old["id"])
+        self.assertEqual(selected(slot, "ios"), cornell)
+        self.assertIn("05-finder", [v["id"] for v in options(slot, "ios")])
+
     def test_interrupted_retake_cannot_reuse_a_previous_candidate(self):
         with TemporaryDirectory() as tmp, patch.object(capture, "TAKES", Path(tmp)):
             with capture.pending_take("ios", "04-search") as file:

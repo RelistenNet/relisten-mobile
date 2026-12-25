@@ -8,7 +8,7 @@ case "$platform" in
   *) echo 'Choose ios, android or all.' >&2; exit 2 ;;
 esac
 
-out="$PWD/dist/store-screenshots/sonos"
+out="$(cd tooling/store-screenshots && python3 -c 'from store_plan import ROOT; print(ROOT)')/sonos"
 mkdir -p "$out"
 node_modules/.bin/tsc --noEmit -p tooling/store-screenshots/sonos
 

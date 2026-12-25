@@ -23,7 +23,9 @@ def capture_playing(camera, shot):
             camera.tap("8:00")
         else:
             camera.open(shot["url"])
-            if shot["id"] == "01-show":
+            if shot["id"] == "01-footnotes":
+                camera.taper_notes()
+            elif shot["id"] == "01-show":
                 camera.player()
             elif shot["id"] == "06-queue":
                 camera.queue()
@@ -42,6 +44,65 @@ def capture_download(camera, shot):
             camera.capture(shot)
         finally:
             camera.pause()
+
+
+def show_finder(camera, shot):
+    song = shot["query"]
+    tablet = camera.platform == "ipados"
+    camera.tap("Phish" if tablet else "Phish,")
+    camera.tap("Show Finder")
+    search_performances(camera, song)
+    if tablet:
+        camera.frame_library()
+    if dates := shot.get("showDates"):
+        select_performances(camera, dates)
+    else:
+        # The sort title updates before the matching shows arrive.
+        camera.wait("Select tracks")
+
+
+def search_performances(camera, song):
+    # Discard filters from the last query without deleting other recent searches.
+    camera.tap("Recent searches")
+    camera.tap("Start a new search")
+    camera.tap("Include song")
+    camera.choose_finder_song(song)
+    camera.tap("Edit " + song)
+    set_finder_limits(camera)
+    camera.wait(f"Edit {song}, Set 2, 20+ min")
+    # Wait for the filtered list before changing the sort. The chips update
+    # immediately, even while the previous request is still in flight.
+    camera.wait("Select tracks")
+    camera.tap("Sort: Newest")
+    camera.tap(f"Longest {song} Set 2")
+
+
+def set_finder_limits(camera):
+    if camera.platform == "android":
+        camera.tap("2")
+    else:
+        # A label search for "2" also matches dates behind the sheet.
+        camera.control(phone=(129, 339), tablet=(524, 432))
+    camera.tap("Min minutes")
+    camera.text("20")
+    camera.tap("Apply")
+    if camera.platform == "ipados" and camera.visible("Song filters", 1):
+        # The first tap can dismiss just the iPad keyboard.
+        camera.tap("Apply")
+
+
+def select_performances(camera, dates):
+    # Berkeley and the next result both have a track 12. Select by date
+    # and confirm that each show contributed exactly one track.
+    camera.wait(dates[0])
+    camera.tap("Select tracks")
+    for date in dates:
+        camera.tap(date)
+    count = len(dates)
+    if camera.platform == "android":
+        camera.wait(f"Add to Playlist, {count}")
+    else:
+        camera.wait(f"Add {count} to Playlist")
 
 
 def capture_sonos(camera, shot):
@@ -71,7 +132,7 @@ def retake(camera, shot):
     # A cold launch clears any unsaved selection or trim from the previous take.
     camera.launch()
     key = shot["id"]
-    if key in {"01-show", "01-setlist", "06-queue", "08-notes"}:
+    if key in {"01-show", "01-setlist", "01-footnotes", "06-queue", "08-notes"}:
         return capture_playing(camera, shot)
     if key == "03-offline":
         return capture_download(camera, shot)
@@ -79,6 +140,8 @@ def retake(camera, shot):
         camera.open(shot["url"])
     elif key == "04-search":
         camera.search(shot["query"])
+    elif key in {"05-results", "05-finder"}:
+        show_finder(camera, shot)
     elif key in {"05-build", "06-shuffle"}:
         camera.open(shot["url"])
         camera.select_tracks(open_sheet=key == "06-shuffle")
@@ -104,6 +167,10 @@ def jobs(groups, slot, platform):
         for p, shots in selected.items():
             if p in systems:
                 shots.append(shot)
+    # Save the Guster alternate for last so the Cornell player stays
+    # visible under the Dead playlist and global search.
+    for shots in selected.values():
+        shots.sort(key=lambda shot: shot["id"] == "01-footnotes")
     return {p: shots for p, shots in selected.items() if shots}
 
 

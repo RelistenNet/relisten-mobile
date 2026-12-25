@@ -6,7 +6,7 @@
     "variants": [
       {
         "id": "01-show",
-        "name": "Player",
+        "name": "Grateful Dead at Cornell",
         "instructions": "Play “Scarlet Begonias” from May 8, 1977 at Barton Hall. Show the date, the moving playhead and “Fire on the Mountain” up next. On iPad keep the recording and player side by side.",
         "expect": [
           "Grateful Dead",
@@ -25,7 +25,7 @@
       },
       {
         "id": "01-setlist",
-        "name": "Recording and setlist",
+        "name": "Cornell recording and setlist",
         "instructions": "Open the Steve Maizner audience tape of Cornell on May 8, 1977. Show the venue, recording credit and first set with “Scarlet Begonias” playing.",
         "expect": [
           "1977-05-08",
@@ -43,6 +43,24 @@
           "default": [
             "Stream over",
             "230,000 shows"
+          ]
+        }
+      },
+      {
+        "id": "01-footnotes",
+        "name": "Guster with taper notes",
+        "instructions": "Play “Funkytown > Homecoming King > Funkytown” from Guster’s March 1, 2004 show. Open Now Playing. Keep the Lipps Inc. credit and the note about the Henry Brothers together beneath the title.",
+        "expect": [
+          "Guster",
+          "Funkytown",
+          "Henry Brothers"
+        ],
+        "url": "relisten://guster/2004/03/01/funkytown-homecoming-king-funkytown?source=d43adcc2-5f6c-4c3e-b737-33c34085e42a",
+        "placement": {},
+        "headlines": {
+          "default": [
+            "Read taper notes",
+            "as you listen"
           ]
         }
       }
@@ -146,9 +164,56 @@
   },
   {
     "id": "05-build",
-    "label": "Three picks from the Cornell setlist",
-    "chosen": {},
+    "label": "Show Finder · Second-set Tweezers lasting at least 20 minutes",
+    "chosen": {
+      "ios": "05-results",
+      "ipados": "05-results",
+      "android": "05-results"
+    },
     "variants": [
+      {
+        "id": "05-results",
+        "name": "Show Finder results",
+        "instructions": "In Phish’s Show Finder, sort by “Longest Tweezer Set 2.” Keep “Tweezer, Set 2, 20+ min” visible above the dates and track lengths. Selecting tracks hides the filter.",
+        "expect": [
+          "Show Finder",
+          "Tweezer, Set 2, 20+ min",
+          "Longest Tweezer Set 2",
+          "1995-06-14",
+          "1994-11-28"
+        ],
+        "placement": {},
+        "headlines": {
+          "default": [
+            "Find the longest",
+            "Set 2 Tweezers"
+          ]
+        },
+        "query": "Tweezer"
+      },
+      {
+        "id": "05-finder",
+        "name": "Three Tweezers selected",
+        "instructions": "In Phish’s Show Finder, find second-set versions of “Tweezer” lasting at least 20 minutes. Sort by Longest Tweezer Set 2. Select Memphis, Bozeman and Berkeley. Show all three checks and the playlist button with its count.",
+        "expect": [
+          "Tweezer",
+          "Set 2",
+          "Deselect show"
+        ],
+        "placement": {},
+        "headlines": {
+          "default": [
+            "Build a playlist",
+            "from your search"
+          ]
+        },
+        "showDates": [
+          "1995-06-14",
+          "1994-11-28",
+          "2023-04-17"
+        ],
+        "query": "Tweezer"
+      },
       {
         "id": "05-build",
         "name": "Three picks from the Cornell setlist",
@@ -182,7 +247,7 @@
     "variants": [
       {
         "id": "06-shuffle",
-        "name": "Link switch",
+        "name": "Keeping segues together on shuffle",
         "instructions": "Start with the three picks from Cornell. Tap Add to Playlist, leave “Link back-to-back tracks” on and keep the explanation in view. “Scarlet” and “Fire” will stay together. “Morning Dew” can move independently.",
         "expect": [
           "Link back-to-back tracks",
@@ -200,7 +265,7 @@
       },
       {
         "id": "06-queue",
-        "name": "Shuffled queue",
+        "name": "A linked run in the shuffled queue",
         "instructions": "Shuffle “My favorite Grateful Dead jams.” Expand the queue. Look for a shaded group with “Help on the Way,” “Slipknot!” and “Franklin’s Tower” in order, alongside songs from another night.",
         "expect": [
           "Queue",
