@@ -1,12 +1,8 @@
 import type { PropsWithChildren } from 'react';
 import { Modal, Platform, StyleSheet, Pressable, ScrollView, View } from 'react-native';
+import { SafeAreaProvider, SafeAreaView } from 'react-native-safe-area-context';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
-import {
-  ScreenStack,
-  ScreenStackHeaderLeftView,
-  ScreenStackHeaderRightView,
-  ScreenStackItem,
-} from 'react-native-screens';
+import { ScreenStack, ScreenStackItem } from 'react-native-screens';
 import { MaterialIcons } from '@expo/vector-icons';
 import { RelistenBlue } from '@/relisten/relisten_blue';
 import { RelistenText } from '@/relisten/components/relisten_text';
@@ -19,23 +15,67 @@ type SheetProps = PropsWithChildren<{
   onShow?: () => void;
 }>;
 
-// A local stack keeps the navigation bar and any nested picker in the same
-// lifetime as the draft. No callbacks or catalog data cross route boundaries.
-export function FinderSheet({ title, onClose, apply, disabled, onShow, children }: SheetProps) {
-  const ios = Platform.OS === 'ios';
-  const stack = (
+function AndroidSheet({ title, onClose, apply, disabled, onShow, children }: SheetProps) {
+  // A Modal has its own window on Android. A ScreenStack here would have
+  // no ReactRootView ancestor from which to get a fragment manager.
+  return (
+    <Modal onRequestClose={onClose} onShow={onShow} animationType="slide">
+      <GestureHandlerRootView style={{ flex: 1, backgroundColor: RelistenBlue[900] }}>
+        <SafeAreaProvider>
+          <SafeAreaView style={{ flex: 1 }}>
+            <View className="h-14 flex-row items-center px-1">
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel="Close"
+                onPress={onClose}
+                className="p-3"
+              >
+                <MaterialIcons name="close" color="white" size={24} />
+              </Pressable>
+              <RelistenText
+                accessibilityRole="header"
+                numberOfLines={1}
+                className="flex-1 px-2 text-xl font-semibold"
+              >
+                {title}
+              </RelistenText>
+              {apply && (
+                <Pressable
+                  accessibilityRole="button"
+                  accessibilityLabel="Apply"
+                  disabled={disabled}
+                  onPress={apply}
+                  className="p-3"
+                >
+                  <MaterialIcons name="check" color={disabled ? 'gray' : 'white'} size={24} />
+                </Pressable>
+              )}
+            </View>
+            {children}
+          </SafeAreaView>
+        </SafeAreaProvider>
+      </GestureHandlerRootView>
+    </Modal>
+  );
+}
+
+export function FinderSheet(props: SheetProps) {
+  if (Platform.OS !== 'ios') {
+    return <AndroidSheet {...props} />;
+  }
+
+  const { title, onClose, apply, disabled, onShow, children } = props;
+  return (
     <ScreenStack style={StyleSheet.absoluteFill} pointerEvents="box-none">
       {/* iOS presents the sheet over the first screen in the stack. */}
-      {ios && (
-        <ScreenStackItem
-          screenId="base"
-          activityState={1}
-          headerConfig={{ hidden: true }}
-          pointerEvents="none"
-        />
-      )}
       <ScreenStackItem
-        stackPresentation={ios ? 'formSheet' : 'push'}
+        screenId="base"
+        activityState={1}
+        headerConfig={{ hidden: true }}
+        pointerEvents="none"
+      />
+      <ScreenStackItem
+        stackPresentation="formSheet"
         sheetAllowedDetents={[0.92]}
         sheetGrabberVisible
         onDismissed={onClose}
@@ -70,32 +110,6 @@ export function FinderSheet({ title, onClose, apply, disabled, onShow, children 
                 },
               ]
             : undefined,
-          // Native bar button items are iOS only.
-          children: Platform.OS === 'android' && [
-            <ScreenStackHeaderLeftView key="close">
-              <Pressable
-                accessibilityRole="button"
-                accessibilityLabel="Close"
-                onPress={onClose}
-                hitSlop={12}
-              >
-                <MaterialIcons name="close" color="white" size={24} />
-              </Pressable>
-            </ScreenStackHeaderLeftView>,
-            apply && (
-              <ScreenStackHeaderRightView key="apply">
-                <Pressable
-                  accessibilityRole="button"
-                  accessibilityLabel="Apply"
-                  disabled={disabled}
-                  onPress={apply}
-                  hitSlop={12}
-                >
-                  <MaterialIcons name="check" color={disabled ? 'gray' : 'white'} size={24} />
-                </Pressable>
-              </ScreenStackHeaderRightView>
-            ),
-          ],
         }}
       >
         {/* Like RN Modal, isolate this screen's list from the form that opened it. */}
@@ -104,14 +118,6 @@ export function FinderSheet({ title, onClose, apply, disabled, onShow, children 
         </ScrollView.Context.Provider>
       </ScreenStackItem>
     </ScreenStack>
-  );
-  // Android stacks fill their parent, which may be a single row inside a form.
-  return ios ? (
-    stack
-  ) : (
-    <Modal onRequestClose={onClose} animationType="slide">
-      {stack}
-    </Modal>
   );
 }
 
