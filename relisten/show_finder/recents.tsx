@@ -1,3 +1,4 @@
+import dayjs from 'dayjs';
 import { Pressable, View } from 'react-native';
 import { MaterialIcons } from '@expo/vector-icons';
 import { RelistenText as Text } from '@/relisten/components/relisten_text';
@@ -31,7 +32,12 @@ export function Recents({
         >
           <View className="flex-1 pr-3" style={{ gap: 6 }}>
             <Text className="font-semibold">{describeSearch(entry)}</Text>
-            <Text className="text-sm text-gray-300">{sortTitle(entry.query, entry.labels)}</Text>
+            <View className="flex-row flex-wrap justify-between" style={{ columnGap: 12 }}>
+              <Text className="text-sm text-gray-300">{sortTitle(entry.query, entry.labels)}</Text>
+              {entry.lastUsedAt !== undefined && (
+                <Text className="text-sm text-gray-300">{dayjs(entry.lastUsedAt).fromNow()}</Text>
+              )}
+            </View>
           </View>
           <MaterialIcons name="chevron-right" color="#65E2FF" size={22} />
         </Pressable>

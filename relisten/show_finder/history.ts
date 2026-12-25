@@ -4,6 +4,7 @@ import { referencedSongs, ruleLabel, showFilters } from './query';
 export interface RecentSearch {
   query: FinderQuery;
   labels: Record<string, string>;
+  lastUsedAt?: number;
 }
 
 function restoreSort(sort?: FinderSort): FinderSort | undefined {
@@ -16,7 +17,7 @@ export function readHistory(value?: string): RecentSearch[] {
   if (!value) return [];
   try {
     const rows: RecentSearch[] = JSON.parse(value);
-    return (
+    return distinctSearches(
       rows
         .filter(
           ({ query, labels }) =>
@@ -27,9 +28,8 @@ export function readHistory(value?: string): RecentSearch[] {
                 query.songs.every((r) => r.song_id.startsWith('song_')))) &&
             (!query.exclude_song_ids || Array.isArray(query.exclude_song_ids))
         )
-        .slice(0, 12)
         // Older searches can carry constraints that Finder no longer exposes.
-        .map(({ query, labels }) => ({
+        .map(({ query, labels, lastUsedAt }) => ({
           query: {
             ...query,
             sort: restoreSort(query.sort),
@@ -39,6 +39,7 @@ export function readHistory(value?: string): RecentSearch[] {
             month: undefined,
           },
           labels,
+          lastUsedAt,
         }))
     );
   } catch {
@@ -47,24 +48,33 @@ export function readHistory(value?: string): RecentSearch[] {
   }
 }
 
-// Rule keys are generated per edit. Compare the sort by its rule position,
-// so choosing the same song again doesn't create another recent search.
+// Sort and generated song keys affect how we reopen a search, not which shows match.
 function signature(query: FinderQuery) {
-  const { songs, sort, ...filters } = query;
-  const normalized = {
-    ...filters,
-    songs: songs?.map((rule) => ({ ...rule, key: undefined })),
-    sort: sort && {
-      ...sort,
-      key: sort.key ? songs?.findIndex((r) => r.key === sort.key) : undefined,
-      direction: sort.direction ?? 'desc',
-    },
+  const filters = {
+    ...query,
+    sort: undefined,
+    seed: undefined,
+    songs: query.songs?.map((rule) => ({ ...rule, key: undefined })),
   };
-  return JSON.stringify(normalized, (_key, value) =>
+  return JSON.stringify(filters, (_key, value) =>
     value && typeof value === 'object' && !Array.isArray(value)
       ? Object.fromEntries(Object.entries(value).sort(([a], [b]) => a.localeCompare(b)))
       : value
   );
+}
+
+// History is newest first, including older versions that saved each sort separately.
+function distinctSearches(entries: RecentSearch[]) {
+  const seen = new Set<string>();
+  const recent: RecentSearch[] = [];
+  for (const entry of entries) {
+    const key = signature(entry.query);
+    if (seen.has(key)) continue;
+    seen.add(key);
+    recent.push(entry);
+    if (recent.length === 12) break;
+  }
+  return recent;
 }
 
 export function remember(
@@ -76,12 +86,9 @@ export function remember(
   const related = [query.venue_id, ...referencedSongs(query)];
   const names: Record<string, string> = {};
   for (const id of related) if (id && labels[id]) names[id] = labels[id];
-  const key = signature(query);
-  return [
-    { query, labels: names },
-    ...previous.filter((item) => signature(item.query) !== key),
-  ].slice(0, 12);
+  return distinctSearches([{ query, labels: names, lastUsedAt: Date.now() }, ...previous]);
 }
+
 export function describeSearch({ query: q, labels }: RecentSearch) {
   return (
     [

@@ -1,6 +1,37 @@
 import { expect, it } from 'vitest';
-import { remember, readHistory } from './history';
+import { remember, readHistory, type RecentSearch } from './history';
 import type { FinderQuery } from '@/relisten/api/catalog/show_finder';
+
+it('keeps the newest sort for each set of filters in existing history', () => {
+  const songs = [{ key: 'tw', song_id: 'song_hf5bcx7b' }];
+  const newest = { songs, sort: { by: 'longest_seconds', key: 'tw', direction: 'asc' } };
+  const saved = [
+    { query: newest, labels: {} },
+    { query: { songs, years: { min: 1997 } }, labels: {} },
+    { query: { songs, sort: { by: 'date' } }, labels: {} },
+  ];
+  const entries = readHistory(JSON.stringify(saved));
+  expect(entries.map((entry) => entry.query)).toEqual([newest, saved[1].query]);
+  expect(entries[0].lastUsedAt).toBeUndefined();
+});
+
+it('moves a re-sorted search to the top with its new song key and time', () => {
+  const song_id = 'song_hf5bcx7b';
+  const previous: RecentSearch[] = [
+    { query: { city: 'Chicago' }, labels: {}, lastUsedAt: 200 },
+    { query: { songs: [{ key: 'old', song_id }] }, labels: {}, lastUsedAt: 100 },
+  ];
+  const query: FinderQuery = {
+    songs: [{ key: 'new', song_id }],
+    sort: { by: 'song_plays_1y', key: 'new' },
+  };
+  const start = Date.now();
+  const saved = readHistory(JSON.stringify(remember(previous, query, {})));
+  expect(saved.map((entry) => entry.query)).toEqual([query, previous[0].query]);
+  expect(saved[0].lastUsedAt).toBeGreaterThanOrEqual(start);
+  expect(saved[1].lastUsedAt).toBe(200);
+});
+
 it('restores only the chosen labels and one copy of a shuffled search without replaying its seed', () => {
   const query: FinderQuery = {
     songs: [{ key: 'tw', song_id: 'song_hf5bcx7b' }],
