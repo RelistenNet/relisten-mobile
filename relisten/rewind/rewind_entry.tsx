@@ -1,16 +1,12 @@
 import { MaterialCommunityIcons } from '@expo/vector-icons';
 import { Link } from 'expo-router';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
-import { ListRow } from '@/relisten/components/list_row';
 import { isRewindSeason, rewindYearFor } from '@/relisten/rewind/rewind_year';
 
-/**
- * Explore's Rewind tray, shown December 1 through January 31. It appears
- * offline too: Rewind works from the history on the phone.
- */
-export function RewindTray() {
+/** Library keeps Rewind year-round. Explore features it in December and January. */
+export function RewindTray({ seasonal = false }: { seasonal?: boolean }) {
   const now = new Date();
-  if (!isRewindSeason(now)) {
+  if (seasonal && !isRewindSeason(now)) {
     return null;
   }
   const year = rewindYearFor(now);
@@ -39,21 +35,11 @@ export function RewindTray() {
   );
 }
 
-/** Library › Recent Listening keeps Rewind all year, until the next December's. */
-export function RewindLibraryRow() {
-  const year = rewindYearFor(new Date());
-  return (
-    <Link href={{ pathname: '/relisten/rewind', params: { year: String(year) } }} asChild>
-      <ListRow title={`Relisten Rewind ${year}`} subtitle={`What you listened to in ${year}`} />
-    </Link>
-  );
-}
-
 const styles = StyleSheet.create({
   tray: {
     flexDirection: 'row',
     alignItems: 'center',
-    marginHorizontal: 12,
+    marginHorizontal: 16,
     marginTop: 8,
     marginBottom: 4,
     padding: 18,

@@ -27,7 +27,7 @@ export default function ExploreTabRootPage() {
   return (
     <ScrollView {...scrollProps}>
       {online && <RandomShowMenu />}
-      <RewindTray />
+      <RewindTray seasonal />
       <View className="pt-2">
         {online ? (
           <>
