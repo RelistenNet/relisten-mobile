@@ -1,36 +1,41 @@
 import { RelistenText } from '@/relisten/components/relisten_text';
 import { View } from 'react-native';
 
-/**
- * A track's duration (or a time of day) in a right-aligned column at least as
- * wide as `widest`, so the offline mark and other controls beside it line up
- * from row to row. The width comes from an invisible copy of `widest` in the
- * same font, so it follows text size; a longer value simply widens its own row.
- */
+const timeStyles = {
+  default: 'text-base text-gray-400',
+  small: 'text-sm text-gray-300',
+  scrubber: 'text-sm font-semibold leading-5 text-gray-300',
+};
+
+/** Reserve the width of `widest` in the same font so nearby labels stay put as the clock changes. */
 export function TrackDuration({
   duration,
-  small = false,
+  variant = 'default',
   widest = '00:00',
+  align = 'right',
 }: {
   duration: string | undefined;
-  /** The smaller grey used for times beside history entries. */
-  small?: boolean;
+  variant?: keyof typeof timeStyles;
   /** The text whose width the column reserves, e.g. "00:00 AM" for a time of day. */
   widest?: string;
+  align?: 'left' | 'right';
 }) {
-  const textClassName = small ? 'text-sm text-gray-300' : 'text-base text-gray-400';
+  const textProps = {
+    cn: timeStyles[variant],
+    maxFontSizeMultiplier: variant === 'scrubber' ? 1.8 : undefined,
+  };
 
   return (
-    <View className="items-end">
+    <View className={align === 'left' ? 'items-start' : 'items-end'}>
       <RelistenText
+        {...textProps}
         accessibilityElementsHidden
         importantForAccessibility="no-hide-descendants"
-        className={textClassName}
         style={{ height: 0, opacity: 0 }}
       >
         {widest}
       </RelistenText>
-      <RelistenText className={textClassName}>{duration}</RelistenText>
+      <RelistenText {...textProps}>{duration}</RelistenText>
     </View>
   );
 }

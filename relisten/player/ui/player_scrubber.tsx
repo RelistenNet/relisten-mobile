@@ -1,4 +1,5 @@
 import { rangeLabel } from '@/relisten/playlists/playlist_ranges';
+import { TrackDuration } from '@/relisten/components/track_duration';
 import Flex from '@/relisten/components/flex';
 import {
   useNativeActiveTrackDownloadProgress,
@@ -46,6 +47,8 @@ export function ScrubberRow({
   const range = currentTrack?.playlistContext
     ? rangeLabel(currentTrack.playlistContext, currentTrack.sourceTrack.duration ?? undefined)
     : null;
+  // Both ends reserve the longer, signed form, including across 9:59 and 59:59.
+  const widest = '-' + trackDuration(duration);
   const displayedTime = trackDuration(
     timeDisplay === 'remaining' ? Math.max(0, duration - elapsed) : duration
   );
@@ -163,15 +166,20 @@ export function ScrubberRow({
       </View>
       {showTimes && (
         <Flex className="min-h-[44px] items-center justify-between">
-          <Text
-            className="font-semibold leading-5 text-gray-300 tabular-nums"
-            maxFontSizeMultiplier={1.8}
-            selectable={false}
-          >
-            {trackDuration(elapsed)}
-          </Text>
+          <View className="min-w-[44px] items-start">
+            <TrackDuration
+              variant="scrubber"
+              align="left"
+              duration={trackDuration(elapsed)}
+              widest={widest}
+            />
+          </View>
           {range && (
-            <Text numberOfLines={1} className="mx-2 shrink text-sm text-gray-400 tabular-nums">
+            <Text
+              numberOfLines={1}
+              className="mx-2 shrink text-sm text-gray-400"
+              style={{ fontVariant: ['tabular-nums'] }}
+            >
               Clip {range}
             </Text>
           )}
@@ -188,14 +196,11 @@ export function ScrubberRow({
               justifyContent: 'center',
             }}
           >
-            <Text
-              className="font-semibold leading-5 text-gray-300 tabular-nums"
-              maxFontSizeMultiplier={1.8}
-              selectable={false}
-            >
-              {timeDisplay === 'remaining' ? '-' : ''}
-              {displayedTime}
-            </Text>
+            <TrackDuration
+              variant="scrubber"
+              duration={timeDisplay === 'remaining' ? '-' + displayedTime : displayedTime}
+              widest={widest}
+            />
           </Pressable>
         </Flex>
       )}

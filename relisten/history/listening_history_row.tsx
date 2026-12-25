@@ -74,7 +74,11 @@ export function ListeningHistoryRow({
         <HistoryEntryContent
           sourceTrack={sourceTrack}
           trailing={
-            <TrackDuration duration={entry.humanizedPlaybackStartedAt()} small widest="00:00 AM" />
+            <TrackDuration
+              duration={entry.humanizedPlaybackStartedAt()}
+              variant="small"
+              widest="00:00 AM"
+            />
           }
         />
       </Pressable>
