@@ -53,7 +53,9 @@ struct MP3GaplessMetadataParser {
     func parse(source: GaplessPlaybackSource, data: Data, fingerprint: CacheFingerprint = .init()) throws -> MP3TrackMetadata {
         let reader = ByteReader(data: data)
         let id3Info = try parseID3(data: data, reader: reader)
-        let firstFrameOffset = try findFirstMPEGFrameOffset(data: data, startOffset: id3Info.dataStartOffset)
+        guard let firstFrameOffset = firstFrameOffset(in: data, from: id3Info.dataStartOffset) else {
+            throw GaplessMP3PlayerError.invalidMP3("Could not find 4 consecutive MPEG frames")
+        }
         let header = try parseHeader(at: firstFrameOffset, in: data)
         let seekHeader = try parseSeekHeader(data: data, frameOffset: firstFrameOffset, header: header)
 
@@ -201,47 +203,29 @@ struct MP3GaplessMetadataParser {
         return parseITunSMPB(value)
     }
 
-    private func findFirstMPEGFrameOffset(data: Data, startOffset: Int) throws -> Int {
-        let searchLimit = min(data.count - 4, startOffset + Self.maxSyncSearchBytes)
-        var offset = startOffset
+    /// A seek can start inside a frame whose payload looks like another audio format.
+    /// Validate the spacing of successive MP3 headers before handing bytes to AudioToolbox.
+    func firstFrameOffset(in data: Data, from startOffset: Int, atEOF: Bool = false) -> Int? {
+        let limit = min(data.count - 4, startOffset + Self.maxSyncSearchBytes)
+        guard startOffset <= limit else { return nil }
 
-        while offset < searchLimit {
-            guard let header = try? parseHeader(at: offset, in: data) else {
-                offset += 1
-                continue
+        for offset in startOffset...limit where data[offset] == 0xFF {
+            guard let header = try? parseHeader(at: offset, in: data) else { continue }
+            var next = offset + header.frameSize
+            var count = 1
+            while count < 4, let following = try? parseHeader(at: next, in: data),
+                  (following.rawValue & Self.headerMatchMask) == (header.rawValue & Self.headerMatchMask) {
+                count += 1
+                next += following.frameSize
             }
 
-            // MPEG sync words are short enough to appear inside ID3/artwork bytes.
-            // Require several structurally compatible frames in a row before treating
-            // an offset as the start of audio.
-            if validateConsecutiveFrames(data: data, startOffset: offset, firstHeader: header) {
+            // At EOF a trailing tag may follow the last few frames. Accept a
+            // single frame only if its computed end matches the end of the file.
+            if count == 4 || (atEOF && (count >= 2 || next == data.count)) {
                 return offset
             }
-
-            offset += 1
         }
-
-        throw GaplessMP3PlayerError.invalidMP3("Could not find 4 consecutive MPEG frames")
-    }
-
-    private func validateConsecutiveFrames(data: Data, startOffset: Int, firstHeader: MPEGAudioHeader) -> Bool {
-        var offset = startOffset
-        let targetMask = firstHeader.rawValue & Self.headerMatchMask
-        for index in 0 ..< 4 {
-            guard let header = try? parseHeader(at: offset, in: data) else { return false }
-            // This validates the stream shape, not constant bitrate. Bitrate and
-            // padding may legitimately vary; CBR confidence is established later.
-            if (header.rawValue & Self.headerMatchMask) != targetMask {
-                return false
-            }
-            if index < 3 {
-                offset += header.frameSize
-                if offset + 4 > data.count {
-                    return false
-                }
-            }
-        }
-        return firstHeader.frameSize > 0
+        return nil
     }
 
     private func parseHeader(at offset: Int, in data: Data) throws -> MPEGAudioHeader {

@@ -221,6 +221,59 @@ final class GaplessMP3PlayerTests: XCTestCase {
         XCTAssertEqual(seekPlan.byteOffset, metadata.dataStartOffset)
     }
 
+    func testRestoredSeekSkipsFalseAudioHeaderAcrossReads() throws {
+        let source = fixtureSource(id: "seek", fixtureName: "gd77-s2t05-first-5s.mp3")
+        let data = try Data(contentsOf: source.url)
+        let metadata = try MP3GaplessMetadataParser().parse(source: source, data: data)
+        let decoder = try MP3FrameDecoder(metadata: metadata, startingOffset: metadata.dataStartOffset + 1)
+        // A seek into compressed audio can look like an AAC header to AudioFileStream.
+        let fragment = Data([0xff, 0xf0, 0xb0, 0x26, 0xea, 0x00, 0x2a, 0x00, 0x00, 0x00, 0x01, 0x04])
+        let frames = data.dropFirst(Int(metadata.dataStartOffset))
+        try decoder.feed(fragment + frames.prefix(2))
+        try decoder.feed(Data(frames.dropFirst(2)))
+
+        guard case .chunk(let pcm) = try decoder.readChunk() else {
+            return XCTFail("Expected audio after resynchronization")
+        }
+        XCTAssertEqual(pcm.sampleRate, Double(metadata.sampleRate))
+        XCTAssertEqual(pcm.channelCount, metadata.channelCount)
+        XCTAssertGreaterThan(pcm.frameCount, 0)
+    }
+
+    func testSeekJustBeforeEndDecodesRemainingFramesBeforeTrailingTag() throws {
+        let source = fixtureSource(id: "tail", fixtureName: "gd77-s2t05-first-5s.mp3")
+        let frames = makeCBRMP3Data(frameCount: 8, bitrateKbps: 192)
+        let metadata = try MP3GaplessMetadataParser().parse(source: source, data: frames)
+        let offset = makeCBRMP3Data(frameCount: 5, bitrateKbps: 192).count
+        let decoder = try MP3FrameDecoder(metadata: metadata, startingOffset: Int64(offset))
+        let tag = Data("TAG".utf8) + Data(repeating: 0, count: 125)
+
+        try decoder.feed(Data(frames.dropFirst(offset)) + tag)
+        try decoder.markEndOfStream()
+        guard case .chunk(let pcm) = try decoder.readChunk() else {
+            return XCTFail("Dropped the last three MP3 frames")
+        }
+        XCTAssertGreaterThan(pcm.frameCount, 0)
+    }
+
+    func testE2EPhishRestoredSeek() async throws {
+        try requireLiveAudioE2E()
+        let graph = TestOutputGraph()
+        let player = makeHTTPPlayer(outputGraph: graph, cacheMode: .disabled)
+        let source = GaplessPlaybackSource(
+            id: "dwd",
+            url: URL(string: "https://audio.relisten.net/phish.in/blob/gqylg7g907e2e3e2olz9qng3995t.mp3")!,
+            cacheKey: "dwd"
+        )
+        try await player.prepare(current: source, next: nil)
+        try await player.seek(to: 820.366)
+        XCTAssertTrue(player.play())
+        try await waitUntil("resume Down with Disease at 13:40", timeoutIterations: 300) {
+            graph.totalScheduledDuration() > 1
+        }
+        await player.teardown()
+    }
+
     func testE2EPhishSimple19961118FarSeekDoesNotClampToBeginning() async throws {
         try requireLiveAudioE2E()
         let outputGraph = TestOutputGraph()

@@ -731,7 +731,6 @@ private final class TrackPCMProducer: @unchecked Sendable {
     private var lookaheadChunk: PCMChunk?
     /// Source-rate frames left before the clip's end; nil plays to the end of the file.
     private var remainingClipFrames: Int64?
-    private var hasFedData = false
     private var reachedEndOfStream = false
     private var hasFinalized = false
 
@@ -766,7 +765,7 @@ private final class TrackPCMProducer: @unchecked Sendable {
             rangeRequestSizeBytes: rangeRequestSizeBytes,
             rangePrefetchLowWatermarkBytes: rangePrefetchLowWatermarkBytes
         )
-        self.decoder = try MP3FrameDecoder(metadata: track.metadata)
+        self.decoder = try MP3FrameDecoder(metadata: track.metadata, startingOffset: seekPlan.byteOffset)
         self.trimEngine = GaplessTrimEngine(
             channelCount: track.metadata.channelCount,
             sampleRate: Double(track.metadata.sampleRate),
@@ -849,13 +848,12 @@ private final class TrackPCMProducer: @unchecked Sendable {
 
                 switch try await readSession.read(maxLength: SourceReadSizing.decoderReadSize) {
                 case .available(let data):
-                    try decoder.feed(data, isDiscontinuous: !hasFedData)
-                    hasFedData = true
+                    try decoder.feed(data)
                 case .awaitMoreData:
                     continue
                 case .endOfStream:
                     reachedEndOfStream = true
-                    decoder.markEndOfStream()
+                    try decoder.markEndOfStream()
                 }
             case .endOfStream:
                 hasFinalized = true

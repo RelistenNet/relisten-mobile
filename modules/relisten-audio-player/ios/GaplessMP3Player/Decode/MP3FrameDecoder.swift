@@ -36,13 +36,15 @@ final class MP3FrameDecoder {
     private var outputFormat: AudioStreamBasicDescription?
     private var packetQueue: [CompressedPacket] = []
     private var queuedPacketIndex = 0
+    private var seekPrefix: Data?
     private var inputEnded = false
     var callbackError: Error?
     private var activePacketAllocations: [UnsafeMutableRawPointer] = []
     private var activeDescriptionAllocations: [UnsafeMutablePointer<AudioStreamPacketDescription>] = []
 
-    init(metadata: MP3TrackMetadata) throws {
+    init(metadata: MP3TrackMetadata, startingOffset: Int64) throws {
         self.metadata = metadata
+        seekPrefix = startingOffset > metadata.dataStartOffset ? Data() : nil
 
         let clientData = Unmanaged.passUnretained(self).toOpaque()
         let status = AudioFileStreamOpen(clientData, audioFileStreamPropertyProc, audioFileStreamPacketsProc, kAudioFileMP3Type, &streamID)
@@ -68,18 +70,35 @@ final class MP3FrameDecoder {
         Int(outputFormat?.mChannelsPerFrame ?? UInt32(metadata.channelCount))
     }
 
-    /// Feeds newly available MP3 bytes into the packetizer.
-    ///
-    /// `isDiscontinuous` should be true only for the first feed after a seek/reset so
-    /// `AudioFileStream` can drop any sync assumptions from the previous byte stream.
-    func feed(_ data: Data, isDiscontinuous: Bool) throws {
+    func feed(_ data: Data) throws {
         guard !data.isEmpty else { return }
+        guard seekPrefix != nil else {
+            return try parse(data, flags: [])
+        }
+
+        // One partial frame and three complete frames can precede the fourth
+        // header. Even at 1,441 bytes per frame this fits in 6 KiB.
+        seekPrefix?.append(data)
+        if let prefix = seekPrefix, prefix.count >= 6 * 1024 {
+            try startAfterSeek(prefix, atEOF: false)
+        }
+    }
+
+    private func startAfterSeek(_ prefix: Data, atEOF: Bool) throws {
+        seekPrefix = nil
+        guard let offset = MP3GaplessMetadataParser().firstFrameOffset(in: prefix, from: 0, atEOF: atEOF) else {
+            if atEOF { return }
+            throw GaplessMP3PlayerError.invalidMP3("Could not find MP3 frames after seek")
+        }
+        try parse(prefix.dropFirst(offset), flags: .discontinuity)
+    }
+
+    private func parse(_ data: Data, flags: AudioFileStreamParseFlags) throws {
         try throwIfCallbackFailed()
         guard let streamID else {
             throw GaplessMP3PlayerError.unsupportedFormat("AudioFileStream is unavailable")
         }
 
-        let flags: AudioFileStreamParseFlags = isDiscontinuous ? .discontinuity : []
         let status = data.withUnsafeBytes { rawBuffer -> OSStatus in
             guard let baseAddress = rawBuffer.baseAddress else { return noErr }
             return AudioFileStreamParseBytes(streamID, UInt32(rawBuffer.count), baseAddress, flags)
@@ -90,7 +109,10 @@ final class MP3FrameDecoder {
         }
     }
 
-    func markEndOfStream() {
+    func markEndOfStream() throws {
+        if let prefix = seekPrefix {
+            try startAfterSeek(prefix, atEOF: true)
+        }
         inputEnded = true
     }
 
