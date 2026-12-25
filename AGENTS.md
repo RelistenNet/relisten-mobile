@@ -44,26 +44,27 @@ Always run `yarn lint` and `yarn ts:check` after making changes to ensure that k
 - Android builds for this repo require JDK 21 or 17. `build_releases.sh` prefers Android Studio's bundled JBR, then system JDK 21/17, and rejects JDK 25. If you must run Gradle directly, set `JAVA_HOME`/`PATH` from the same compatible JDK selection logic and set `ANDROID_HOME="$HOME/Library/Android/sdk"`.
 - For TestFlight/App Store builds, use `./build_releases.sh testflight|appstore [--platform ios|android|all]` instead of raw `eas build` or raw Gradle commands so Sentry tokens, Expo/EAS behavior, Xcode PATH, and Android Java selection match the project workflow.
 
-## iOS Simulator + MCP Workflow
-- Target simulator: `iPhone 17` on iOS 27.0 (`063F4104-44E5-480E-94DD-847C0D024D4D`).
+## iOS Simulator in Device Hub
+- Target simulator: `iPhone 17` on iOS 27.3 (`D4EC47D4-CDF2-4569-9442-272A43658526`).
 - Native iOS changes (`ios/`, native modules, pods, app config) require a rebuild/install:
-  - `npx expo run:ios --device '063F4104-44E5-480E-94DD-847C0D024D4D'` (or `yarn ios --device '063F4104-44E5-480E-94DD-847C0D024D4D'`).
+  - `npx expo run:ios --device 'D4EC47D4-CDF2-4569-9442-272A43658526'` (or `yarn ios --device 'D4EC47D4-CDF2-4569-9442-272A43658526'`).
   - After an Expo SDK upgrade or a switch between source-built and prebuilt React Native, add `--no-build-cache` to the first rebuild to discard incompatible DerivedData.
   - This also starts Metro; that is expected for native rebuild runs.
   - Run `yarn pods` only when native dependencies or pod-visible files changed; ordinary Swift/Obj-C edits do not require it.
-- JS/TS-only changes usually do not require a native rebuild:
-  1. Start Metro for the dev client: `npx expo start --dev-client` (add `--clear` if needed).
-  2. Boot `063F4104-44E5-480E-94DD-847C0D024D4D` with `xcrun simctl boot` when needed, then open Simulator (`open -a Simulator` or `mcp__ios-simulator__open_simulator`).
-  3. Launch the already-installed app from Simulator. Re-run `expo run:ios` only if the app is missing or native bits changed.
+- To launch the installed app after JS/TS changes, start `npx expo start --dev-client` if Metro isn't already running. In another terminal, run
+
+  ```sh
+  device=D4EC47D4-CDF2-4569-9442-272A43658526
+  xcrun simctl bootstatus "$device" -b
+  open "$(dirname "$(xcode-select -p)")/Applications/DeviceHub.app"
+  xcrun simctl launch "$device" com.alecgorge.ios.Listen-to-the-Dead
+  ```
+
+  Select **iPhone 17** under **Available** in Device Hub to see Relisten. Device Hub can reopen on a different device. If Relisten isn't installed, use the native build command above.
 - Log sources:
   - Metro/bundler logs: the terminal running `expo start`.
   - iOS simulator system/app logs: `xcrun simctl spawn booted log stream --style compact --level debug`
   - For long native builds, redirect `xcodebuild` output to a logfile instead of streaming it into the thread. Example:
-    `xcodebuild -workspace ios/Relisten.xcworkspace -scheme Relisten -configuration Debug -destination 'platform=iOS Simulator,id=063F4104-44E5-480E-94DD-847C0D024D4D' build > /tmp/relisten-xcodebuild.log 2>&1`
+    `xcodebuild -workspace ios/Relisten.xcworkspace -scheme Relisten -configuration Debug -destination 'platform=iOS Simulator,id=D4EC47D4-CDF2-4569-9442-272A43658526' build > /tmp/relisten-xcodebuild.log 2>&1`
     Then inspect progress with `tail -f /tmp/relisten-xcodebuild.log` or search failures with `rg -n \"error:|\\*\\* BUILD\" /tmp/relisten-xcodebuild.log`.
   - Note: there is no iOS-simulator MCP tool for live log streaming in this environment.
-- Available iOS Simulator MCP controls:
-  - Boot/open/query: `mcp__ios-simulator__open_simulator`, `mcp__ios-simulator__get_booted_sim_id`
-  - Install/launch: `mcp__ios-simulator__install_app`, `mcp__ios-simulator__launch_app`
-  - UI automation: `mcp__ios-simulator__ui_view`, `mcp__ios-simulator__ui_describe_all`, `mcp__ios-simulator__ui_describe_point`, `mcp__ios-simulator__ui_tap`, `mcp__ios-simulator__ui_swipe`, `mcp__ios-simulator__ui_type`
-  - Capture artifacts: `mcp__ios-simulator__screenshot`, `mcp__ios-simulator__record_video`, `mcp__ios-simulator__stop_recording`
