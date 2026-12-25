@@ -7,7 +7,7 @@
     },
     "name": "Relisten",
     "slug": "relisten",
-    "version": "6.2.0",
+    "version": "7.0.0",
     "orientation": "portrait",
     "icon": "./assets/icon.png",
     "userInterfaceStyle": "automatic",
@@ -33,7 +33,7 @@
           "audio"
         ]
       },
-      "buildNumber": "6065"
+      "buildNumber": "7000"
     },
     "android": {
       "playStoreUrl": "https://play.google.com/store/apps/details?id=net.relisten.android",
@@ -61,7 +61,7 @@
       },
       "icon": "./assets/ic_playstore.png",
       "package": "net.relisten.android",
-      "versionCode": 6064
+      "versionCode": 7000
     },
     "web": {
       "favicon": "./assets/favicon.png"
