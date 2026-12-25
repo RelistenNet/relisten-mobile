@@ -1,6 +1,6 @@
 import { TrackDuration } from '@/relisten/components/track_duration';
 import { trackTitle } from '@/relisten/util/track_title';
-import { AnnotatedTitle, TrackNotesButton } from '@/relisten/components/source/track_notes';
+import { TrackNotes } from '@/relisten/components/source/track_notes';
 import { RelistenPlaybackState } from '@/modules/relisten-audio-player';
 import { ItemSeparator } from '@/relisten/components/item_separator';
 import { RelistenText } from '@/relisten/components/relisten_text';
@@ -57,7 +57,7 @@ export const SourceTrackComponent = ({
   const currentPlayerTrack = useRelistenPlayerCurrentTrack();
   const playbackState = useRelistenPlayerPlaybackState();
   const { fontScale } = useWindowDimensions();
-  const title = trackTitle(sourceTrack);
+  const { notes } = trackTitle(sourceTrack);
   const stacked = fontScale >= 1.4;
   const controlScale = accessibleControlScale(fontScale);
   const leadingColumnWidth = 28 * Math.max(fontScale, 1);
@@ -66,12 +66,17 @@ export const SourceTrackComponent = ({
   const showNumber = !isPlayingThisTrack && (showTrackNumber ?? true);
   const PressableView = disabled ? View : TouchableOpacity;
 
-  const playback = { onPress: () => onPress?.(sourceTrack), onLongPress };
+  const inset = !stacked && (showNumber || isPlayingThisTrack) ? leadingColumnWidth : 0;
   const offline = (
     <SourceTrackOfflineIndicator state={offlineIndicatorState(sourceTrack.offlineInfo)} />
   );
-  const notes = accessibilityRole !== 'checkbox' && (
-    <TrackNotesButton title={title} trackUuid={sourceTrack.uuid} />
+  const metadata = (
+    <View className="flex-row items-center">
+      {offline}
+      <View className="ml-2">
+        <TrackDuration duration={sourceTrack.humanizedDuration} />
+      </View>
+    </View>
   );
 
   return (
@@ -88,7 +93,8 @@ export const SourceTrackComponent = ({
             'flex-1': !stacked,
             'opacity-60': disabled,
           })}
-          {...playback}
+          onPress={() => onPress?.(sourceTrack)}
+          onLongPress={onLongPress}
         >
           {isPlayingThisTrack && (
             <View style={{ width: stacked ? 36 : leadingColumnWidth }}>
@@ -109,43 +115,24 @@ export const SourceTrackComponent = ({
             {stacked && showNumber && (
               <Text className="text-gray-400">{sourceTrack.trackPosition} </Text>
             )}
-            <AnnotatedTitle title={title} />
+            {sourceTrack.title}
           </RelistenText>
+          {!stacked && metadata}
         </PressableView>
-        <View className="flex-row items-center self-stretch">
-          {!stacked && notes}
-          <PressableView
-            accessible={false}
-            {...playback}
-            className={tw('flex-row items-center self-stretch', stacked ? 'flex-1' : 'shrink-0', {
-              'opacity-60': disabled,
-            })}
-          >
-            {!stacked && offline}
-            {stacked ? (
-              <RelistenText className="text-gray-400">{sourceTrack.humanizedDuration}</RelistenText>
-            ) : (
-              <View className="ml-2">
-                <TrackDuration duration={sourceTrack.humanizedDuration} />
-              </View>
-            )}
-            {stacked && offline}
-          </PressableView>
-          {stacked && notes}
-          {actions}
-        </View>
+        {!stacked && actions}
       </View>
-      {!isLastTrackInSet && (
-        <View
-          style={
-            !stacked && (showNumber || isPlayingThisTrack)
-              ? { marginLeft: leadingColumnWidth }
-              : null
-          }
-        >
-          <ItemSeparator />
-        </View>
-      )}
+      <View style={{ marginLeft: inset }}>
+        <TrackNotes notes={notes} />
+        {stacked && (
+          <View className="flex-row items-center gap-2">
+            <RelistenText className="text-gray-400">{sourceTrack.humanizedDuration}</RelistenText>
+            {offline}
+            <View className="flex-1" />
+            {actions}
+          </View>
+        )}
+        {!isLastTrackInSet && <ItemSeparator />}
+      </View>
     </View>
   );
 };

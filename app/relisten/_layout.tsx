@@ -5,7 +5,7 @@ import { RelistenBlue } from '@/relisten/relisten_blue';
 import { Stack } from 'expo-router/stack';
 import { useShouldMakeNetworkRequests } from '@/relisten/util/netinfo';
 import { useEffect } from 'react';
-import { Platform, useWindowDimensions } from 'react-native';
+import { Platform } from 'react-native';
 import { DownloadManager } from '@/relisten/offline/download_manager';
 import { REWIND_IN_WINDOW } from '@/relisten/rewind/rewind_presentation';
 
@@ -14,7 +14,6 @@ export const unstable_settings = {
 };
 
 export default function TabLayout() {
-  const { fontScale } = useWindowDimensions();
   const shouldMakeNetworkRequests = useShouldMakeNetworkRequests();
 
   useEffect(() => {
@@ -79,10 +78,6 @@ export default function TabLayout() {
         }}
       />
       <Stack.Screen name="add-to-playlist" options={sheetOptions([0.6, 0.92])} />
-      <Stack.Screen
-        name="track-notes"
-        options={sheetOptions(fontScale >= 1.4 ? [0.92] : [0.46, 0.92])}
-      />
       <Stack.Screen name="guide-text" options={sheetOptions([0.92])} />
       <Stack.Screen name="trim-entry" options={sheetOptions([0.74, 0.96])} />
       <Stack.Screen

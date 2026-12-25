@@ -1,5 +1,5 @@
 import { trackTitle } from '@/relisten/util/track_title';
-import { AnnotatedTitle, TrackNotesButton } from '@/relisten/components/source/track_notes';
+import { TrackNotes } from '@/relisten/components/source/track_notes';
 import {
   showVenueName,
   showVenueLocation,
@@ -238,11 +238,12 @@ function CurrentTrackInfo({ headingRef }: { headingRef?: Ref<ViewInstance> }) {
         >
           <RelistenText
             className="text-2xl font-bold leading-tight"
-            numberOfLines={!isAccessibilityLayout && !title.explanations.length ? 2 : undefined}
+            numberOfLines={!isAccessibilityLayout && !title.notes.length ? 2 : undefined}
           >
-            <AnnotatedTitle title={title} />
+            {track.title}
           </RelistenText>
         </View>
+        <TrackNotes notes={title.notes} />
         <RelistenText className="mt-1 text-lg" numberOfLines={fontScale < 1.4 ? 1 : undefined}>
           {artist.name}
           {isAccessibilityLayout ? ` · ${playerDisplayDate(show.displayDate)}` : ''}
@@ -264,7 +265,6 @@ function CurrentTrackInfo({ headingRef }: { headingRef?: Ref<ViewInstance> }) {
   return (
     <View className="px-5">
       {trackDetails}
-      <TrackNotesButton title={title} trackUuid={track.uuid} showLabel />
       <View className={isAccessibilityLayout ? 'mt-2' : 'absolute right-5 top-0'}>
         {actionButtons}
       </View>
