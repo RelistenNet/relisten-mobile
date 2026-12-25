@@ -25,7 +25,7 @@ function options(query: FinderQuery, labels: Record<string, string>): Option[][]
     pair({ by: 'tapes' }, icons.tapes, 'Most tapes', 'Fewest tapes'),
     pair({ by: 'rating' }, icons.rating, 'Highest rated', 'Lowest rated'),
     pair({ by: 'review_count' }, icons.reviews, 'Most reviews', 'Fewest reviews'),
-    pair({ by: 'plays_30d' }, icons.popular, 'Most plays (30d)', 'Fewest plays (30d)'),
+    pair({ by: 'plays_1y' }, icons.popular, 'Most plays (1y)', 'Fewest plays (1y)'),
     pair({ by: 'trending' }, icons.trending, 'Trending', 'Trending (low to high)'),
   ];
   if (query.long_jams) show.push(pair({ by: 'jam_count' }, icons.song, 'Most jams', 'Fewest jams'));
@@ -56,10 +56,10 @@ function options(query: FinderQuery, labels: Record<string, string>): Option[][]
         'Fewest ' + title + ' appearances'
       ),
       pair(
-        { by: 'song_plays_30d', key },
+        { by: 'song_plays_1y', key },
         icons.popular,
-        'Most ' + title + ' plays (30d)',
-        'Fewest ' + title + ' plays (30d)'
+        'Most ' + title + ' plays (1y)',
+        'Fewest ' + title + ' plays (1y)'
       ),
     ];
   });

@@ -1,9 +1,15 @@
-import type { FinderQuery } from '@/relisten/api/catalog/show_finder';
+import type { FinderQuery, FinderSort } from '@/relisten/api/catalog/show_finder';
 import { referencedSongs, ruleLabel, showFilters } from './query';
 
 export interface RecentSearch {
   query: FinderQuery;
   labels: Record<string, string>;
+}
+
+function restoreSort(sort?: FinderSort): FinderSort | undefined {
+  if (sort?.by === 'plays_30d') return { ...sort, by: 'plays_1y' };
+  if (sort?.by === 'song_plays_30d') return { ...sort, by: 'song_plays_1y' };
+  return sort;
 }
 
 export function readHistory(value?: string): RecentSearch[] {
@@ -26,6 +32,7 @@ export function readHistory(value?: string): RecentSearch[] {
         .map(({ query, labels }) => ({
           query: {
             ...query,
+            sort: restoreSort(query.sort),
             tour_id: undefined,
             date_from: undefined,
             date_to: undefined,

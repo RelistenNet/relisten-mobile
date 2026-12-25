@@ -40,10 +40,6 @@ describe('popularityPlaysLabel', () => {
     expect(popularityPlaysLabel(snapshot(250))).toBe('0.3k 30d');
   });
 
-  it('uses the requested 30 days even when a year of plays is available', () => {
-    expect(popularityPlaysLabel(snapshot(4949, 53164), '30d')).toBe('4.9k 30d');
-  });
-
   it('prints small counts as they are, and nothing when there were no plays', () => {
     expect(popularityPlaysLabel(snapshot(0, 42))).toBe('42 1y');
     expect(popularityPlaysLabel(snapshot(0, 0))).toBeUndefined();

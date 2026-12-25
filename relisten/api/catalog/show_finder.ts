@@ -42,6 +42,7 @@ export type FinderSort = { direction?: 'asc' | 'desc' } & (
         | 'tapes'
         | 'rating'
         | 'review_count'
+        | 'plays_1y'
         | 'plays_30d'
         | 'trending'
         | 'jam_count'
@@ -49,7 +50,12 @@ export type FinderSort = { direction?: 'asc' | 'desc' } & (
       key?: never;
     }
   | {
-      by: 'occurrence_count' | 'longest_seconds' | 'total_seconds' | 'song_plays_30d';
+      by:
+        | 'occurrence_count'
+        | 'longest_seconds'
+        | 'total_seconds'
+        | 'song_plays_1y'
+        | 'song_plays_30d';
       key: string;
     }
 );
