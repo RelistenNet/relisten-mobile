@@ -1,7 +1,7 @@
 import type { Href } from 'expo-router';
 import { decodeUuidCatalogId } from '@/relisten/api/catalog/identity';
 import type { RelistenTabGroupSegment } from '@/relisten/util/routes';
-import type { SearchCatalogRow, SearchPlaylistCard } from './search_types';
+import type { SearchCatalogRow } from './search_types';
 
 /**
  * A shared venue (`venue_…`) spans artists and has its own page; an imported
@@ -97,24 +97,6 @@ export function searchTapTarget(
   }
 }
 
-/** A playlist with a visible row on this device opens there; otherwise by public code. */
-export function playlistCardHref(
-  card: SearchPlaylistCard,
-  hasLocalPlaylist: boolean,
-  tab: RelistenTabGroupSegment
-): Href | undefined {
-  if (hasLocalPlaylist) {
-    return localPlaylistHref(card.id, tab);
-  }
-  if (card.public_code) {
-    return {
-      pathname: `/relisten/tabs/${tab}/playlists/shared/[publicCode]` as const,
-      params: { publicCode: card.public_code },
-    };
-  }
-  return undefined;
-}
-
 /**
  * A source page in a tab. `exact` opens that recording even when the
  * listener's source settings would prefer another; `focusTrackUuid` scrolls
@@ -142,11 +124,4 @@ export function localTrackHref(
 ): Href {
   const { artistUuid, showUuid, sourceUuid } = track;
   return sourceHref(tab, { artistUuid, showUuid, sourceUuid }, { focusTrackUuid: track.uuid });
-}
-
-export function localPlaylistHref(playlistId: string, tab: RelistenTabGroupSegment): Href {
-  return {
-    pathname: `/relisten/tabs/${tab}/playlists/[playlistId]` as const,
-    params: { playlistId },
-  };
 }

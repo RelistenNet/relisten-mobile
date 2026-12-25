@@ -1,3 +1,4 @@
+import { useLocalPlaylistIds } from '@/relisten/playlists/playlist_hooks';
 import { useAccountsApiClient } from '@/relisten/accounts/account_context';
 import { ItemSeparator } from '@/relisten/components/item_separator';
 import { SectionHeader } from '@/relisten/components/section_header';
@@ -35,6 +36,7 @@ export function PopularPlaylistsSection() {
     () => prioritizePlaylists(playlists, listenerArtistUuids, topArtistUuid, SECTION_SIZE),
     [playlists, listenerArtistUuids]
   );
+  const localIds = useLocalPlaylistIds();
   const artistNames = useArtistNames(shown);
 
   if (shown.length === 0) {
@@ -53,7 +55,7 @@ export function PopularPlaylistsSection() {
       {shown.map((playlist, index) => (
         <Fragment key={playlist.playlist_id}>
           {index > 0 && <ItemSeparator />}
-          <PublicPlaylistRow playlist={playlist} artistNames={artistNames} />
+          <PublicPlaylistRow localIds={localIds} playlist={playlist} artistNames={artistNames} />
         </Fragment>
       ))}
     </View>

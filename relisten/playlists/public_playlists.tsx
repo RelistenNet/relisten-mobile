@@ -1,3 +1,4 @@
+import { playlistCardHref } from '@/relisten/playlists/ui/playlist_navigation';
 import {
   playlistFollowerFact,
   playlistTrackPlays30d,
@@ -46,19 +47,21 @@ export function publicPlaylistsPath(
   return `/v1/public-playlists?${params}`;
 }
 
-/**
- * A public playlist: its artists, size, author and audience, opening the
- * shared view in this tab. `artistNames` maps artist UUIDs to names; the list
- * supplies it once rather than each row querying Realm.
- */
+/** The list looks up artists and library membership once for all its rows. */
 export function PublicPlaylistRow({
   playlist,
+  localIds,
   artistNames,
 }: {
   playlist: PublicPlaylistCard;
+  localIds: ReadonlySet<string>;
   artistNames: ReadonlyMap<string, string>;
 }) {
   const group = useGroupSegment();
+  const href = playlistCardHref(group, localIds, playlist.playlist_id, playlist.public_code);
+  if (!href) {
+    return null;
+  }
   const names = (playlist.artist_ids ?? [])
     .map((id) => artistNames.get(parseUuidTypedId(id, 'artist') ?? ''))
     .filter((name): name is string => !!name);
@@ -69,13 +72,7 @@ export function PublicPlaylistRow({
   ];
 
   return (
-    <Link
-      href={{
-        pathname: `/relisten/tabs/${group}/playlists/shared/[publicCode]`,
-        params: { publicCode: playlist.public_code },
-      }}
-      asChild
-    >
+    <Link href={href} asChild>
       <PlaylistRowLayout
         name={playlist.name}
         artists={artistLine(names)}

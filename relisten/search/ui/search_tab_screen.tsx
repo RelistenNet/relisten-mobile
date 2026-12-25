@@ -4,7 +4,7 @@ import type { BottomTabNavigationProp } from 'expo-router/js-tabs';
 import { useEffect, useMemo, useState } from 'react';
 import { Keyboard, View } from 'react-native';
 import { usePlayerBottomScrollViewProps } from '@/relisten/player/ui/player_bar_layout';
-import { usePlaylists } from '@/relisten/playlists/playlist_hooks';
+import { useLocalPlaylistIds } from '@/relisten/playlists/playlist_hooks';
 import { useHistoryRecentlyPlayedShows } from '@/relisten/realm/models/history/playback_history_entry_repo';
 import { usePushShowRespectingUserSettings } from '@/relisten/util/push_show';
 import { useShouldMakeNetworkRequests } from '@/relisten/util/netinfo';
@@ -12,7 +12,8 @@ import { useGroupSegment } from '@/relisten/util/routes';
 import { buildSearchListItems } from '../search_list_items';
 import type { LocalNarrowing } from '../search_local';
 import { presentSearch } from '../search_presentation';
-import { localPlaylistHref, localTrackHref, playlistCardHref } from '../search_routes';
+import { localPlaylistHref, playlistCardHref } from '@/relisten/playlists/ui/playlist_navigation';
+import { localTrackHref } from '../search_routes';
 import { useLocalSearchResults } from '../use_local_search_results';
 import { useOpenSearchResult } from '../use_open_search_result';
 import { useSearchSession } from '../use_search_session';
@@ -50,14 +51,10 @@ export function SearchTabScreen({
   const openResult = useOpenSearchResult();
   const { pushShow } = usePushShowRespectingUserSettings();
   const recentEntries = useHistoryRecentlyPlayedShows(RECENT_SHOW_COUNT);
-  const localPlaylists = usePlaylists();
+  const localPlaylistIds = useLocalPlaylistIds();
   const scrollProps = usePlayerBottomScrollViewProps();
   const [narrowing, setNarrowing] = useState<LocalNarrowing & { label?: string }>({});
 
-  const localPlaylistIds = useMemo(
-    () => new Set(localPlaylists.map((playlist) => playlist.playlistId)),
-    [localPlaylists]
-  );
   const presentation = presentSearch(state, {
     online,
     mode: 'explore',
@@ -98,7 +95,7 @@ export function SearchTabScreen({
   const handlers: SearchListHandlers = {
     onPressRow: (row) => leave(() => void openResult(row)),
     onPressPlaylist: (card) => {
-      const href = playlistCardHref(card, localPlaylistIds.has(card.id), tab);
+      const href = playlistCardHref(tab, localPlaylistIds, card.id, card.public_code);
       if (href) {
         leave(() => router.push(href));
       }

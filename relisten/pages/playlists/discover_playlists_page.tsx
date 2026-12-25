@@ -1,3 +1,4 @@
+import { useLocalPlaylistIds } from '@/relisten/playlists/playlist_hooks';
 import { ListLoadingIndicator } from '@/relisten/components/list_loading_indicator';
 import { Stack, useLocalSearchParams } from 'expo-router';
 import { useEffect, useState } from 'react';
@@ -90,6 +91,7 @@ export default function DiscoverPlaylistsPage() {
   }, [api, online, request]);
 
   const current = page?.sort === request.sort ? page : undefined;
+  const localIds = useLocalPlaylistIds();
   const artistNames = useArtistNames(current?.rows ?? EMPTY_ROWS);
 
   // The server owns this order. Changing it starts a new page sequence.
@@ -113,7 +115,9 @@ export default function DiscoverPlaylistsPage() {
         keyExtractor={(card) => card.playlist_id}
         ItemSeparatorComponent={ItemSeparator}
         ListHeaderComponent={sortMenu}
-        renderItem={({ item }) => <PublicPlaylistRow playlist={item} artistNames={artistNames} />}
+        renderItem={({ item }) => (
+          <PublicPlaylistRow localIds={localIds} playlist={item} artistNames={artistNames} />
+        )}
         ListEmptyComponent={
           !online ? (
             <RelistenText className="p-4">

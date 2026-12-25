@@ -5,8 +5,7 @@ vi.mock('expo-crypto', () => ({
 }));
 
 import { encodeUuidCatalogId } from '@/relisten/api/catalog/identity';
-import { playlistCardHref, searchTapTarget } from './search_routes';
-import type { SearchPlaylistCard } from './search_types';
+import { searchTapTarget } from './search_routes';
 import {
   artist as catalogArtist,
   importedVenue,
@@ -110,28 +109,5 @@ describe('searchTapTarget', () => {
         params: { songUuid: song.id },
       });
     }
-  });
-});
-
-describe('playlistCardHref', () => {
-  const card: SearchPlaylistCard = {
-    id: 'playlist_x',
-    name: 'Jams',
-    track_count: 2,
-    owned: false,
-    public_code: 'abc',
-    curator: 'someone',
-  };
-
-  it('opens a playlist on this device by ID, and anything else by its public code', () => {
-    expect(playlistCardHref(card, true, '(search)')).toMatchObject({
-      params: { playlistId: 'playlist_x' },
-    });
-    expect(playlistCardHref(card, false, '(search)')).toMatchObject({
-      params: { publicCode: 'abc' },
-    });
-    expect(
-      playlistCardHref({ ...card, public_code: undefined }, false, '(search)')
-    ).toBeUndefined();
   });
 });

@@ -110,6 +110,11 @@ export function usePlaylists() {
   return useQuery(Playlist, (rows) => visiblePlaylists(rows, libraryUserId), [libraryUserId]);
 }
 
+export function useLocalPlaylistIds(): ReadonlySet<string> {
+  const playlists = usePlaylists();
+  return useMemo(() => new Set(playlists.map((playlist) => playlist.playlistId)), [playlists]);
+}
+
 /**
  * Whether a playlist is one of the listener's favorites: one they made and
  * hearted, or one they follow, since the heart on someone else's playlist
