@@ -332,18 +332,13 @@ const SourceComponent = ({
     scrollIndicatorInsets: props.scrollIndicatorInsets,
   });
 
-  if (loading)
-    return (
-      <ListLoadingIndicator layout="track" onShowCached={selectedSource ? showCached : undefined} />
-    );
-  if (!show || !artist || ((offline || failed) && !selectedSource)) return <LoadNotice />;
-
-  if (!selectedSource) {
-    return <UnavailableRecording show={show} />;
+  const placeholder = (
+    <ListLoadingIndicator layout="track" onShowCached={selectedSource ? showCached : undefined} />
+  );
+  if (!show || !artist) return loading ? placeholder : <LoadNotice />;
+  if (!loading && !selectedSource) {
+    return offline || failed ? <LoadNotice /> : <UnavailableRecording show={show} />;
   }
-
-  const initialTrackToPlay = getQueueableSourceTracks(selectedSource, downloadedOnly)[0];
-  const hasDownloadableTrack = sourceHasDownloadableTrack(selectedSource);
 
   return (
     <Animated.ScrollView
@@ -354,24 +349,30 @@ const SourceComponent = ({
     >
       <View ref={contentRef}>
         {failed && <LoadNotice hasRows />}
-        <SourceHeader
-          source={selectedSource}
-          show={show}
-          downloadShow={downloadShow}
-          playShow={playShow}
-          artist={artist}
-          initialTrackToPlay={initialTrackToPlay}
-          hasDownloadableTrack={hasDownloadableTrack}
-        />
-        <SourceSets
-          source={selectedSource}
-          playShow={playShow}
-          selection={selection}
-          onStartSelection={onStartSelection}
-          focusedTrackUuids={focusedTrackUuids}
-          firstFocusedRowRef={attachFocusedRow}
-        />
-        <SourceFooter source={selectedSource} />
+        <ShowHeading show={show} artist={artist} />
+        {loading || !selectedSource ? (
+          placeholder
+        ) : (
+          <>
+            <SourceHeader
+              source={selectedSource}
+              show={show}
+              downloadShow={downloadShow}
+              playShow={playShow}
+              initialTrackToPlay={getQueueableSourceTracks(selectedSource, downloadedOnly)[0]}
+              hasDownloadableTrack={sourceHasDownloadableTrack(selectedSource)}
+            />
+            <SourceSets
+              source={selectedSource}
+              playShow={playShow}
+              selection={selection}
+              onStartSelection={onStartSelection}
+              focusedTrackUuids={focusedTrackUuids}
+              firstFocusedRowRef={attachFocusedRow}
+            />
+            <SourceFooter source={selectedSource} />
+          </>
+        )}
       </View>
     </Animated.ScrollView>
   );
@@ -405,27 +406,9 @@ function UnavailableRecording({ show }: { show: Show }) {
   );
 }
 
-export const SourceHeader = ({
-  show,
-  source,
-  artist,
-  playShow,
-  downloadShow,
-  initialTrackToPlay,
-  hasDownloadableTrack,
-}: {
-  source: Source;
-  show: Show;
-  playShow: PlayShow;
-  artist: Artist;
-  downloadShow: () => void;
-  initialTrackToPlay?: SourceTrack;
-  hasDownloadableTrack: boolean;
-}) => {
+function ShowHeading({ show, artist }: { show: Show; artist: Artist }) {
   const router = useRouter();
-  const sourceFavorite = useShowPageFavorite(show.uuid, source.uuid);
   const groupSegment = useGroupSegment();
-  const { fontScale } = useWindowDimensions();
   const displayVenueName = showVenueName(show);
   const displayVenueLocation = showVenueLocation(show);
 
@@ -435,6 +418,45 @@ export const SourceHeader = ({
       router.push(venueRoute);
     }
   };
+
+  return (
+    <View className="w-full px-4">
+      <RelistenText className="w-full py-2 text-center text-4xl font-bold text-white">
+        {show.displayDate}
+      </RelistenText>
+      {displayVenueName && (
+        <TouchableOpacity onPress={pushVenue}>
+          <RelistenText className="w-full pb-2 text-center text-xl">
+            {[displayVenueName, displayVenueLocation].filter(Boolean).join(', ')}
+            &nbsp;›
+          </RelistenText>
+        </TouchableOpacity>
+      )}
+      <RelistenText className="w-full pb-2 text-center italic text-gray-400">
+        {artist.name}
+      </RelistenText>
+    </View>
+  );
+}
+
+export const SourceHeader = ({
+  show,
+  source,
+  playShow,
+  downloadShow,
+  initialTrackToPlay,
+  hasDownloadableTrack,
+}: {
+  source: Source;
+  show: Show;
+  playShow: PlayShow;
+  downloadShow: () => void;
+  initialTrackToPlay?: SourceTrack;
+  hasDownloadableTrack: boolean;
+}) => {
+  const sourceFavorite = useShowPageFavorite(show.uuid, source.uuid);
+  const groupSegment = useGroupSegment();
+  const { fontScale } = useWindowDimensions();
 
   // If all tracks on this show have offlineInfo and it is Succeeded, then the show is fully downloaded
   const isFullyDownloaded = source.sourceTracks.every(
@@ -446,22 +468,6 @@ export const SourceHeader = ({
 
   return (
     <View className="flex w-full items-center px-4">
-      <View className="w-full">
-        <RelistenText className="w-full py-2 text-center text-4xl font-bold text-white">
-          {show.displayDate}
-        </RelistenText>
-        {displayVenueName && (
-          <TouchableOpacity onPress={pushVenue}>
-            <RelistenText className="w-full pb-2 text-center text-xl">
-              {[displayVenueName, displayVenueLocation].filter(Boolean).join(', ')}
-              &nbsp;›
-            </RelistenText>
-          </TouchableOpacity>
-        )}
-        <RelistenText className="w-full pb-2 text-center italic text-gray-400">
-          {artist.name}
-        </RelistenText>
-      </View>
       <RecordingOverview source={source} />
       <View className="w-full flex-row pt-[3px] pb-3" style={{ gap: 16 }}>
         <RelistenButton
