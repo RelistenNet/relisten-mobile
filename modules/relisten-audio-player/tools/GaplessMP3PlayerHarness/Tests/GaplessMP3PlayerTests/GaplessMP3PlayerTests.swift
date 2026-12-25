@@ -624,6 +624,48 @@ final class GaplessMP3PlayerTests: XCTestCase {
         XCTAssertEqual(status.currentTime, 3, accuracy: 0.05)
     }
 
+    func testPausedQueueEditsReplaceAlreadyBufferedSuccessor() async throws {
+        let current = fixtureSource(id: "current", fixtureName: "gd77-s2t07-first-5s.mp3")
+        let old = fixtureSource(id: "old", fixtureName: "gd77-s2t05-first-5s.mp3")
+        let new = fixtureSource(id: "new", fixtureName: "gd77-s2t07-first-5s.mp3")
+        let edits: [(GaplessPlaybackSource?, GaplessPlaybackSource?)] = [(old, new), (old, nil), (nil, new)]
+        for (before, after) in edits {
+            let graph = TestOutputGraph()
+            let player = makePlayer(outputGraph: graph)
+            try await player.prepare(current: current, next: before)
+            XCTAssertTrue(player.play())
+            try await waitForScheduledDuration(graph, atLeast: 2)
+            graph.setCurrentTime(4)
+            _ = try await boundaryID(player, for: current)
+            if before != nil { try await waitForScheduledDuration(graph, atLeast: 6) }
+
+            player.pause()
+            try await player.setNext(after)
+            let paused = await player.status()
+            XCTAssertEqual(paused.currentTime, 4, accuracy: 0.01)
+            XCTAssertFalse(paused.isPlaying)
+            XCTAssertTrue(player.play())
+
+            let boundary = try await boundaryID(player, for: current)
+            if after != nil { try await waitForScheduledDuration(graph, atLeast: 2) }
+            await player.testingHandleTrackBoundaryPlayedBack(callbackID: boundary, sourceID: current.id)
+            let status = await player.status()
+            XCTAssertEqual(status.playbackPhase, after == nil ? .stopped : .playing)
+            XCTAssertEqual(status.currentSource, after ?? current)
+            await player.teardown()
+        }
+    }
+
+    private func boundaryID(_ player: GaplessMP3Player, for source: GaplessPlaybackSource) async throws -> UUID {
+        var id: UUID?
+        for _ in 0..<100 {
+            id = await player.testingScheduledTrackBoundaryCallbackID(sourceID: source.id)
+            if id != nil { break }
+            try await Task.sleep(for: .milliseconds(10))
+        }
+        return try XCTUnwrap(id, "Missing boundary for \(source.id)")
+    }
+
     func testSetNextAfterPlayStillTransitionsAtTrackBoundary() async throws {
         let outputGraph = TestOutputGraph()
         let player = makePlayer(outputGraph: outputGraph)
@@ -648,18 +690,7 @@ final class GaplessMP3PlayerTests: XCTestCase {
         try await player.setNext(next)
         outputGraph.setCurrentTime(4.9)
 
-        var boundaryCallbackID: UUID?
-        for _ in 0..<100 {
-            if let callbackID = await player.testingScheduledTrackBoundaryCallbackID(sourceID: current.id) {
-                boundaryCallbackID = callbackID
-                break
-            }
-            try await Task.sleep(nanoseconds: 10_000_000)
-        }
-        let resolvedBoundaryCallbackID = try XCTUnwrap(
-            boundaryCallbackID,
-            "Expected current-track boundary callback"
-        )
+        let resolvedBoundaryCallbackID = try await boundaryID(player, for: current)
         await player.testingHandleTrackBoundaryPlayedBack(
             callbackID: resolvedBoundaryCallbackID,
             sourceID: current.id

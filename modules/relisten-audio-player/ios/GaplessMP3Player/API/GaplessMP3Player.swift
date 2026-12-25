@@ -136,6 +136,7 @@ public final class GaplessMP3Player: @unchecked Sendable {
     private let outputGraphFactory: (Double, Int) throws -> PCMOutputControlling
     private let playbackQueue: DispatchQueue
     private var preparation: PlaybackOperation?
+    private var nextPreparation: PlaybackOperation?
     // Owned by playbackQueue. Pause keeps the decoder and its scheduled buffers.
     // A seek, replacement or lost output graph needs a fresh pipeline.
     private var pipeline: PlaybackOperation?
@@ -328,23 +329,33 @@ public final class GaplessMP3Player: @unchecked Sendable {
     }
 
     public func setNext(_ source: GaplessPlaybackSource?) async throws {
+        let operation = PlaybackOperation()
         await performOnPlaybackQueue {
-            let absoluteTimelineTime = self.absoluteTimelineTimeOnPlaybackQueue()
-            _ = self.applyPendingTrackTransitionIfNeededOnPlaybackQueue(absoluteTimelineTime: absoluteTimelineTime)
-            self.refreshSnapshotOnPlaybackQueue(absoluteTimelineTime: absoluteTimelineTime)
-        }
-
-        await promoteCoordinatorTransitionIfNeeded()
-        let report = try await coordinator.setNext(source)
-        await performOnPlaybackQueue {
-            self.stateStore.withValue { state in
-                state.currentSource = report.current.source
-                state.nextSource = report.next?.source
-                state.latestPreparationReport = report
-                state.lastPlaybackFailure = nil
-            }
             self.refreshSnapshotOnPlaybackQueue()
+            self.nextPreparation?.cancel()
+            self.nextPreparation = operation
         }
+        await promoteCoordinatorTransitionIfNeeded()
+        let report = try await coordinator.setNext(source, operation: operation)
+        try await performOnPlaybackQueue {
+            try operation.checkCancellation()
+            let state = self.stateStore.get()
+            guard state.currentSource == report.current.source else { throw CancellationError() }
+            self.stateStore.withValue {
+                $0.nextSource = report.next?.source
+                $0.latestPreparationReport = report
+            }
+
+            // The final buffer commits either a handoff or the end of the queue.
+            // Earlier edits can use normal preloading without disturbing playback.
+            if state.nextSource != source && !state.scheduledTrackBoundaries.isEmpty {
+                let position = max(0, self.absoluteTimelineTimeOnPlaybackQueue() - state.publicTimelineOffset)
+                try self.resetPipelineOnPlaybackQueue(at: position, play: state.playbackPhase == .playing)
+            } else {
+                self.refreshSnapshotOnPlaybackQueue()
+            }
+        }
+        await coordinator.stopCancelledPlayback()
     }
 
     public var currentTime: TimeInterval {
@@ -625,6 +636,8 @@ public final class GaplessMP3Player: @unchecked Sendable {
 
     private func stopOutputGraphOnPlaybackQueue() {
         dispatchPrecondition(condition: .onQueue(playbackQueue))
+        nextPreparation?.cancel()
+        nextPreparation = nil
         preparation?.cancel()
         preparation = nil
         invalidatePipelineOnPlaybackQueue()
@@ -650,6 +663,7 @@ public final class GaplessMP3Player: @unchecked Sendable {
         guard let pendingTrackTransition = stateStore.get().pendingTrackTransition else { return false }
         let absoluteTimelineTime = absoluteTimelineTime ?? absoluteTimelineTimeOnPlaybackQueue()
         guard absoluteTimelineTime >= pendingTrackTransition.boundaryTime else { return false }
+        nextPreparation?.cancel()
 
         stateStore.withValue { state in
             let previousSource = state.currentSource

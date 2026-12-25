@@ -453,6 +453,9 @@ final class GaplessMP3PlayerBackend: PlaybackBackend, @unchecked Sendable {
                     self.snapshotStore.withValue { $0.nextStreamable = streamable }
                     self.applyStatus(status, transportRevision: statusRevision)
                 }
+            } catch is CancellationError {
+                // A newer queue edit or track transition superseded this preload.
+                return
             } catch {
                 self.backendQueue.async {
                     guard self.snapshotStore.get().generation == generation else { return }
