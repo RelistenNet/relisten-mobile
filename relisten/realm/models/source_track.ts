@@ -10,7 +10,7 @@ import { trackDuration } from '@/relisten/util/duration';
 import { Paths } from 'expo-file-system';
 import { sharedStatsigClient } from '@/relisten/events';
 import { LegacyFavoriteMirror } from '@/relisten/realm/legacy_favorite_mirror';
-import type { TrackNormalization } from '@/relisten/realm/models/catalog';
+import type { TrackFootnote, TrackNormalization } from '@/relisten/realm/models/catalog';
 
 export const OFFLINE_DIRECTORY = Paths.join(Paths.document, 'offline');
 
@@ -66,6 +66,7 @@ export class SourceTrack
       trackPosition: 'int',
       duration: 'double?',
       title: 'string',
+      footnotes: 'TrackFootnote[]',
       slug: 'string',
       shortId: 'string?',
       upstreamSlug: 'string?',
@@ -100,6 +101,7 @@ export class SourceTrack
   trackPosition!: number;
   duration?: number;
   title!: string;
+  footnotes!: Realm.List<TrackFootnote>;
   slug!: string;
   shortId!: string | null;
   upstreamSlug!: string | null;

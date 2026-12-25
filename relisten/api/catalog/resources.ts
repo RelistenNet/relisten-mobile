@@ -325,7 +325,17 @@ export interface TrackNormalizationResource {
   parts: TrackPartResource[];
 }
 
+export interface TrackFootnoteResource {
+  marker: string;
+  text: string | null;
+  /** UTF-16 offset in the unmodified track title. */
+  start: number;
+  /** Zero for an insertion, otherwise the width of a printed marker. */
+  length: number;
+}
+
 export interface TrackResource {
+  footnotes?: TrackFootnoteResource[];
   id: TrackId;
   source_id: SourceId;
   source_set_id: SourceSetId;
@@ -452,6 +462,12 @@ export interface YearWithShowsResource extends YearResource {
 export interface TourWithShowsResource extends TourResource {
   shows: ShowSummaryResource[];
 }
+
+export interface SourceTextFileResource {
+  name: string;
+  text: string;
+}
+
 export interface SourceReviewResource {
   id: string;
   source_id: SourceId;

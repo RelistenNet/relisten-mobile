@@ -1,7 +1,8 @@
+import { RelistenTextInput } from '@/relisten/components/relisten_text_input';
 import { useHeaderHeight } from 'expo-router/react-navigation';
 import { Stack, useLocalSearchParams, useRouter } from 'expo-router';
 import { useMemo, useRef, useState } from 'react';
-import { Alert, FlatList, Platform, TextInput, TouchableOpacity, View } from 'react-native';
+import { Alert, FlatList, Platform, TouchableOpacity, View } from 'react-native';
 import {
   EnrichedMarkdownTextInput,
   type EnrichedMarkdownTextInputInstance,
@@ -439,15 +440,9 @@ function timestampProblem(time: string, row: PlaylistRowEntry | undefined): stri
   return null;
 }
 
-function PanelInput(props: React.ComponentProps<typeof TextInput>) {
+function PanelInput(props: React.ComponentProps<typeof RelistenTextInput>) {
   return (
-    <TextInput
-      autoCapitalize="none"
-      autoCorrect={false}
-      className="rounded-lg bg-relisten-blue-800 px-3 py-2 text-white"
-      placeholderTextColor="#9ca3af"
-      {...props}
-    />
+    <RelistenTextInput autoCapitalize="none" autoCorrect={false} className="py-2" {...props} />
   );
 }
 

@@ -1,7 +1,8 @@
+import { DisclosureIndicator } from '@/relisten/components/disclosure_indicator';
 import colors from 'tailwindcss/colors';
-import { Stack, useLocalSearchParams } from 'expo-router';
+import { Link, Stack, useLocalSearchParams } from 'expo-router';
 import { PropsWithChildren } from 'react';
-import { ScrollView, useWindowDimensions, View } from 'react-native';
+import { ScrollView, TouchableOpacity, useWindowDimensions, View } from 'react-native';
 import { ListLoadingIndicator } from '@/relisten/components/list_loading_indicator';
 import { RefreshContextProvider, LoadNotice } from '@/relisten/components/refresh_context';
 import { useShouldMakeNetworkRequests } from '@/relisten/util/netinfo';
@@ -96,6 +97,20 @@ export default function Page() {
           </View>
           {!!venue && <RelistenText className="pt-1 text-gray-300">{venue}</RelistenText>}
           <RecordingOverview source={source} variant="details" />
+          <ItemSeparator />
+          <Link href="./text-files" asChild>
+            <TouchableOpacity
+              accessibilityRole="link"
+              className="min-h-[44px] flex-row items-center justify-between gap-3 py-3"
+            >
+              <RelistenText className="shrink text-lg font-semibold text-relisten-blue-200">
+                Original text files
+              </RelistenText>
+              <RelistenText className="text-gray-400">
+                <DisclosureIndicator />
+              </RelistenText>
+            </TouchableOpacity>
+          </Link>
           {!!notes && (
             <Section title="Taper notes">
               <RecordingText text={notes} />

@@ -39,7 +39,6 @@ const formatMomentumPercent = (score?: number) => {
 interface PopularityIndicatorProps {
   popularity?: PopularitySnapshot | null;
   isTrendingSort: boolean;
-  playsWindow?: '1y' | '30d';
   cn?: string;
   iconSize?: number;
   showIcon?: boolean;
@@ -48,7 +47,6 @@ interface PopularityIndicatorProps {
 export const PopularityIndicator = ({
   popularity,
   isTrendingSort,
-  playsWindow,
   cn,
   iconSize = 16,
   showIcon = true,
@@ -60,7 +58,7 @@ export const PopularityIndicator = ({
   if (isTrendingSort) {
     detailText = formatMomentumPercent(momentumScore);
   } else {
-    detailText = popularityPlaysLabel(popularity, playsWindow);
+    detailText = popularityPlaysLabel(popularity);
   }
 
   if (!bucket && !detailText) {

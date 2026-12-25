@@ -1,3 +1,4 @@
+import { cleanTrackTitle } from '@/relisten/util/track_title';
 import { ListSection } from '@g4rb4g3/react-native-carplay';
 import plur from 'plur';
 import { Artist } from '@/relisten/realm/models/artist';
@@ -28,6 +29,18 @@ export function buildTrackSections({
   const sortedSets = Array.from(source.sourceSets || []).sort((a, b) => a.index - b.index);
   const orderedTracks: SourceTrack[] = [];
 
+  function trackItems(tracks: SourceTrack[]) {
+    return tracks
+      .filter((track) => includeTrackForScope(scope, offlineMode, track))
+      .map((track) => ({
+        id: track.uuid,
+        text: cleanTrackTitle(track),
+        detailText: track.humanizedDuration || undefined,
+        isPlaying: currentTrackUuid === track.uuid,
+        showsDisclosureIndicator: false,
+      }));
+  }
+
   if (artist.features().sets) {
     const sections: ListSection[] = [];
     const totalSets = sortedSets.length;
@@ -37,15 +50,7 @@ export function buildTrackSections({
       const setTracks = sortedTracksForSet(set);
       orderedTracks.push(...setTracks);
 
-      const items = setTracks
-        .filter((track) => includeTrackForScope(scope, offlineMode, track))
-        .map((track) => ({
-          id: track.uuid,
-          text: track.title,
-          detailText: track.humanizedDuration || undefined,
-          isPlaying: currentTrackUuid === track.uuid,
-          showsDisclosureIndicator: false,
-        }));
+      const items = trackItems(setTracks);
 
       if (items.length === 0) {
         continue;
@@ -75,15 +80,7 @@ export function buildTrackSections({
     orderedTracks.push(...sortedTracksForSet(set));
   }
 
-  const items = orderedTracks
-    .filter((track) => includeTrackForScope(scope, offlineMode, track))
-    .map((track) => ({
-      id: track.uuid,
-      text: track.title,
-      detailText: track.humanizedDuration || undefined,
-      isPlaying: currentTrackUuid === track.uuid,
-      showsDisclosureIndicator: false,
-    }));
+  const items = trackItems(orderedTracks);
 
   return {
     orderedTracks,

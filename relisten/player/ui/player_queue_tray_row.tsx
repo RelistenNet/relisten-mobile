@@ -95,7 +95,7 @@ export function PlayerQueueTrayRow({
           }
           numberOfLines={stackControls ? undefined : 2}
         >
-          {source.title}
+          {track.title}
         </RelistenText>
         <RelistenText
           className="mt-[3px] text-sm text-gray-300/70"

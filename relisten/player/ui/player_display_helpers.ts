@@ -1,3 +1,4 @@
+import { cleanTrackTitle } from '@/relisten/util/track_title';
 import { showVenueName, showVenueLocation } from '@/relisten/components/venue_presenters';
 import { type SourceTrack } from '@/relisten/realm/models/source_track';
 import type { LinkPosition } from '@/relisten/playlists/playlist_drag_slots';
@@ -73,7 +74,7 @@ export function playerTrackMetadata(sourceTrack: SourceTrack) {
 /** Names a performance for spoken controls, including same-title songs in a mixed-show queue. */
 export function playerTrackAccessibilityLabel(sourceTrack: SourceTrack) {
   return [
-    sourceTrack.title,
+    cleanTrackTitle(sourceTrack),
     sourceTrack.artist.name,
     playerQueueDate(sourceTrack.show.displayDate),
     showVenueName(sourceTrack.show),

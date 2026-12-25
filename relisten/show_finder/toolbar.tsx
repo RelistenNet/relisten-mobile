@@ -5,20 +5,21 @@ import { View, Pressable } from 'react-native';
 import { ControlledFilterBar, FilterStrip } from '@/relisten/components/filtering/filter_bar';
 import { FilterChip } from '@/relisten/components/filtering/filter_chip';
 import type { Artist } from '@/relisten/realm/models/artist';
-import type { FinderPage, FinderQuery, SongRule } from '@/relisten/api/catalog/show_finder';
+import type { FinderQuery } from '@/relisten/api/catalog/show_finder';
 import type { SongId } from '@/relisten/api/catalog/resources';
-import { ChoicePicker, type ChoiceList } from './picker';
+import type { ChoiceList } from './picker';
+import { songActions, SongSheet, type SongAction } from './song_sheet';
+import type { YearPreview } from './use_year_preview';
 import { Filters } from './filters';
-import { SongEditor } from './song_editor';
 import { FinderSortMenu } from './sort';
-import { DEFAULT_LONG_JAMS, ruleLabel, showFilters, updateRule, withJams } from './query';
+import { ruleLabel, showFilters } from './query';
 
 export function Toolbar({
   artist,
   query,
   apply,
   history,
-  bins,
+  appliedPreview,
   songs,
   labels,
 }: {
@@ -26,14 +27,15 @@ export function Toolbar({
   query: FinderQuery;
   history: () => void;
   apply: (q: FinderQuery, names?: Record<string, string>) => void;
-  bins: FinderPage['years'];
+  appliedPreview: YearPreview;
   songs: ChoiceList<SongId>;
   labels: Record<string, string>;
 }) {
-  const [editor, edit] = useState<'add' | 'filters' | SongRule>();
+  const [editor, edit] = useState<SongAction | 'filters'>();
   const [text, setText] = useState(query.q ?? '');
   const rules = query.songs ?? [];
   const filters = showFilters(query, labels);
+  const hasFilters = rules.length + filters.length > 0;
   useEffect(() => {
     if (text.trim() === (query.q ?? '')) return;
     const timer = setTimeout(() => apply({ ...query, q: text.trim() || undefined }), 400);
@@ -51,24 +53,16 @@ export function Toolbar({
         initiallySearching={query.q ? 'restored' : false}
         onSearchTextChanged={(v) => setText(v?.slice(0, 128) ?? '')}
       >
-        {rules.length < 8 && <FilterChip onPress={() => edit('add')}>+ Song</FilterChip>}
-        <FilterChip
-          selected={filters.some((f) => f.key !== 'long_jams')}
-          onPress={() => edit('filters')}
-        >
+        <FilterChip selected={hasFilters} onPress={() => edit('filters')}>
           Filters
         </FilterChip>
-
-        <FilterChip
-          selected={!!query.long_jams}
-          onPress={() =>
-            query.long_jams ? edit('filters') : submit(withJams(query, DEFAULT_LONG_JAMS))
-          }
-        >
-          Long jams
-        </FilterChip>
+        {songActions(query).map(({ action, label }) => (
+          <FilterChip key={action} onPress={() => edit(action)}>
+            {label}
+          </FilterChip>
+        ))}
       </ControlledFilterBar>
-      {(rules.length > 0 || filters.length > 0) && (
+      {hasFilters && (
         <View className="flex-row pb-2">
           <FilterStrip>
             {rules.map((rule) => (
@@ -76,9 +70,10 @@ export function Toolbar({
                 key={rule.key}
                 selected
                 onPress={() => edit(rule)}
+                icon="edit"
                 accessibilityLabel={'Edit ' + ruleLabel(rule, labels)}
               >
-                {ruleLabel(rule, labels, true)} {'\u2304'}
+                {ruleLabel(rule, labels, true)}
               </FilterChip>
             ))}
             {filters.map(({ key, label, remove }) => (
@@ -86,9 +81,10 @@ export function Toolbar({
                 selected
                 key={key}
                 onPress={() => submit(remove())}
+                icon="close"
                 accessibilityLabel={'Remove ' + label}
               >
-                {label} {'\u00d7'}
+                {label}
               </FilterChip>
             ))}
           </FilterStrip>
@@ -96,7 +92,7 @@ export function Toolbar({
       )}
       <View className="border-t border-white/10">
         <View className="flex-row">
-          <FilterStrip>
+          <View className="flex-1 justify-center py-1 pl-4">
             <FinderSortMenu
               query={query}
               labels={labels}
@@ -108,7 +104,7 @@ export function Toolbar({
                 })
               }
             />
-          </FilterStrip>
+          </View>
           <Pressable
             className="flex-row items-center px-4"
             accessibilityRole="button"
@@ -120,34 +116,24 @@ export function Toolbar({
           </Pressable>
         </View>
       </View>
-      {editor === 'add' && (
-        <ChoicePicker
-          title="Find a song"
-          choices={songs}
-          onClose={() => edit(undefined)}
-          onPick={(choice) => {
-            const rule = { key: String(Date.now()), song_id: choice.id };
-            submit(updateRule(query, rule.key, rule));
-          }}
+      {editor && editor !== 'filters' && (
+        <SongSheet
+          action={editor}
+          songs={songs}
+          query={query}
+          close={() => edit(undefined)}
+          apply={submit}
         />
       )}
       {editor === 'filters' && (
         <Filters
           artist={artist}
           query={query}
-          bins={bins}
+          appliedPreview={appliedPreview}
           songs={songs}
           labels={labels}
           close={() => edit(undefined)}
           apply={submit}
-        />
-      )}
-      {typeof editor === 'object' && (
-        <SongEditor
-          rule={editor}
-          songs={songs}
-          close={() => edit(undefined)}
-          apply={(rule) => submit(updateRule(query, editor.key, rule))}
         />
       )}
     </View>

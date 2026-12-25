@@ -6,7 +6,7 @@ import { RelistenText as Text } from '@/relisten/components/relisten_text';
 import { RelistenBlue } from '@/relisten/relisten_blue';
 import type { FinderQuery } from '@/relisten/api/catalog/show_finder';
 import { type MatchedFile, matchingIds } from './files';
-import { Sheet } from './form';
+import { Sheet } from './sheet';
 import { ruleLabel } from './query';
 import type { FinderRow } from './use_results';
 
@@ -49,7 +49,7 @@ export function SelectionControls({
   return (
     <View className="bg-relisten-blue-800 pl-4 py-3" style={{ gap: 12 }}>
       <View className="flex-row flex-wrap" style={{ rowGap: 12 }}>
-        <FilterChip onPress={() => apply(matchingIds(rows))}>Reset to matches</FilterChip>
+        <FilterChip onPress={() => apply(matchingIds(rows))}>Select loaded matches</FilterChip>
         {choices.length > 1 && <FilterChip onPress={() => pick(true)}>Select by song</FilterChip>}
       </View>
       <View className="flex-row flex-wrap" style={{ rowGap: 12 }}>
@@ -83,7 +83,7 @@ function PickSongs({
 }) {
   const [keys, setKeys] = useState(new Set<string>());
   return (
-    <Sheet title="Select by song" onClose={close} apply={keys.size ? () => apply(keys) : undefined}>
+    <Sheet title="Select by song" onClose={close} apply={() => apply(keys)} disabled={!keys.size}>
       <Text>Replace your selection with matches for these songs in the loaded shows.</Text>
       {choices.map(([key, name]) => (
         <Pressable

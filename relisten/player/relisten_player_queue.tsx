@@ -1,3 +1,4 @@
+import { cleanTrackTitle } from '@/relisten/util/track_title';
 import { showVenueName, showVenueLocation } from '@/relisten/components/venue_presenters';
 import {
   clipDuration,
@@ -152,7 +153,7 @@ export class PlayerQueueTrack {
 
     const track = new PlayerQueueTrack(
       sourceTrack,
-      sourceTrack.title,
+      cleanTrackTitle(sourceTrack),
       [artist.name, source.displayDate, venueName].filter((part) => !!part).join(' • ') || '',
       [artist.name, source.displayDate, venueName, showVenueLocation(sourceTrack.show)]
         .filter((part) => !!part)

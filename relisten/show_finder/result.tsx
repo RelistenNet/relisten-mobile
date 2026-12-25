@@ -27,10 +27,10 @@ export function ShowResult({
   const { pushShow } = usePushShowRespectingUserSettings();
   const { fields, item, files } = row;
   const rankedSong =
-    sort?.by === 'song_plays_30d'
+    sort?.by === 'song_plays_1y'
       ? item.matched_songs.find((song) => song.key === sort.key)
       : undefined;
-  const plays = rankedSong?.popularity?.windows['30d'].plays;
+  const plays = rankedSong?.popularity?.windows['1y']?.plays;
   const sourceUuid = item.recommended
     ? decodeUuidCatalogId(item.recommended.source_id, 'source')
     : undefined;
@@ -53,14 +53,13 @@ export function ShowResult({
         fields={fields}
         popularity={row.popularity}
         isTrendingSort={sort?.by === 'trending'}
-        playsWindow={sort?.by === 'plays_30d' ? '30d' : undefined}
         disabled={!!selection && !files.length}
         onPress={() => (selection ? selection.toggle(files) : open())}
       >
         {rankedSong && plays !== undefined && (
           <Text className="pt-1 text-sm text-relisten-blue-200">
-            {rankedSong.name} had {plays.toLocaleString()} {plays === 1 ? 'play' : 'plays'} in 30
-            days
+            {rankedSong.name} had {plays.toLocaleString()} {plays === 1 ? 'play' : 'plays'} in the
+            past year
           </Text>
         )}
         {selection && files.length > 0 && (

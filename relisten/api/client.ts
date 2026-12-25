@@ -20,6 +20,7 @@ import type {
   SongWithTracksResource,
   SourceResource,
   SourceReviewResource,
+  SourceTextFileResource,
   TourResource,
   TourWithShowsResource,
   TrackResource,
@@ -103,6 +104,12 @@ export class RelistenApiClient {
 
   searchShows(artistUuid: string, query: FinderQuery, signal: AbortSignal, cursor?: string) {
     return searchShows(this.transport, artistUuid, query, signal, cursor);
+  }
+
+  // Even a one-show page includes the histogram for the entire search.
+  async previewShowYears(artistUuid: string, query: FinderQuery, signal: AbortSignal) {
+    const page = await searchShows(this.transport, artistUuid, query, signal, undefined, 1);
+    return page.years;
   }
 
   showWithSources(showUuid: string, options?: RelistenApiRequestOptions) {
@@ -195,6 +202,13 @@ export class RelistenApiClient {
   tour(tourUuid: string, options?: RelistenApiRequestOptions) {
     return this.get<TourWithShowsResource>(
       `/tours/${encodeUuidCatalogId(tourUuid, 'tour')}`,
+      options
+    );
+  }
+
+  sourceTextFiles(sourceUuid: string, options?: RelistenApiRequestOptions) {
+    return this.get<SourceTextFileResource[]>(
+      `/sources/${encodeUuidCatalogId(sourceUuid, 'source')}/text-files`,
       options
     );
   }

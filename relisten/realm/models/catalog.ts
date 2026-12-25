@@ -1,5 +1,8 @@
 import Realm from 'realm';
-import type { SourceSummaryResource } from '@/relisten/api/catalog/resources';
+import type {
+  SourceSummaryResource,
+  TrackFootnoteResource,
+} from '@/relisten/api/catalog/resources';
 
 import type { Artist } from './artist';
 import type { Show } from './show';
@@ -129,6 +132,19 @@ export class NormalizedSong extends Realm.Object<NormalizedSong> {
   artist?: Artist;
 }
 
+export class TrackFootnote extends Realm.Object<TrackFootnote> implements TrackFootnoteResource {
+  static schema: Realm.ObjectSchema = {
+    name: 'TrackFootnote',
+    embedded: true,
+    properties: { marker: 'string', text: 'string?', start: 'int', length: 'int' },
+  };
+
+  marker!: string;
+  text!: string | null;
+  start!: number;
+  length!: number;
+}
+
 export class TrackNormalizationPart extends Realm.Object<TrackNormalizationPart> {
   static schema: Realm.ObjectSchema = {
     name: 'TrackNormalizationPart',
@@ -239,6 +255,7 @@ export const CATALOG_REALM_MODELS = [
   NormalizedVenue,
   ArtistVenue,
   NormalizedSong,
+  TrackFootnote,
   TrackNormalizationPart,
   TrackNormalization,
 ];

@@ -78,7 +78,7 @@ function QueueTrackRow({
             className="shrink text-lg font-semibold"
             numberOfLines={stackMetadata ? undefined : 2}
           >
-            {sourceTrack.title}
+            {queueTrack.title}
           </RelistenText>
           {/* Reserve the date at normal sizes; stack it when both labels need room to wrap. */}
           <View className={`mt-[3px] min-w-0 ${stackMetadata ? '' : 'flex-row items-baseline'}`}>

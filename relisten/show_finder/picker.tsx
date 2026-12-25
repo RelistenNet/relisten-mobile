@@ -1,10 +1,11 @@
 import type { NetworkBackedResults } from '@/relisten/realm/network_backed_results';
 import { RelistenButton } from '@/relisten/components/relisten_button';
 import { useRef, useState } from 'react';
-import { FlatList, Modal, Pressable, View, type TextInputInstance } from 'react-native';
-import { SearchFilterBar } from '@/relisten/components/filtering/filter_bar';
+import { FlatList, Pressable, View, TextInput, type TextInputInstance } from 'react-native';
+import { FinderSheet } from './sheet';
 import { RelistenText as Text } from '@/relisten/components/relisten_text';
 import { MaterialIcons } from '@expo/vector-icons';
+import { RelistenBlue } from '@/relisten/relisten_blue';
 
 export interface Choice<T extends string = string> {
   id: T;
@@ -32,55 +33,67 @@ export function ChoicePicker<T extends string>({
     (row) => !term || (row.name + ' ' + (row.keywords ?? '')).toLowerCase().includes(term)
   );
   return (
-    <Modal
-      visible
-      onRequestClose={onClose}
-      presentationStyle="pageSheet"
-      animationType="slide"
-      onShow={() => input.current?.focus()}
-    >
-      <View className="flex-1 bg-relisten-blue-900 pt-5">
-        <Text className="px-4 text-2xl font-bold">{title}</Text>
-        <View>
-          <SearchFilterBar
-            innerRef={input}
-            search={setText}
-            searchText={text}
-            placeholder={title}
-            exitSearch={onClose}
-          />
-        </View>
-        <FlatList
-          keyboardShouldPersistTaps="handled"
-          keyExtractor={(row) => row.id}
-          data={rows}
-          keyboardDismissMode="on-drag"
-          automaticallyAdjustKeyboardInsets
-          ListEmptyComponent={
-            choices.isNetworkLoading ? (
-              <Text className="p-4">Loading...</Text>
-            ) : choices.errors?.length ? (
-              <View className="items-center gap-3 p-4">
-                <Text>Could not load choices.</Text>
-                <RelistenButton onPress={() => choices.refresh(true)}>Try again</RelistenButton>
+    <FinderSheet title={title} onClose={onClose} onShow={() => input.current?.focus()}>
+      <FlatList
+        stickyHeaderIndices={[0]}
+        ListHeaderComponent={
+          <View className="bg-relisten-blue-900">
+            <View className="mx-4 my-3 flex-row items-center rounded-xl bg-white/10 px-3">
+              <MaterialIcons name="search" size={21} color="#91acb2" />
+              <TextInput
+                ref={input}
+                accessibilityLabel={'Search ' + title}
+                placeholder="Search"
+                placeholderTextColor="#91acb2"
+                clearButtonMode="while-editing"
+                autoCorrect={false}
+                autoCapitalize="none"
+                value={text}
+                onChangeText={setText}
+                className="min-h-[44px] flex-1 pl-2 text-base text-white"
+              />
+            </View>
+          </View>
+        }
+        keyboardShouldPersistTaps="handled"
+        keyExtractor={(row) => row.id}
+        data={rows}
+        keyboardDismissMode="on-drag"
+        automaticallyAdjustKeyboardInsets
+        ListEmptyComponent={
+          choices.isNetworkLoading ? (
+            <Text className="p-4">Loading...</Text>
+          ) : choices.errors?.length ? (
+            <View className="items-center gap-3 p-4">
+              <Text>Could not load choices.</Text>
+              <RelistenButton onPress={() => choices.refresh(true)}>Try again</RelistenButton>
+            </View>
+          ) : (
+            <Text className="p-4">No matches</Text>
+          )
+        }
+        renderItem={({ item }) => (
+          <Pressable
+            accessibilityRole="button"
+            onPress={() => onPick(item)}
+            accessibilityLabel={[item.name, item.detail].filter(Boolean).join(', ')}
+          >
+            {({ pressed }) => (
+              <View
+                className="flex-row items-center border-b border-white/10 px-4 py-2"
+                style={{
+                  minHeight: 48,
+                  gap: 12,
+                  backgroundColor: pressed ? RelistenBlue[800] : RelistenBlue[900],
+                }}
+              >
+                <Text className="flex-1 font-semibold">{item.name}</Text>
+                <Text className="max-w-[48%] text-right text-sm text-gray-300">{item.detail}</Text>
               </View>
-            ) : (
-              <Text className="p-4">No matches</Text>
-            )
-          }
-          renderItem={({ item }) => (
-            <Pressable
-              accessibilityRole="button"
-              onPress={() => onPick(item)}
-              className="flex-row items-center gap-3 border-b border-white/10 px-4 py-4 active:bg-relisten-blue-800"
-            >
-              <Text className="flex-1 font-semibold">{item.name}</Text>
-              <Text className="text-sm text-gray-300">{item.detail}</Text>
-              <MaterialIcons name="add" color="#65E2FF" size={22} />
-            </Pressable>
-          )}
-        />
-      </View>
-    </Modal>
+            )}
+          </Pressable>
+        )}
+      />
+    </FinderSheet>
   );
 }

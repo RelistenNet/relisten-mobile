@@ -57,7 +57,8 @@ if (isVerboseProfileLoggingEnabled()) {
   Realm.setLogLevel('debug', 'Realm.Storage.Notification');
 }
 
-export const REALM_SCHEMA_VERSION = 37;
+// Realm initializes the new embedded footnote list empty on existing tracks.
+export const REALM_SCHEMA_VERSION = 38;
 
 export const REALM_SCHEMA = [
   Artist,

@@ -1,3 +1,5 @@
+import { trackTitle } from '@/relisten/util/track_title';
+import { TrackNotes } from '@/relisten/components/source/track_notes';
 import {
   showVenueName,
   showVenueLocation,
@@ -178,9 +180,10 @@ function CurrentTrackInfo({ headingRef }: { headingRef?: Ref<ViewInstance> }) {
   }
 
   const venueLabel = showVenueLabel(show, ' · ');
+  const title = trackTitle(track);
   const accessibilityLabel = [
     'Now Playing',
-    track.title,
+    title.clean,
     artist.name,
     playerDisplayDate(show.displayDate),
     venueLabel,
@@ -235,11 +238,12 @@ function CurrentTrackInfo({ headingRef }: { headingRef?: Ref<ViewInstance> }) {
         >
           <RelistenText
             className="text-2xl font-bold leading-tight"
-            numberOfLines={fontScale < 1.4 ? 2 : undefined}
+            numberOfLines={!isAccessibilityLayout && !title.notes.length ? 2 : undefined}
           >
             {track.title}
           </RelistenText>
         </View>
+        <TrackNotes notes={title.notes} />
         <RelistenText className="mt-1 text-lg" numberOfLines={fontScale < 1.4 ? 1 : undefined}>
           {artist.name}
           {isAccessibilityLayout ? ` · ${playerDisplayDate(show.displayDate)}` : ''}

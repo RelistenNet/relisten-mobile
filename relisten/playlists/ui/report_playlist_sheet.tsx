@@ -1,7 +1,8 @@
+import { RelistenTextInput } from '@/relisten/components/relisten_text_input';
 import { useHeaderHeight } from 'expo-router/react-navigation';
 import { Stack, useLocalSearchParams, useRouter } from 'expo-router';
 import { useState } from 'react';
-import { Alert, Platform, TextInput, View } from 'react-native';
+import { Alert, Platform, View } from 'react-native';
 import { nativeMenuIcons } from '@/relisten/components/menus/native_menu_icons';
 import { RelistenText } from '@/relisten/components/relisten_text';
 import { REPORT_REASON_LENGTH } from '@/relisten/playlists/sharing/sharing_wire';
@@ -64,14 +65,13 @@ export default function ReportPlaylistSheet() {
         What’s wrong with {name ? `“${name}”` : 'this playlist'}? The Relisten team reads every
         report.
       </RelistenText>
-      <TextInput
+      <RelistenTextInput
         accessibilityLabel="Reason"
         autoFocus
         multiline
         maxLength={REPORT_REASON_LENGTH}
         placeholder="For example, offensive name or description"
-        placeholderTextColor="#9ca3af"
-        className="min-h-[120px] rounded-lg bg-relisten-blue-800 px-3 py-3 text-white"
+        className="min-h-[120px]"
         style={{ textAlignVertical: 'top' }}
         value={reason}
         onChangeText={setReason}

@@ -1,10 +1,11 @@
+import { RelistenTextInput } from '@/relisten/components/relisten_text_input';
 import { trackDuration } from '@/relisten/util/duration';
 import { nativeMenuIcons } from '@/relisten/components/menus/native_menu_icons';
 import { useHeaderHeight } from 'expo-router/react-navigation';
 import { Stack, useLocalSearchParams, useRouter } from 'expo-router';
 import plur from 'plur';
 import { useMemo, useState, useRef, useLayoutEffect } from 'react';
-import { Alert, FlatList, Platform, Switch, TextInput, TouchableOpacity, View } from 'react-native';
+import { Alert, FlatList, Platform, Switch, TouchableOpacity, View } from 'react-native';
 import Realm from 'realm';
 import { ItemSeparator } from '@/relisten/components/item_separator';
 import { RelistenText } from '@/relisten/components/relisten_text';
@@ -378,15 +379,14 @@ function NewPlaylistForm({
     <View className="flex-1 bg-relisten-blue-900 px-4" style={{ paddingTop: topInset + 16 }}>
       <Stack.Screen options={{ title: 'New Playlist' }} />
       <SheetToolbar onCancel={onCancel} onCreate={submit} />
-      <TextInput
+      <RelistenTextInput
         accessibilityLabel="Playlist name"
         autoFocus
-        className="rounded-lg bg-relisten-blue-800 px-4 py-3 text-lg text-white"
+        className="px-4 text-lg"
         maxLength={PLAYLIST_LIMITS.nameLength}
         onChangeText={setName}
         onSubmitEditing={submit}
         placeholder={defaultName || 'Road trip jams'}
-        placeholderTextColor="#9ca3af"
         returnKeyType="done"
         value={name}
       />

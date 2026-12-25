@@ -14,7 +14,7 @@ import {
 import { openPlaylistSelection } from '@/relisten/playlists/ui/playlist_selection';
 import { useRealm } from '@/relisten/realm/schema';
 import { trackDuration } from '@/relisten/util/duration';
-import { Sheet } from './form';
+import { Sheet } from './sheet';
 import { reportFinder } from './events';
 import type { FinderRow } from './use_results';
 

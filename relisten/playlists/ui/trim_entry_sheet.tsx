@@ -1,3 +1,4 @@
+import { RelistenTextInput } from '@/relisten/components/relisten_text_input';
 import { Ionicons } from '@expo/vector-icons';
 import { useTrimPreview } from './use_trim_preview';
 import { MIN_RANGE_MS } from '../playlist_operations';
@@ -12,7 +13,6 @@ import {
   Alert,
   Platform,
   ScrollView,
-  TextInput,
   Text,
   StyleSheet,
   View,
@@ -338,10 +338,10 @@ function EndRow({
     <View style={[styles.section, side === 'end' && styles.divider]}>
       <View style={styles.row}>
         <RelistenText className="w-12 font-semibold">{label}</RelistenText>
-        <TextInput
+        <RelistenTextInput
           accessibilityLabel={`${label} time`}
           accessibilityHint="Enter minutes and seconds."
-          className="min-w-0 flex-1 rounded-lg bg-relisten-blue-800 px-3 py-3 text-xl font-bold text-white tabular-nums"
+          className="min-w-0 flex-1 text-xl font-bold tabular-nums"
           value={text ?? trackDuration(time / 1000)}
           onChangeText={(value) => onChange(side, value)}
           onEndEditing={() => onCommit(side)}

@@ -1,4 +1,6 @@
 import { TrackDuration } from '@/relisten/components/track_duration';
+import { trackTitle } from '@/relisten/util/track_title';
+import { TrackNotes } from '@/relisten/components/source/track_notes';
 import { RelistenPlaybackState } from '@/modules/relisten-audio-player';
 import { ItemSeparator } from '@/relisten/components/item_separator';
 import { RelistenText } from '@/relisten/components/relisten_text';
@@ -15,6 +17,7 @@ import { type ComponentRef, type ReactNode, type Ref } from 'react';
 import {
   type AccessibilityRole,
   type AccessibilityState,
+  Text,
   TouchableOpacity,
   useWindowDimensions,
   View,
@@ -54,66 +57,82 @@ export const SourceTrackComponent = ({
   const currentPlayerTrack = useRelistenPlayerCurrentTrack();
   const playbackState = useRelistenPlayerPlaybackState();
   const { fontScale } = useWindowDimensions();
+  const { notes } = trackTitle(sourceTrack);
+  const stacked = fontScale >= 1.4;
   const controlScale = accessibleControlScale(fontScale);
   const leadingColumnWidth = 28 * Math.max(fontScale, 1);
 
   const isPlayingThisTrack = currentPlayerTrack?.sourceTrack.uuid === sourceTrack.uuid;
-  const shouldShowTrackNumber = showTrackNumber ?? true;
+  const showNumber = !isPlayingThisTrack && (showTrackNumber ?? true);
   const PressableView = disabled ? View : TouchableOpacity;
+
+  const inset = !stacked && (showNumber || isPlayingThisTrack) ? leadingColumnWidth : 0;
+  const offline = (
+    <SourceTrackOfflineIndicator state={offlineIndicatorState(sourceTrack.offlineInfo)} />
+  );
+  const metadata = (
+    <View className="flex-row items-center">
+      {offline}
+      <View className="ml-2">
+        <TrackDuration duration={sourceTrack.humanizedDuration} />
+      </View>
+    </View>
+  );
 
   return (
     <View
       ref={rowRef}
-      className={tw('pl-6 pr-4', { 'opacity-60': disabled, 'bg-relisten-blue-800': highlighted })}
+      className={tw('pl-6 pr-4', { 'bg-relisten-blue-800': highlighted })}
       accessibilityHint={highlighted ? 'Matches your search' : undefined}
     >
-      <View className="flex-row items-center">
+      <View className={stacked ? 'py-1' : 'flex-row items-center'}>
         <PressableView
           accessibilityRole={accessibilityRole}
           accessibilityState={accessibilityState}
-          className="min-w-0 flex-1 flex-row items-center self-stretch"
+          className={tw('min-w-0 flex-row items-center self-stretch py-2 pr-1', {
+            'flex-1': !stacked,
+            'opacity-60': disabled,
+          })}
           onPress={() => onPress?.(sourceTrack)}
           onLongPress={onLongPress}
         >
-          {shouldShowTrackNumber && !isPlayingThisTrack && (
-            <View className="self-center" style={{ width: leadingColumnWidth }}>
-              <RelistenText className="text-lg text-gray-400">
-                {sourceTrack.trackPosition}
-              </RelistenText>
-            </View>
-          )}
-
           {isPlayingThisTrack && (
-            <View style={{ width: leadingColumnWidth }}>
+            <View style={{ width: stacked ? 36 : leadingColumnWidth }}>
               <SoundIndicator
                 size={18 * controlScale}
                 playing={playbackState === RelistenPlaybackState.Playing}
               />
             </View>
           )}
-
-          <View className="min-w-0 flex-1 flex-row items-center">
-            <RelistenText className="shrink py-2 pr-2 text-lg">{sourceTrack.title}</RelistenText>
-            <View className="flex-1" />
-            <View className="shrink-0 flex-row items-center">
-              <SourceTrackOfflineIndicator state={offlineIndicatorState(sourceTrack.offlineInfo)} />
-              <View className="ml-2">
-                <TrackDuration duration={sourceTrack.humanizedDuration} />
-              </View>
+          {showNumber && !stacked && (
+            <View style={{ width: leadingColumnWidth }}>
+              <RelistenText className="text-lg text-gray-400">
+                {sourceTrack.trackPosition}
+              </RelistenText>
             </View>
-          </View>
+          )}
+          <RelistenText className="min-w-0 flex-1 text-lg">
+            {stacked && showNumber && (
+              <Text className="text-gray-400">{sourceTrack.trackPosition} </Text>
+            )}
+            {sourceTrack.title}
+          </RelistenText>
+          {!stacked && metadata}
         </PressableView>
-        {actions}
+        {!stacked && actions}
       </View>
-      {!isLastTrackInSet && (
-        <View
-          style={
-            shouldShowTrackNumber || isPlayingThisTrack ? { marginLeft: leadingColumnWidth } : null
-          }
-        >
-          <ItemSeparator />
-        </View>
-      )}
+      <View style={{ marginLeft: inset }}>
+        <TrackNotes notes={notes} />
+        {stacked && (
+          <View className="flex-row items-center gap-2">
+            <RelistenText className="text-gray-400">{sourceTrack.humanizedDuration}</RelistenText>
+            {offline}
+            <View className="flex-1" />
+            {actions}
+          </View>
+        )}
+        {!isLastTrackInSet && <ItemSeparator />}
+      </View>
     </View>
   );
 };
