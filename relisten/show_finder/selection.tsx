@@ -49,7 +49,7 @@ export function SelectionControls({
   return (
     <View className="bg-relisten-blue-800 pl-4 py-3" style={{ gap: 12 }}>
       <View className="flex-row flex-wrap" style={{ rowGap: 12 }}>
-        <FilterChip onPress={() => apply(matchingIds(rows))}>Reset to matches</FilterChip>
+        <FilterChip onPress={() => apply(matchingIds(rows))}>Select loaded matches</FilterChip>
         {choices.length > 1 && <FilterChip onPress={() => pick(true)}>Select by song</FilterChip>}
       </View>
       <View className="flex-row flex-wrap" style={{ rowGap: 12 }}>

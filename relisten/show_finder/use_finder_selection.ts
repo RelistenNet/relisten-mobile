@@ -41,7 +41,7 @@ export function useFinderSelection(results: ReturnType<typeof useResults>, onlin
 
   return {
     selection: checked && !error?.restart ? { checked, toggle } : undefined,
-    start: () => setChecked(matchingIds(rows)),
+    start: () => setChecked(new Set()),
     setChecked,
     cancel,
     collecting,
