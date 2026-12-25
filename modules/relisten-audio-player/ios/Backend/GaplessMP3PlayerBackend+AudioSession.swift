@@ -253,8 +253,6 @@ extension GaplessMP3PlayerBackend {
 
             do {
                 guard self.shouldContinueAsyncWork(for: generation) else { return }
-                await self.player.stop()
-                guard self.shouldContinueAsyncWork(for: generation) else { return }
                 try await self.player.prepare(
                     current: self.makePlaybackSource(from: currentStreamable),
                     next: nextStreamable.map(self.makePlaybackSource(from:))

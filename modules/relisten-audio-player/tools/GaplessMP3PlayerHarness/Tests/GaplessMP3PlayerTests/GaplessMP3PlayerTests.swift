@@ -448,6 +448,49 @@ final class GaplessMP3PlayerTests: XCTestCase {
         XCTAssertEqual(failure.kind, .audioPipeline)
     }
 
+    func testPauseDuringMetadataLoadKeepsPreparationPending() async throws {
+        let (player, loader, source) = try makeDelayedPlayer()
+        let preparation = Task { try await player.prepare(current: source, next: nil) }
+        try await waitUntil("metadata requested") { loader.progressiveDownloadInvocationCount() > 0 }
+
+        player.pause()
+        let pending = await player.status()
+        XCTAssertEqual(pending.playbackPhase, .preparing)
+        loader.finishProgressiveDownload()
+        try await preparation.value
+        let ready = await player.status()
+        XCTAssertEqual(ready.playbackPhase, .paused)
+        XCTAssertTrue(player.play())
+        await player.teardown()
+    }
+
+    func testDelayedPreparationCannotReplacePlayingTrack() async throws {
+        let (player, loader, source) = try makeDelayedPlayer()
+        let old = Task { try await player.prepare(current: source, next: nil) }
+        try await waitUntil("metadata requested") { loader.progressiveDownloadInvocationCount() > 0 }
+        let local = fixtureSource(id: "local", fixtureName: "gd77-s2t07-first-5s.mp3")
+        await player.stop()
+        try await player.prepare(current: local, next: nil)
+        XCTAssertTrue(player.play())
+
+        loader.finishProgressiveDownload()
+        _ = await old.result
+        let status = await player.status()
+        XCTAssertEqual(status.currentSource, local)
+        XCTAssertTrue(status.isPlaying)
+        await player.teardown()
+    }
+
+    private func makeDelayedPlayer() throws -> (GaplessMP3Player, StubHTTPDataLoader, GaplessPlaybackSource) {
+        let data = try httpFixtureData(named: "gd77-s2t05-first-5s.mp3")
+        let loader = StubHTTPDataLoader(data: data, initialProgressiveChunkSize: 0)
+        let player = GaplessMP3Player(
+            sourceManager: makeHTTPSourceManager(loader: loader),
+            outputGraphFactory: { _, _ in TestOutputGraph() }
+        )
+        return (player, loader, httpFixtureSource(id: "slow", path: "slow.mp3", byteCount: data.count))
+    }
+
     func testPauseDuringStartupKeepsBufferedAudioSilentUntilResume() async throws {
         let output = TestOutputGraph()
         let player = makePlayer(outputGraph: output)

@@ -37,6 +37,9 @@ extension GaplessMP3PlayerBackend {
 
     func applyStatus(_ status: GaplessMP3PlayerStatus, seekCompletion: SeekCommandExecution? = nil, transportRevision: UInt64? = nil) {
         let previous = snapshotStore.get()
+        // Only the preparation command can confirm a track. Polling during a
+        // pause must not publish the previous source or a provisional zero.
+        guard !previous.isPreparingCurrentTrack, status.playbackPhase != .preparing else { return }
         if let transportRevision, !previous.presentation.acceptsStatus(revision: transportRevision) { return }
         guard !shouldIgnoreStatus(for: previous) else {
             // The native player may still have a source prepared after Spotify
@@ -90,7 +93,6 @@ extension GaplessMP3PlayerBackend {
             snapshot.nextStreamable = status.nextSource == nil ? nil : nextStreamable
             snapshot.activeTrackDownloadedBytes = downloadedBytes
             snapshot.activeTrackTotalBytes = totalBytes
-            snapshot.isPreparingCurrentTrack = (seekProjection?.renderStatus ?? renderStatus) == .preparing
             if status.playbackPhase == .stopped || status.currentSource == nil {
                 snapshot.progressPollingGeneration = nil
             }

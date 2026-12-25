@@ -345,16 +345,6 @@ final class GaplessMP3PlayerBackend: PlaybackBackend, @unchecked Sendable {
         Task { [weak self] in
             guard let self else { return }
             do {
-                backendLifecycleLog.debug(
-                    "stopping",
-                    "old session before prepare",
-                    playbackLogIntegerField("gen", generation)
-                )
-                // Reset the old output graph before preparing the new source so
-                // audible old audio cannot continue behind the next lock-screen
-                // item. The generation checks that follow keep stale results
-                // from being presented if the user already chose another track.
-                await self.player.stop()
                 guard self.shouldContinueAsyncWork(for: generation) else { return }
                 try await self.player.prepare(current: currentSource, next: nil)
                 guard self.shouldContinueAsyncWork(for: generation) else { return }

@@ -42,6 +42,20 @@ private final class LockedValue<Value>: @unchecked Sendable {
     }
 }
 
+/// The playback queue invalidates work synchronously. The coordinator also
+/// checks it after suspending, before committing results for a replaced track.
+final class PlaybackOperation: Sendable {
+    private let cancelled = LockedValue(false)
+
+    var isCancelled: Bool { cancelled.get() }
+
+    func cancel() { cancelled.withValue { $0 = true } }
+
+    func checkCancellation() throws {
+        if isCancelled { throw CancellationError() }
+    }
+}
+
 public final class GaplessMP3Player: @unchecked Sendable {
     private struct PendingTrackTransition: Sendable {
         var report: GaplessPreparationReport
@@ -121,6 +135,7 @@ public final class GaplessMP3Player: @unchecked Sendable {
     private let coordinator: GaplessPlaybackCoordinator
     private let outputGraphFactory: (Double, Int) throws -> PCMOutputControlling
     private let playbackQueue: DispatchQueue
+    private var preparation: PlaybackOperation?
     // Owned by playbackQueue. Pause keeps the decoder and its scheduled buffers.
     // A seek, replacement or lost output graph needs a fresh pipeline.
     private var pipelineStart: Task<Void, Never>?
@@ -200,8 +215,10 @@ public final class GaplessMP3Player: @unchecked Sendable {
         next: GaplessPlaybackSource?,
         eventHandler: (@Sendable (GaplessPreparationEvent) -> Void)?
     ) async throws {
+        let operation = PlaybackOperation()
         await performOnPlaybackQueue {
             self.stopOutputGraphOnPlaybackQueue()
+            self.preparation = operation
             self.stateStore.withValue { state in
                 state.currentSource = current
                 state.nextSource = next
@@ -222,13 +239,10 @@ public final class GaplessMP3Player: @unchecked Sendable {
         do {
             await coordinator.setRuntimeEventHandler(makeRuntimeEventBridge())
             await coordinator.setHTTPLogHandler(makeHTTPLogBridge())
-            let report = try await coordinator.prepare(current: current, next: next, eventHandler: eventHandler)
-            let outputGraph = try await performOnPlaybackQueue {
-                try self.outputGraphFactory(report.sampleRate, report.outputChannelCount)
-            }
-
-            await performOnPlaybackQueue {
-                self.stopOutputGraphOnPlaybackQueue()
+            let report = try await coordinator.prepare(current: current, next: next, operation: operation, eventHandler: eventHandler)
+            try await performOnPlaybackQueue {
+                try operation.checkCancellation()
+                let outputGraph = try self.outputGraphFactory(report.sampleRate, report.outputChannelCount)
                 self.restartWhenSystemStopsEngine(of: outputGraph)
                 outputGraph.volume = self.stateStore.get().volume
                 outputGraph.applyAudioAdjustmentConfiguration(
@@ -253,6 +267,7 @@ public final class GaplessMP3Player: @unchecked Sendable {
         } catch {
             let failure = GaplessPlaybackFailure.make(from: error)
             await performOnPlaybackQueue {
+                guard !operation.isCancelled else { return }
                 self.stateStore.withValue { state in
                     if let failure {
                         state.playbackPhase = .failed
@@ -592,6 +607,8 @@ public final class GaplessMP3Player: @unchecked Sendable {
 
     private func pauseOnPlaybackQueue() {
         dispatchPrecondition(condition: .onQueue(playbackQueue))
+        // Preparation always finishes paused. Only the backend decides whether to start.
+        guard stateStore.get().playbackPhase == .playing else { return }
         let absoluteTimelineTime = absoluteTimelineTimeOnPlaybackQueue()
         _ = applyPendingTrackTransitionIfNeededOnPlaybackQueue(absoluteTimelineTime: absoluteTimelineTime)
         stateStore.withValue { state in
@@ -632,6 +649,8 @@ public final class GaplessMP3Player: @unchecked Sendable {
 
     private func stopOutputGraphOnPlaybackQueue() {
         dispatchPrecondition(condition: .onQueue(playbackQueue))
+        preparation?.cancel()
+        preparation = nil
         invalidatePipelineOnPlaybackQueue()
         stateStore.withValue { state in
             state.outputGraph?.pause()

@@ -92,6 +92,7 @@ actor GaplessPlaybackCoordinator {
     func prepare(
         current: GaplessPlaybackSource,
         next: GaplessPlaybackSource?,
+        operation: PlaybackOperation,
         eventHandler: (@Sendable (GaplessPreparationEvent) -> Void)? = nil
     ) async throws -> GaplessPreparationReport {
         let prepareStartedAt = Date()
@@ -101,6 +102,7 @@ actor GaplessPlaybackCoordinator {
             playbackLogField("src", current.id),
             playbackLogField("next", next?.id)
         )
+        try operation.checkCancellation()
         self.stopPlayback()
 
         do {
@@ -120,6 +122,7 @@ actor GaplessPlaybackCoordinator {
                 try validateNormalizable(nextTrack)
             }
 
+            try operation.checkCancellation()
             let report = makeReport(current: currentTrack, next: nextTrack)
             preparedPlayback = PreparedPlayback(current: currentTrack, next: nextTrack, report: report)
             isReadyToPlay = false
