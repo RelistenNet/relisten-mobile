@@ -340,12 +340,21 @@ public final class GaplessMP3Player: @unchecked Sendable {
 
     public func setNext(_ source: GaplessPlaybackSource?) async throws {
         let operation = PlaybackOperation()
-        await performOnPlaybackQueue {
+        let previous = await performOnPlaybackQueue {
             self.refreshSnapshotOnPlaybackQueue()
             self.nextPreparation?.cancel()
             self.nextPreparation = operation
+            return self.stateStore.get().nextSource
         }
         await promoteCoordinatorTransitionIfNeeded()
+        // Stop scheduling the removed track before waiting on its replacement's network request.
+        if let previous, let source, previous != source {
+            try await updateNext(nil, operation: operation)
+        }
+        try await updateNext(source, operation: operation)
+    }
+
+    private func updateNext(_ source: GaplessPlaybackSource?, operation: PlaybackOperation) async throws {
         let report = try await coordinator.setNext(source, operation: operation)
         try await performOnPlaybackQueue {
             try operation.checkCancellation()
@@ -781,7 +790,7 @@ public final class GaplessMP3Player: @unchecked Sendable {
         operation: PlaybackOperation,
         sessionID explicitSessionID: String?
     ) async throws {
-        try await performOnPlaybackQueue {
+        try await performOnPlaybackQueue { [self] in
             try operation.checkCancellation()
             guard let outputGraph = self.stateStore.get().outputGraph else {
                 throw GaplessMP3PlayerError.sourceNotPrepared

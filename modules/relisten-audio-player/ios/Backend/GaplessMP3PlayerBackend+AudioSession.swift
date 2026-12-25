@@ -220,7 +220,7 @@ extension GaplessMP3PlayerBackend {
         hasInstalledAudioSessionHandlers = false
         installAudioSessionHandlersIfNeededOnQueue()
 
-        let nextStreamable = snapshot.desiredNextStreamable ?? snapshot.nextStreamable
+        let nextStreamable = snapshot.desiredNextStreamable
         let resumeTime = snapshot.elapsed ?? 0
         let previous = snapshot
         let (generation, sessionID) = snapshotStore.withValue { snapshot in

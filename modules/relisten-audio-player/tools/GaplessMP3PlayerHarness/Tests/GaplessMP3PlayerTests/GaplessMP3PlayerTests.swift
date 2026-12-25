@@ -481,12 +481,14 @@ final class GaplessMP3PlayerTests: XCTestCase {
         await player.teardown()
     }
 
-    private func makeDelayedPlayer() throws -> (GaplessMP3Player, StubHTTPDataLoader, GaplessPlaybackSource) {
+    private func makeDelayedPlayer(
+        output: TestOutputGraph = TestOutputGraph()
+    ) throws -> (GaplessMP3Player, StubHTTPDataLoader, GaplessPlaybackSource) {
         let data = try httpFixtureData(named: "gd77-s2t05-first-5s.mp3")
         let loader = StubHTTPDataLoader(data: data, initialProgressiveChunkSize: 0)
         let player = GaplessMP3Player(
             sourceManager: makeHTTPSourceManager(loader: loader),
-            outputGraphFactory: { _, _ in TestOutputGraph() }
+            outputGraphFactory: { _, _ in output }
         )
         return (player, loader, httpFixtureSource(id: "slow", path: "slow.mp3", byteCount: data.count))
     }
@@ -622,6 +624,32 @@ final class GaplessMP3PlayerTests: XCTestCase {
         let status = await player.status()
         XCTAssertEqual(status.playbackPhase, .playing)
         XCTAssertEqual(status.currentTime, 3, accuracy: 0.05)
+    }
+
+    func testRemovedTrackCannotStartWhileReplacementLoads() async throws {
+        let graph = TestOutputGraph()
+        let (player, loader, replacement) = try makeDelayedPlayer(output: graph)
+        let current = fixtureSource(id: "current", fixtureName: "gd77-s2t07-first-5s.mp3")
+        let removed = fixtureSource(id: "removed", fixtureName: "gd77-s2t05-first-5s.mp3")
+        try await player.prepare(current: current, next: removed)
+        XCTAssertTrue(player.play())
+        try await waitForScheduledDuration(graph, atLeast: 2)
+        graph.setCurrentTime(4)
+        try await waitForScheduledDuration(graph, atLeast: 6)
+        let oldBoundary = try await boundaryID(player, for: current)
+
+        let edit = Task { try await player.setNext(replacement) }
+        try await waitUntil("replacement requested") { loader.progressiveDownloadInvocationCount() > 0 }
+        await player.testingHandleTrackBoundaryPlayedBack(callbackID: oldBoundary, sourceID: current.id)
+        let loading = await player.status()
+        XCTAssertEqual(loading.currentSource, current)
+        XCTAssertNil(loading.nextSource)
+
+        loader.finishProgressiveDownload()
+        try await edit.value
+        let loaded = await player.status()
+        XCTAssertEqual(loaded.nextSource, replacement)
+        await player.teardown()
     }
 
     func testPausedQueueEditsReplaceAlreadyBufferedSuccessor() async throws {

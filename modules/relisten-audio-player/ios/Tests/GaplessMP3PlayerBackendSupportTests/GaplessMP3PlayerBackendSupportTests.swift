@@ -444,7 +444,6 @@ final class GaplessMP3PlayerBackendSupportTests: XCTestCase {
     func testNextWithoutCurrentTrackIsNoOp() {
         var state = NextCommandState(
             hasCurrentTrack: false,
-            preparedNextIdentifier: nil,
             desiredNextIdentifier: nil,
             activeGeneration: 4
         )
@@ -455,7 +454,6 @@ final class GaplessMP3PlayerBackendSupportTests: XCTestCase {
     func testNextWithoutQueuedTrackStopsCurrentTrackAndInvalidatesInFlightWork() {
         var state = NextCommandState(
             hasCurrentTrack: true,
-            preparedNextIdentifier: nil,
             desiredNextIdentifier: nil,
             activeGeneration: 4
         )
@@ -466,7 +464,6 @@ final class GaplessMP3PlayerBackendSupportTests: XCTestCase {
     func testNextUsesQueuedTrackWhenOneExists() {
         var state = NextCommandState(
             hasCurrentTrack: true,
-            preparedNextIdentifier: nil,
             desiredNextIdentifier: "sunset-in-july",
             activeGeneration: 4
         )

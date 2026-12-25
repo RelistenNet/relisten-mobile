@@ -270,13 +270,6 @@ final class GaplessMP3PlayerBackend: PlaybackBackend, @unchecked Sendable {
         let snapshot = snapshotStore.get()
         let previousStreamable = snapshot.currentStreamable
 
-        if let nextStreamable = snapshot.nextStreamable,
-           nextStreamable.identifier == streamable.identifier,
-           startingAtMs == nil {
-            nextOnQueue()
-            return
-        }
-
         if let currentStreamable = snapshot.currentStreamable,
            currentStreamable.identifier == streamable.identifier,
            let startingAtMs {
@@ -440,7 +433,9 @@ final class GaplessMP3PlayerBackend: PlaybackBackend, @unchecked Sendable {
         Task { [weak self] in
             guard let self else { return }
             do {
-                guard self.snapshotStore.get().generation == generation else { return }
+                let pending = self.snapshotStore.get()
+                guard pending.generation == generation,
+                      pending.desiredNextStreamable?.identifier == streamable?.identifier else { return }
                 try await self.player.setNext(streamable.map(self.makePlaybackSource(from:)))
                 let statusRevision = self.snapshotStore.get().presentation.transportRevision
                 let status = await self.player.status()
@@ -458,8 +453,10 @@ final class GaplessMP3PlayerBackend: PlaybackBackend, @unchecked Sendable {
                 return
             } catch {
                 self.backendQueue.async {
-                    guard self.snapshotStore.get().generation == generation else { return }
-                    if let currentStreamable = self.snapshotStore.get().currentStreamable {
+                    let current = self.snapshotStore.get()
+                    guard current.generation == generation,
+                          current.desiredNextStreamable?.identifier == streamable?.identifier else { return }
+                    if let currentStreamable = current.currentStreamable {
                         self.emitError(error, for: currentStreamable)
                     }
                 }
@@ -559,7 +556,7 @@ final class GaplessMP3PlayerBackend: PlaybackBackend, @unchecked Sendable {
         if stopPlayer { player.enqueueStop() }
     }
 
-    private func nextOnQueue() {
+    func nextOnQueue() {
         backendCommandLog.debug(
             "entered",
             "next command",
@@ -568,7 +565,6 @@ final class GaplessMP3PlayerBackend: PlaybackBackend, @unchecked Sendable {
         let (snapshot, nextAction) = snapshotStore.withValue { snapshot -> (GaplessBackendSnapshot, NextCommandAction) in
             var nextCommandState = NextCommandState(
                 hasCurrentTrack: snapshot.currentStreamable != nil,
-                preparedNextIdentifier: snapshot.nextStreamable?.identifier,
                 desiredNextIdentifier: snapshot.desiredNextStreamable?.identifier,
                 activeGeneration: snapshot.generation
             )
@@ -595,12 +591,8 @@ final class GaplessMP3PlayerBackend: PlaybackBackend, @unchecked Sendable {
             break
         }
 
-        guard let nextStreamable = snapshot.nextStreamable ?? snapshot.desiredNextStreamable else { return }
+        guard let nextStreamable = snapshot.desiredNextStreamable else { return }
 
-        snapshotStore.withValue {
-            $0.desiredNextStreamable = nil
-            $0.nextStreamable = nil
-        }
         playOnQueue(
             nextStreamable,
             startingAtMs: nil,

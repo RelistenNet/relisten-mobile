@@ -150,9 +150,15 @@ actor GaplessPlaybackCoordinator {
     }
 
     func setNext(_ source: GaplessPlaybackSource?, operation: PlaybackOperation) async throws -> GaplessPreparationReport {
+        try operation.checkCancellation()
         let nextTrack: PreparedTrack?
         if let source {
-            nextTrack = try await loadTrackMetadata(source, eventHandler: nil)
+            do {
+                nextTrack = try await loadTrackMetadata(source, eventHandler: nil)
+            } catch {
+                try operation.checkCancellation()
+                throw error
+            }
         } else {
             nextTrack = nil
         }

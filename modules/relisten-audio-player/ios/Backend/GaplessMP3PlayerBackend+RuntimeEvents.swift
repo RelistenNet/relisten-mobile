@@ -77,6 +77,12 @@ extension GaplessMP3PlayerBackend {
         case .playbackFinished(let last, _):
             let snapshot = snapshotStore.get()
             guard snapshot.currentStreamable?.identifier == last?.id else { return }
+            // A late queue edit can finish loading after the last buffer drains.
+            // Start the requested successor normally if gapless handoff missed it.
+            if snapshot.desiredNextStreamable != nil && snapshot.presentation.canStartPlayback {
+                nextOnQueue()
+                return
+            }
             backendStateLog.info(
                 "finished",
                 "playback",

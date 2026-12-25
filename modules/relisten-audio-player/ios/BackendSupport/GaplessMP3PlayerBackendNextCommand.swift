@@ -8,13 +8,13 @@ enum NextCommandAction: Equatable {
 
 struct NextCommandState {
     let hasCurrentTrack: Bool
-    let preparedNextIdentifier: String?
     let desiredNextIdentifier: String?
     private(set) var activeGeneration: UInt64
 
     mutating func resolve() -> NextCommandAction {
         guard hasCurrentTrack else { return .noOp }
-        guard preparedNextIdentifier != nil || desiredNextIdentifier != nil else {
+        // The prepared track can still be buffered after a queue removal.
+        guard desiredNextIdentifier != nil else {
             activeGeneration += 1
             return .stopCurrentTrack(invalidatedGeneration: activeGeneration)
         }
