@@ -556,10 +556,7 @@ final class GaplessMP3PlayerBackend: PlaybackBackend, @unchecked Sendable {
             }
         }
 
-        guard stopPlayer else { return }
-        Task { [weak self] in
-            await self?.player.stop()
-        }
+        if stopPlayer { player.enqueueStop() }
     }
 
     private func nextOnQueue() {

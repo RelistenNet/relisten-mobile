@@ -300,11 +300,21 @@ public final class GaplessMP3Player: @unchecked Sendable {
     }
 
     public func stop() async {
-        await performOnPlaybackQueue {
-            self.resetToStoppedOnPlaybackQueue(suppressPlaybackFinishedEvent: true)
+        await withCheckedContinuation { continuation in
+            enqueueStop { continuation.resume() }
         }
+    }
 
-        await coordinator.stopCancelledPlayback()
+    // Queue the reset before the backend accepts another Play. Only the
+    // cleanup of the invalidated decoder can run out of order.
+    func enqueueStop(completion: @escaping @Sendable () -> Void = {}) {
+        playbackQueue.async {
+            self.resetToStoppedOnPlaybackQueue(suppressPlaybackFinishedEvent: true)
+            Task { [coordinator = self.coordinator] in
+                await coordinator.stopCancelledPlayback()
+                completion()
+            }
+        }
     }
 
     public func teardown() async {
