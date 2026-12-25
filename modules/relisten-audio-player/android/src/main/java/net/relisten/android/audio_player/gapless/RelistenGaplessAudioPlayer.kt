@@ -292,30 +292,24 @@ class RelistenGaplessAudioPlayer(internal val appContext: AppContext) {
         }
     }
 
-    fun seekTo(percent: Double) {
-        if (percent >= 1.0) {
-            next()
-        }
-
-        val activeStream = activeStream
-        val duration = currentDuration
-        if (activeStream != null && exoPlayer != null && duration != null) {
-            scope.launch {
-                exoPlayer?.seekTo((percent * duration * 1000L).toLong())
-            }
-        }
+    fun seekTo(percent: Double) = seek { durationMs ->
+        if (durationMs > 0) (percent * durationMs).toLong() else null
     }
 
-    fun seekToTime(timeMs: Long) {
-        val activeStream = activeStream
-        val duration = currentDuration
-        if (activeStream != null && exoPlayer != null && duration != null) {
-            if (timeMs >= duration * 1000) {
-                next()
-            }
+    fun seekToTime(timeMs: Long) = seek { timeMs }
 
-            scope.launch {
-                exoPlayer?.seekTo(timeMs)
+    private fun seek(positionMs: (Long) -> Long?) {
+        scope.launch {
+            val player = exoPlayer ?: return@launch
+            if (activeStream == null) return@launch
+
+            val duration = player.duration
+            val target = positionMs(duration) ?: return@launch
+            // Media3 reports a negative duration until metadata is available.
+            if (duration > 0 && target >= duration && nextStream != null && player.hasNextMediaItem()) {
+                player.seekToNextMediaItem()
+            } else {
+                player.seekTo(target)
             }
         }
     }
