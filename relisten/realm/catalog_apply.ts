@@ -1,3 +1,4 @@
+import { validFootnotes } from '@/relisten/util/track_title';
 import { catalogPopularitySnapshot } from './models/popularity';
 import { applyCatalogRedirect } from './catalog_identity';
 import { ArtistFeature, hasArtistFeature } from '@/relisten/api/catalog/artist_features';
@@ -551,10 +552,18 @@ function trackScalarProperties(
     throw new CatalogApplyError(`Track ${uuid} has no playable audio URL.`);
   }
 
+  // UpdateMode.Modified preserves omitted fields. Offsets belong only to this title.
+  const footnotes = Array.isArray(resource.footnotes)
+    ? validFootnotes(resource.title, resource.footnotes)
+    : realm.objectForPrimaryKey(SourceTrack, uuid)?.title === resource.title
+      ? undefined
+      : [];
+
   return {
     uuid,
     sourceUuid,
     sourceSetUuid,
+    ...(footnotes && { footnotes }),
     showUuid,
     artistUuid,
     createdAt: requiredDate(resource.created_at, 'track.created_at'),

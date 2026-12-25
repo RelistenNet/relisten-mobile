@@ -1660,6 +1660,23 @@ describe('catalog Realm apply', () => {
     return realm.objectForPrimaryKey(SourceTrack, trackAUuid)!;
   }
 
+  it('keeps notes only for the same title until a recording refresh replaces them', () => {
+    const track = seedLegacyShow();
+    const note = { marker: '*', text: 'First time played', start: 3, length: 0 };
+    const refresh = (title: string, footnotes?: TrackResource['footnotes']) =>
+      realm.write(() => applyFullShow(realm, linkShow({ ...trackResource(), title, footnotes })));
+    expect(track.footnotes).toHaveLength(0);
+    refresh('Fee', [note, { ...note, start: 20 }]);
+    refresh('Fee');
+    expect(track.title).toBe('Fee');
+    expect(track.footnotes.map((n) => n.toJSON())).toEqual([note]);
+    refresh('Fee', []);
+    expect(track.footnotes).toHaveLength(0);
+    refresh('Fee', [note]);
+    refresh('Fee reprise');
+    expect(track.footnotes).toHaveLength(0);
+  });
+
   function catalogApi(fetch: CatalogFetch) {
     return new RelistenApiClient({
       transport: new CatalogTransport({ apiBase: 'https://catalog.test/api', fetch }),

@@ -352,6 +352,7 @@ describe('direct schema-16 offline upgrade', () => {
         showUuid,
       ]);
       const track = realm.objectForPrimaryKey(SourceTrack, trackUuid)!;
+      expect(track.footnotes).toHaveLength(0);
       expect(track.downloadedFileLocation()).toBe(audioPath);
       expect(track.playable(false)).toBe(true);
       expect(createHash('sha256').update(readFileSync(audioPath)).digest('hex')).toBe(digest);
