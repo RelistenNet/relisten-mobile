@@ -1,6 +1,7 @@
 import { ListLoadingIndicator } from '@/relisten/components/list_loading_indicator';
 import { TrackSelectionToolbar } from '@/relisten/components/header_buttons';
 import { showVenueName, showVenueLocation } from '@/relisten/components/venue_presenters';
+import { otherRecordingsHref, switchSourceHref } from '@/relisten/util/show_route';
 import { showVenueRoute } from '@/relisten/util/venue_route';
 import { ItemSeparator } from '@/relisten/components/item_separator';
 import { trackIdForSourceTrack } from '@/relisten/playlists/playlist_hooks';
@@ -191,20 +192,8 @@ export default function Page() {
     );
   };
 
-  const switchSource = () => {
-    if (!show) {
-      return;
-    }
-
-    router.push({
-      pathname: `/relisten/tabs/${groupSegment}/[artistUuid]/show/[showUuid]/sources/` as const,
-      params: {
-        artistUuid: show.artistUuid,
-        showUuid: show.uuid,
-        sourceUuid: selectedSource?.uuid,
-      },
-    });
-  };
+  const switchHref =
+    show && selectedSource ? switchSourceHref(groupSegment, show, selectedSource.uuid) : undefined;
 
   const confirmRemoveDownloads = () => {
     confirmDestructiveAction({
@@ -282,7 +271,7 @@ export default function Page() {
           onRemoveDownloads={confirmRemoveDownloads}
           onSelectTracks={() => setSelectedTrackUuids(new Set())}
           onShare={() => shareShow(show, selectedSource)}
-          onSwitchSource={switchSource}
+          onSwitchSource={switchHref ? () => router.push(switchHref) : undefined}
         />
       )}
       <RefreshContextProvider networkBackedResults={results}>
@@ -391,15 +380,7 @@ function UnavailableRecording({ show }: { show: Show }) {
       <RelistenText className="text-gray-400">
         Other recordings of {show.displayDate} may still be.
       </RelistenText>
-      <RelistenButton
-        onPress={() =>
-          router.replace({
-            pathname:
-              `/relisten/tabs/${groupSegment}/[artistUuid]/show/[showUuid]/sources/` as const,
-            params: { artistUuid: show.artistUuid, showUuid: show.uuid },
-          })
-        }
-      >
+      <RelistenButton onPress={() => router.replace(otherRecordingsHref(groupSegment, show))}>
         Other Recordings
       </RelistenButton>
     </View>
@@ -455,7 +436,7 @@ export const SourceHeader = ({
   hasDownloadableTrack: boolean;
 }) => {
   const sourceFavorite = useShowPageFavorite(show.uuid, source.uuid);
-  const groupSegment = useGroupSegment();
+  const switchHref = switchSourceHref(useGroupSegment(), show, source.uuid);
   const { fontScale } = useWindowDimensions();
 
   // If all tracks on this show have offlineInfo and it is Succeeded, then the show is fully downloaded
@@ -526,20 +507,9 @@ export const SourceHeader = ({
           <MaterialIcons name="ios-share" size={20 * fontScale} />
         </RelistenButton>
       </View>
-      {show.sourceCount > 1 && (
+      {switchHref && (
         <Flex className="w-full flex-row pt-[3px] pb-3" style={{ gap: 16 }}>
-          <Link
-            href={{
-              pathname: `/relisten/tabs/${groupSegment}/[artistUuid]/show/[showUuid]/sources/`,
-              params: {
-                artistUuid: show.artistUuid,
-                showUuid: show.uuid,
-                sourceUuid: source.uuid,
-              },
-            }}
-            asChild
-            className="flex-1"
-          >
+          <Link href={switchHref} asChild className="flex-1">
             <RelistenButton
               className="min-h-[38px]"
               hitSlop={sourceActionHitSlop}

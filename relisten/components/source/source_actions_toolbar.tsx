@@ -14,7 +14,7 @@ type SourceActionsToolbarProps = {
   onRemoveDownloads: () => void;
   onSelectTracks: () => void;
   onShare: () => void;
-  onSwitchSource: () => void;
+  onSwitchSource?: () => void;
 };
 
 export function SourceActionsToolbar({
@@ -86,9 +86,11 @@ export function SourceActionsToolbar({
           <Stack.Toolbar.MenuAction icon={nativeMenuIcons.info} onPress={onDetails}>
             Recording Details
           </Stack.Toolbar.MenuAction>
-          <Stack.Toolbar.MenuAction icon={nativeMenuIcons.switchSource} onPress={onSwitchSource}>
-            Switch Source
-          </Stack.Toolbar.MenuAction>
+          {onSwitchSource && (
+            <Stack.Toolbar.MenuAction icon={nativeMenuIcons.switchSource} onPress={onSwitchSource}>
+              Switch Source
+            </Stack.Toolbar.MenuAction>
+          )}
           <Stack.Toolbar.MenuAction icon={nativeMenuIcons.share} onPress={onShare}>
             Share Show
           </Stack.Toolbar.MenuAction>

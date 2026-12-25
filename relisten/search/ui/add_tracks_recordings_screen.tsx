@@ -6,6 +6,7 @@ import { ItemSeparator } from '@/relisten/components/item_separator';
 import { ListRow } from '@/relisten/components/list_row';
 import { useFullShowWithSelectedSource } from '@/relisten/realm/models/show_repo';
 import type { Source } from '@/relisten/realm/models/source';
+import { otherRecordingsHref } from '@/relisten/util/show_route';
 import { addTracksSourceHref } from '../add_tracks_routes';
 import { useAddTracks } from './add_tracks_context';
 import { OpenFullPageButton, SheetScrollAnchor } from './add_tracks_controls';
@@ -29,14 +30,7 @@ export function AddTracksRecordingsScreen() {
         options={{
           title: show ? `${show.displayDate} Recordings` : 'Recordings',
           headerRight: () =>
-            show ? (
-              <OpenFullPageButton
-                href={{
-                  pathname: `/relisten/tabs/${tab}/[artistUuid]/show/[showUuid]/sources/` as const,
-                  params: { artistUuid: show.artistUuid, showUuid: show.uuid },
-                }}
-              />
-            ) : null,
+            show ? <OpenFullPageButton href={otherRecordingsHref(tab, show)} /> : null,
         }}
       />
       <SheetScrollAnchor />
