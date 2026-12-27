@@ -37,7 +37,7 @@
           "audio"
         ]
       },
-      "buildNumber": "7004"
+      "buildNumber": "7005"
     },
     "android": {
       "playStoreUrl": "https://play.google.com/store/apps/details?id=net.relisten.android",
@@ -65,7 +65,7 @@
       },
       "icon": "./assets/ic_playstore.png",
       "package": "net.relisten.android",
-      "versionCode": 7004
+      "versionCode": 7005
     },
     "web": {
       "favicon": "./assets/favicon.png"
