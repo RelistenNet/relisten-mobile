@@ -19,17 +19,15 @@ Use Expo's default precompiled modules on iOS. After an Expo SDK upgrade or a
 change between source and precompiled builds, use `expo run:ios --no-build-cache`
 for the first rebuild so Xcode does not reuse incompatible build products.
 
-Android builds `expo-application` 58.1.1, `expo-crypto` 58.0.6, and
-`expo-haptics` 58.0.6 from source through `expo.autolinking.android.buildFromSource`
-in `package.json`. Their published Android libraries use `Promise` in generated
-async calls, while the installed Expo runtime expects `PromiseHandle`. Fresh
-package downloads reproduce the mismatch. Other eligible Expo modules and Core's
-C++ library remain precompiled.
+Android still builds `expo-application`, `expo-crypto` and `expo-haptics` from
+source via `expo.autolinking.android.buildFromSource` in `package.json`. On SDK 58
+the published libraries used `Promise` where the runtime expected `PromiseHandle`.
+Before removing each exception on SDK 59, exercise the precompiled module in a
+release build. Check Application installation and update times, Crypto SHA-256
+and Haptics selection and impact.
 
-When upgrading these three packages, recheck their precompiled async calls before
-removing an exception: Application installation/update times, Crypto SHA-256,
-and Haptics selection/impact. A successful build alone does not exercise those
-calls.
+See the [Expo 59 release checks](docs/expo-59-release-review.md) for playback,
+Android vitals and update compatibility.
 
 ### Running the app locally
 
