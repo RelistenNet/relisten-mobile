@@ -3,20 +3,19 @@ import { describe, expect, it, vi } from 'vitest';
 const mocks = vi.hoisted(() => {
   const listeners = new Map<string, ((event: unknown) => void)[]>();
   return {
-    listeners,
-    nativeModule: { setRemoteOutput: vi.fn() },
+    nativeModule: {
+      setRemoteOutput: vi.fn(),
+      addListener(name: string, listener: (event: unknown) => void) {
+        listeners.set(name, [...(listeners.get(name) ?? []), listener]);
+        return { remove: vi.fn() };
+      },
+    },
     emit: (name: string, event: unknown) =>
       listeners.get(name)?.forEach((listener) => listener(event)),
   };
 });
 
 vi.mock('expo-modules-core', () => ({
-  EventEmitter: class {
-    addListener(name: string, listener: (event: unknown) => void) {
-      mocks.listeners.set(name, [...(mocks.listeners.get(name) ?? []), listener]);
-      return { remove: vi.fn() };
-    }
-  },
   requireNativeModule: () => mocks.nativeModule,
 }));
 vi.mock('@/relisten/util/logging', () => ({

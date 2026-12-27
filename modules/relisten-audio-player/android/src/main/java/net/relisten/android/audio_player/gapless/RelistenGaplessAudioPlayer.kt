@@ -1,6 +1,6 @@
 package net.relisten.android.audio_player.gapless
 
-import android.content.Context
+import com.facebook.react.bridge.ReactApplicationContext
 import android.os.Handler
 import android.os.Looper
 import android.util.Log
@@ -9,7 +9,6 @@ import androidx.media3.common.Player
 import androidx.annotation.OptIn
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.common.util.Util
-import expo.modules.kotlin.AppContext
 import kotlinx.coroutines.MainScope
 import kotlinx.coroutines.launch
 import net.relisten.android.audio_player.gapless.internal.ExoPlayerLifecycle
@@ -19,9 +18,8 @@ import java.util.UUID
 import java.util.concurrent.CompletableFuture
 import java.util.concurrent.FutureTask
 
-class RelistenGaplessAudioPlayer(internal val appContext: AppContext) {
+class RelistenGaplessAudioPlayer(internal val reactContext: ReactApplicationContext) {
     var delegate: RelistenGaplessAudioPlayerDelegate? = null
-    internal val reactContext: Context
 
     internal var exoPlayer: Player? = null
     internal var exoPlayerFuture: CompletableFuture<Player> = CompletableFuture()
@@ -38,11 +36,6 @@ class RelistenGaplessAudioPlayer(internal val appContext: AppContext) {
     private val snapshotSessionId = UUID.randomUUID().toString()
 
     init {
-        if (appContext.reactContext == null) {
-            throw Exception("appContext.reactContext is null! (this shouldn't happen?)")
-        }
-
-        reactContext = appContext.reactContext!!
         exoplayerLifecycle.setupExoPlayer()
     }
 

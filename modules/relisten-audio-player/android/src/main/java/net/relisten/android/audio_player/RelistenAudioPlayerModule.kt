@@ -2,14 +2,16 @@ package net.relisten.android.audio_player
 
 import android.os.Handler
 import android.os.Looper
-import android.util.Log
-import expo.modules.kotlin.Promise
-import expo.modules.kotlin.functions.Queues
-import expo.modules.kotlin.modules.Module
-import expo.modules.kotlin.modules.ModuleDefinition
-import expo.modules.kotlin.records.Field
-import expo.modules.kotlin.records.Record
-import kotlinx.coroutines.launch
+import com.facebook.react.bridge.LifecycleEventListener
+import io.github.expo.modules.v2.Event
+import io.github.expo.modules.v2.ExpoModule
+import io.github.expo.modules.v2.JS
+import io.github.expo.modules.v2.Module
+import io.github.expo.modules.v2.Record
+import io.github.expo.modules.v2.async.Promise
+import io.github.expo.modules.v2.react.reactContext
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import net.relisten.android.audio_player.gapless.RelistenGaplessAudioPlayer
 import net.relisten.android.audio_player.gapless.RelistenGaplessAudioPlayerDelegate
 import net.relisten.android.audio_player.gapless.RelistenGaplessStreamable
@@ -17,48 +19,30 @@ import net.relisten.android.audio_player.gapless.RelistenPlaybackState
 import net.relisten.android.audio_player.gapless.internal.RelistenPlaybackError
 import java.net.URL
 
-class RelistenStreamable : Record {
-    @Field
-    var url: URL? = null
-
-    @Field
-    var identifier: String? = null
-
-    @Field
-    var cacheKey: String? = null
-
-    @Field
-    var title: String? = null
-
-    @Field
-    var albumTitle: String? = null
-
-    @Field
-    var albumArt: String? = null
-
-    @Field
-    var artist: String? = null
-
-    @Field
-    var downloadDestination: URL? = null
-
-    /** The part of the file to play, in ms into the file; absent ends are the file's own. */
-    @Field
-    var startMs: Double? = null
-
-    @Field
-    var endMs: Double? = null
+@Record
+data class RelistenStreamable(
+    val url: URL? = null,
+    val identifier: String? = null,
+    val cacheKey: String? = null,
+    val title: String? = null,
+    val albumTitle: String? = null,
+    val albumArt: String? = null,
+    val artist: String? = null,
+    val downloadDestination: URL? = null,
+    val startMs: Double? = null,
+    val endMs: Double? = null,
+) {
 
     fun toGaplessStreamable(): RelistenGaplessStreamable? {
         if (url != null && identifier != null && cacheKey != null && title != null && albumTitle != null && albumArt != null && artist != null) {
             return RelistenGaplessStreamable(
-                url!!,
-                identifier!!,
-                cacheKey!!,
-                title!!,
-                artist!!,
-                albumTitle!!,
-                albumArt!!,
+                url,
+                identifier,
+                cacheKey,
+                title,
+                artist,
+                albumTitle,
+                albumArt,
                 downloadDestination,
                 startMs = startMs?.toLong(),
                 endMs = endMs?.toLong(),
@@ -70,33 +54,18 @@ class RelistenStreamable : Record {
 }
 
 /** `RelistenRemoteOutputState` from index.ts. */
-class RelistenRemoteOutputRecord : Record {
-    @Field
-    var generation: Long = 0
-
-    @Field
-    var playing: Boolean = false
-
-    @Field
-    var title: String = ""
-
-    @Field
-    var artist: String = ""
-
-    @Field
-    var albumTitle: String = ""
-
-    @Field
-    var albumArt: String? = null
-
-    @Field
-    var durationSeconds: Double? = null
-
-    @Field
-    var elapsedSeconds: Double? = null
-
-    @Field
-    var observedAtMs: Double = 0.0
+@Record
+data class RelistenRemoteOutputRecord(
+    val generation: Long = 0,
+    val playing: Boolean = false,
+    val title: String = "",
+    val artist: String = "",
+    val albumTitle: String = "",
+    val albumArt: String? = null,
+    val durationSeconds: Double? = null,
+    val elapsedSeconds: Double? = null,
+    val observedAtMs: Double = 0.0,
+) {
 
     internal fun toState(): RemoteOutputState {
         return RemoteOutputState(
@@ -113,248 +82,195 @@ class RelistenRemoteOutputRecord : Record {
     }
 }
 
-class RelistenAudioPlayerModule : Module(), RelistenGaplessAudioPlayerDelegate {
-    var player: RelistenGaplessAudioPlayer? = null
-    private var outputRoute: RelistenAudioOutputRoute? = null
+@ExpoModule("RelistenAudioPlayer")
+class RelistenAudioPlayerModule : Module(), RelistenGaplessAudioPlayerDelegate, LifecycleEventListener {
     private val preview = ClipPreview()
-    private var inBackground = false
     private val mainHandler = Handler(Looper.getMainLooper())
-    private val remoteControlListener = RelistenRemoteControlListener { event ->
-        if (player == null) {
-            return@RelistenRemoteControlListener
-        }
-
-        sendEvent("onRemoteControl", event.toEventPayload())
+    private var inBackground = false
+    private val remoteControlListener: RelistenRemoteControlListener =
+        RelistenRemoteControlListener { onRemoteControl(it.toEventPayload()) }
+    private val outputRoute: RelistenAudioOutputRoute by lazy {
+        RelistenAudioOutputRoute(reactContext) { onAudioOutputRouteChanged(it) }
     }
 
-    // Each module class must implement the definition function. The definition consists of components
-    // that describes the module's functionality and behavior.
-    // See https://docs.expo.dev/modules/module-api for more details about available components.
-    override fun definition() = ModuleDefinition {
-        // Sets the name of the module that JavaScript code will use to refer to the module. Takes a string as an argument.
-        // Can be inferred from module' class name, but it's recommended to set it explicitly for clarity.
-        // The module will be accessible from requireNativeModule('RelistenAudioPlayer') -> JavaScript.
-        Name("RelistenAudioPlayer")
+    // The module receives its React context after construction. Bind the service on first use.
+    private val playerDelegate = lazy {
+        reactContext.addLifecycleEventListener(this)
+        RelistenGaplessAudioPlayer(reactContext).also { it.delegate = this }
+    }
+    private val player by playerDelegate
 
-        OnCreate {
-            player = RelistenGaplessAudioPlayer(appContext)
-            player?.delegate = this@RelistenAudioPlayerModule
-            RelistenRemoteControlEvents.addListener(remoteControlListener)
+    @Event(name = "onRemoteControl")
+    private val onRemoteControl = event<Map<String, Any?>>(
+        onStartObserving = { RelistenRemoteControlEvents.addListener(remoteControlListener) },
+        onStopObserving = { RelistenRemoteControlEvents.removeListener(remoteControlListener) }
+    )
 
-            // The route is reported before the first Play and while paused, like on iOS.
-            outputRoute = appContext.reactContext?.let { context ->
-                RelistenAudioOutputRoute(context) { route ->
-                    sendEvent("onAudioOutputRouteChanged", route)
+    @Event(name = "onAudioOutputRouteChanged")
+    private val onAudioOutputRouteChanged = event<Map<String, Any>>(
+        onStartObserving = { outputRoute.start() },
+        onStopObserving = { outputRoute.stop() }
+    )
+
+    @Event(name = "onPlaybackSnapshot")
+    private val onPlaybackSnapshot = event<Map<String, Any?>>()
+
+    @Event(name = "onError")
+    private val onError = event<Map<String, Any?>>()
+
+    @Event(name = "onPlaybackStateChanged")
+    private val onPlaybackStateChanged = event<Map<String, Any?>>()
+
+    @Event(name = "onPlaybackProgressChanged")
+    private val onPlaybackProgressChanged = event<Map<String, Any?>>()
+
+    @Event(name = "onDownloadProgressChanged")
+    private val onDownloadProgressChanged = event<Map<String, Any?>>()
+
+    @Event(name = "onTrackChanged")
+    private val onTrackChanged = event<Map<String, Any?>>()
+
+    override fun onHostResume() {
+        inBackground = false
+    }
+
+    override fun onHostPause() {
+        inBackground = true
+        preview.stop()
+        player.requestPlaybackSnapshot()
+    }
+
+    override fun onHostDestroy() = onHostPause()
+
+    override fun onDestroy() {
+        mainHandler.post { preview.stop() }
+        updateRemoteOutput(null)
+        if (playerDelegate.isInitialized()) {
+            player.reactContext.removeLifecycleEventListener(this)
+            player.delegate = null
+            player.teardown()
+        }
+    }
+
+    @JS
+    fun setRemoteOutput(record: RelistenRemoteOutputRecord?) {
+        // A remote-only session also needs the playback service binding.
+        if (record != null) playerDelegate.value
+        updateRemoteOutput(record?.toState())
+    }
+
+    @JS
+    fun getAudioOutputRoute(): Map<String, Any> = outputRoute.current()
+
+    @JS
+    fun previewClip(url: String, startMs: Long, endMs: Long): Promise<Boolean> {
+        val context = player.reactContext
+        return Promise<Boolean>().also { promise ->
+            mainHandler.post {
+                if (inBackground || contextOrNull == null) {
+                    promise.resolve(false)
+                } else {
+                    preview.start(context, url, startMs, endMs, promise)
                 }
-            }
-            outputRoute?.start()
-        }
-
-        OnDestroy {
-            mainHandler.post { preview.stop() }
-            val thisPlayer = player
-            RelistenRemoteControlEvents.removeListener(remoteControlListener)
-            // A reloaded JavaScript runtime re-sends the state if it still controls a room; until
-            // then, nothing could answer the room's controls.
-            setRemoteOutput(null)
-            outputRoute?.stop()
-            outputRoute = null
-
-            if (thisPlayer != null) {
-                thisPlayer.stop()
-                thisPlayer.teardown()
-            }
-
-            player = null
-        }
-
-        Events("onPlaybackSnapshot", "onError", "onPlaybackStateChanged", "onPlaybackProgressChanged", "onDownloadProgressChanged", "onTrackChanged", "onRemoteControl", "onAudioOutputRouteChanged")
-
-        Function("setRemoteOutput") { record: RelistenRemoteOutputRecord? ->
-            setRemoteOutput(record?.toState())
-        }
-
-        Function("getAudioOutputRoute") {
-            outputRoute?.current() ?: mapOf("name" to "", "isExternal" to false, "kind" to "builtIn")
-        }
-
-        OnActivityEntersForeground { inBackground = false }
-        OnActivityEntersBackground {
-            inBackground = true
-            preview.stop()
-            player?.requestPlaybackSnapshot()
-        }
-
-        AsyncFunction("previewClip") { url: String, startMs: Long, endMs: Long, promise: Promise ->
-            val context = appContext.reactContext
-            if (inBackground || context == null || player == null) {
-                promise.resolve(false)
-            } else {
-                preview.start(context, url, startMs, endMs, promise)
-            }
-        }.runOnQueue(Queues.MAIN)
-
-        AsyncFunction("clipPreviewPosition") { preview.positionMs }.runOnQueue(Queues.MAIN)
-
-        AsyncFunction("setClipPreviewPaused") { paused: Boolean ->
-            preview.setPaused(paused)
-        }.runOnQueue(Queues.MAIN)
-
-        AsyncFunction("stopClipPreview") { preview.stop() }.runOnQueue(Queues.MAIN)
-
-        Function("currentDuration") {
-            return@Function player?.currentDuration
-        }
-
-        Function("currentState") {
-            return@Function player?.currentState ?: RelistenPlaybackState.Stopped
-        }
-
-        Function("currentStateStr") {
-            return@Function (player?.currentState ?: RelistenPlaybackState.Stopped).toString()
-        }
-
-        Function("elapsed") {
-            return@Function player?.elapsed
-        }
-
-        Function("volume") {
-            return@Function player?.volume ?: 0.0
-        }
-
-        Function("setVolume") { newVolume: Float ->
-            player?.volume = newVolume
-        }
-
-        Function("prepareAudioSession") {
-            player?.prepareAudioSession()
-        }
-
-        AsyncFunction("playbackProgress") { promise: Promise ->
-            player?.scope?.launch {
-                val player = player
-
-                if (player == null) {
-                    promise.resolve(hashMapOf("playbackProgress" to null))
-                    return@launch
-                }
-
-                promise.resolve(
-                    hashMapOf(
-                        "playbackProgress" to hashMapOf(
-                            "elapsed" to player.elapsed,
-                            "duration" to player.currentDuration,
-                        ),
-                        "activeTrackDownloadProgress" to hashMapOf(
-                            "forActiveTrack" to true,
-                            "downloadedBytes" to player.activeTrackDownloadedBytes as Any,
-                            "totalBytes" to player.activeTrackTotalBytes as Any,
-                        )
-                    )
-                )
-            }
-        }
-
-        AsyncFunction("play") { streamable: RelistenStreamable, startingAtMs: Long?, promise: Promise ->
-            player?.scope?.launch {
-                val gaplessStreamable = streamable.toGaplessStreamable()
-
-                if (gaplessStreamable != null) {
-                    Log.d("relisten-audio", "player?.play startingAtMs=$startingAtMs")
-                    player?.play(gaplessStreamable, startingAtMs = startingAtMs)
-                    Log.d("relisten-audio", "after player?.play")
-                }
-
-                Log.d("relisten-audio", "promise.resolve")
-                promise.resolve(null)
-                Log.d("relisten-audio", "after promise.resolve")
-            }
-        }
-
-        Function("setNextStream") { streamable: RelistenStreamable? ->
-            if (streamable == null) {
-                player?.setNextStream(null)
-                return@Function
-            }
-
-            val gaplessStreamable = streamable.toGaplessStreamable()
-
-            if (gaplessStreamable != null) {
-                player?.setNextStream(gaplessStreamable)
-            }
-
-            return@Function
-        }
-
-        Function("setRepeatMode") { repeatMode: Int ->
-            player?.setRepeatMode(repeatMode)
-        }
-
-        Function("setShuffleMode") { shuffleMode: Int ->
-            player?.setShuffleMode(shuffleMode)
-        }
-
-        AsyncFunction("resume") { promise: Promise ->
-            player?.scope?.launch {
-                player?.resume()
-                promise.resolve(null)
-            }
-        }
-
-        AsyncFunction("pause") { promise: Promise ->
-            player?.scope?.launch {
-                player?.pause()
-                promise.resolve(null)
-            }
-        }
-
-        AsyncFunction("stop") { promise: Promise ->
-            player?.scope?.launch {
-                player?.stop()
-                promise.resolve(null)
-            }
-        }
-
-        AsyncFunction("next") { promise: Promise ->
-            player?.scope?.launch {
-                player?.next()
-                promise.resolve(null)
-            }
-        }
-
-        AsyncFunction("seekTo") { pct: Double, promise: Promise ->
-            player?.scope?.launch {
-                player?.seekTo(pct)
-                promise.resolve(null)
-            }
-        }
-
-        AsyncFunction("seekToTime") { timeMs: Long, promise: Promise ->
-            player?.scope?.launch {
-                player?.seekToTime(timeMs)
-                promise.resolve(null)
             }
         }
     }
+
+    @JS
+    suspend fun clipPreviewPosition(): Long? = withContext(Dispatchers.Main) { preview.positionMs }
+
+    @JS
+    suspend fun setClipPreviewPaused(paused: Boolean) = withContext(Dispatchers.Main) {
+        preview.setPaused(paused)
+    }
+
+    @JS
+    suspend fun stopClipPreview() = withContext(Dispatchers.Main) { preview.stop() }
+
+    @JS
+    fun currentDuration(): Double? = player.currentDuration
+
+    @JS
+    fun currentState(): String = player.currentState.name
+
+    @JS
+    fun currentStateStr(): String = currentState()
+
+    @JS
+    fun elapsed(): Double? = player.elapsed
+
+    @JS
+    fun volume(): Float = player.volume
+
+    @JS
+    fun setVolume(newVolume: Float) {
+        player.volume = newVolume
+    }
+
+    @JS
+    fun prepareAudioSession() = player.prepareAudioSession()
+
+    @JS
+    suspend fun playbackProgress(): Map<String, Any?> = withContext(Dispatchers.Main) {
+        mapOf(
+            "playbackProgress" to mapOf("elapsed" to player.elapsed, "duration" to player.currentDuration),
+            "activeTrackDownloadProgress" to mapOf(
+                "forActiveTrack" to true,
+                "downloadedBytes" to player.activeTrackDownloadedBytes,
+                "totalBytes" to player.activeTrackTotalBytes,
+            )
+        )
+    }
+
+    @JS
+    suspend fun play(streamable: RelistenStreamable, startingAtMs: Long?) {
+        val stream = streamable.toGaplessStreamable() ?: return
+        withContext(Dispatchers.Main) { player.play(stream, startingAtMs) }
+    }
+
+    @JS
+    fun setNextStream(streamable: RelistenStreamable?) {
+        player.setNextStream(if (streamable == null) null else streamable.toGaplessStreamable() ?: return)
+    }
+
+    @JS
+    fun setRepeatMode(repeatMode: Int) = player.setRepeatMode(repeatMode)
+
+    @JS
+    fun setShuffleMode(shuffleMode: Int) = player.setShuffleMode(shuffleMode)
+
+    @JS
+    suspend fun resume() = withContext(Dispatchers.Main) { player.resume() }
+
+    @JS
+    suspend fun pause() = withContext(Dispatchers.Main) { player.pause() }
+
+    @JS
+    suspend fun stop() = withContext(Dispatchers.Main) { player.stop() }
+
+    @JS
+    suspend fun next() = withContext(Dispatchers.Main) { player.next() }
+
+    @JS
+    suspend fun seekTo(pct: Double) = withContext(Dispatchers.Main) { player.seekTo(pct) }
+
+    @JS
+    suspend fun seekToTime(timeMs: Long) = withContext(Dispatchers.Main) { player.seekToTime(timeMs) }
 
     /** The media session lives on the main thread; the playback service applies the state there. */
-    private fun setRemoteOutput(state: RemoteOutputState?) {
+    private fun updateRemoteOutput(state: RemoteOutputState?) {
         mainHandler.post {
             RelistenRemoteOutput.update(state)
         }
     }
 
     override fun errorStartingStream(
-            player: RelistenGaplessAudioPlayer,
-            error: RelistenPlaybackError,
-            forStreamable: RelistenGaplessStreamable
+        player: RelistenGaplessAudioPlayer,
+        error: RelistenPlaybackError,
+        forStreamable: RelistenGaplessStreamable
     ) {
-        if (this.player == null) {
-            return
-        }
-
-        sendEvent(
-            "onError", hashMapOf(
+        onError(
+            mapOf(
                 "error" to error.toEventPayload(),
                 "identifier" to forStreamable.identifier,
             )
@@ -362,24 +278,18 @@ class RelistenAudioPlayerModule : Module(), RelistenGaplessAudioPlayerDelegate {
     }
 
     override fun playbackSnapshot(player: RelistenGaplessAudioPlayer, snapshot: Map<String, Any?>) {
-        if (this.player != null) {
-            sendEvent("onPlaybackSnapshot", snapshot)
-        }
+        onPlaybackSnapshot(snapshot)
     }
 
     override fun playbackStateChanged(
         player: RelistenGaplessAudioPlayer,
         newPlaybackState: RelistenPlaybackState
     ) {
-        if (this.player == null) {
-            return
-        }
-
         if (newPlaybackState == RelistenPlaybackState.Playing) {
             mainHandler.post { preview.stop() }
         }
-        sendEvent(
-            "onPlaybackStateChanged", hashMapOf(
+        onPlaybackStateChanged(
+            mapOf(
                 "newPlaybackState" to newPlaybackState.toString(),
             )
         )
@@ -390,12 +300,8 @@ class RelistenAudioPlayerModule : Module(), RelistenGaplessAudioPlayerDelegate {
         elapsed: Double?,
         duration: Double?
     ) {
-        if (this.player == null) {
-            return
-        }
-
-        sendEvent(
-            "onPlaybackProgressChanged", hashMapOf(
+        onPlaybackProgressChanged(
+            mapOf(
                 "elapsed" to elapsed,
                 "duration" to duration,
             )
@@ -408,12 +314,8 @@ class RelistenAudioPlayerModule : Module(), RelistenGaplessAudioPlayerDelegate {
         downloadedBytes: Long,
         totalBytes: Long
     ) {
-        if (this.player == null) {
-            return
-        }
-
-        sendEvent(
-            "onDownloadProgressChanged", hashMapOf(
+        onDownloadProgressChanged(
+            mapOf(
                 "forActiveTrack" to forActiveTrack,
                 "downloadedBytes" to downloadedBytes,
                 "totalBytes" to totalBytes,
@@ -426,12 +328,8 @@ class RelistenAudioPlayerModule : Module(), RelistenGaplessAudioPlayerDelegate {
         previousStreamable: RelistenGaplessStreamable?,
         currentStreamable: RelistenGaplessStreamable?
     ) {
-        if (this.player == null) {
-            return
-        }
-
-        sendEvent(
-            "onTrackChanged", hashMapOf(
+        onTrackChanged(
+            mapOf(
                 "previousIdentifier" to previousStreamable?.identifier,
                 "currentIdentifier" to currentStreamable?.identifier,
             )

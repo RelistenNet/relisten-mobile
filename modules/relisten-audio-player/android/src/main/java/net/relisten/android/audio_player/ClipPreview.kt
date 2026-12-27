@@ -9,17 +9,21 @@ import androidx.media3.common.Player
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.exoplayer.DefaultLoadControl
 import androidx.media3.exoplayer.ExoPlayer
-import expo.modules.kotlin.Promise
+import io.github.expo.modules.v2.JavaScriptThrowable
+import io.github.expo.modules.v2.async.Promise
 import net.relisten.android.audio_player.gapless.internal.clipConfiguration
 
 /** Main thread only. A preview never joins the service's queue or media session. */
 internal class ClipPreview {
+    private class PreviewError(override val code: String, message: String, cause: Throwable? = null) :
+        JavaScriptThrowable(message, cause)
+
     private var active: Session? = null
 
     private inner class Session(
         val audio: ExoPlayer,
         val startMs: Long,
-        val completion: Promise
+        val completion: Promise<Boolean>
     ) : Player.Listener {
         override fun onPlaybackStateChanged(playbackState: Int) {
             if (active === this && playbackState == Player.STATE_ENDED) stop(finished = true)
@@ -48,22 +52,22 @@ internal class ClipPreview {
             return session.startMs + session.audio.currentPosition
         }
 
-    fun start(context: Context, url: String, startMs: Long, endMs: Long, promise: Promise) {
+    fun start(context: Context, url: String, startMs: Long, endMs: Long, promise: Promise<Boolean>) {
         stop()
         if (startMs < 0 || endMs <= startMs) {
-            promise.reject("invalid_range", "Invalid preview range", null)
+            promise.reject(PreviewError("invalid_range", "Invalid preview range"))
             return
         }
 
-        // Keep the queue's long read-ahead out of the editor, especially on repeated nudges.
-        val loadControl = DefaultLoadControl.Builder()
-            .setBufferDurationsMs(2_000, 5_000, 250, 500)
-            .build()
-        val audio = relistenPlayerBuilder(context).setLoadControl(loadControl).build()
-        val session = Session(audio, startMs, promise)
-        active = session
-        audio.addListener(session)
         try {
+            // Keep the queue's long read-ahead out of the editor, especially on repeated nudges.
+            val loadControl = DefaultLoadControl.Builder()
+                .setBufferDurationsMs(2_000, 5_000, 250, 500)
+                .build()
+            val audio = relistenPlayerBuilder(context).setLoadControl(loadControl).build()
+            val session = Session(audio, startMs, promise)
+            active = session
+            audio.addListener(session)
             val item = MediaItem.Builder()
                 .setUri(url)
                 .setClippingConfiguration(clipConfiguration(startMs, endMs))
@@ -72,7 +76,8 @@ internal class ClipPreview {
             audio.prepare()
             audio.play()
         } catch (error: RuntimeException) {
-            stop(error = error)
+            if (active != null) stop(error = error)
+            else promise.reject(PreviewError("clip_preview_failed", "Could not play this clip", error))
         }
     }
 
@@ -86,6 +91,6 @@ internal class ClipPreview {
         session.audio.removeListener(session)
         session.audio.release()
         if (error == null) session.completion.resolve(finished)
-        else session.completion.reject("clip_preview_failed", "Could not play this clip", error)
+        else session.completion.reject(PreviewError("clip_preview_failed", "Could not play this clip", error))
     }
 }

@@ -1,4 +1,4 @@
-import { EventEmitter, EventSubscription } from 'expo-modules-core';
+import type { EventEmitter, EventSubscription } from 'expo-modules-core';
 
 // Import the native module. On web, it will be resolved to RelistenAudioPlayer.web.ts
 // and on native platforms to RelistenAudioPlayer.ts
@@ -16,7 +16,7 @@ function normalizeNativeTimeMs(value: number | undefined): number | undefined {
   return Number.isSafeInteger(milliseconds) ? Math.max(0, milliseconds) : undefined;
 }
 
-const emitter = new EventEmitter<{
+const emitter: EventEmitter<{
   onError: (event: RelistenErrorEvent) => void;
   onPlaybackStateChanged: (event: RelistenPlaybackStateChangedEvent) => void;
   onPlaybackSnapshot: (event: RelistenPlaybackSnapshot) => void;
@@ -26,7 +26,7 @@ const emitter = new EventEmitter<{
   onRemoteControl: (event: RelistenRemoteControlEvent) => void;
   onTrackStreamingCacheComplete: (event: RelistenTrackStreamingCacheCompleteEvent) => void;
   onAudioOutputRouteChanged: (event: AudioOutputRoute) => void;
-}>(RelistenAudioPlayerModule);
+}> = RelistenAudioPlayerModule;
 
 export interface RelistenStreamable {
   url: string;
