@@ -1,6 +1,6 @@
 import { UserFavorite } from '@/relisten/realm/models/library';
-import { useEffect, useState } from 'react';
-import { AppState } from 'react-native';
+import { useEffect } from 'react';
+import { useAppState } from 'react-native';
 import { useAccountScope } from '@/relisten/accounts/account_context';
 import {
   useLibrarySyncService,
@@ -16,7 +16,7 @@ export function FavoriteSyncCoordinator() {
   const hydrator = useFavoriteMetadataHydrator();
   const repository = useFavoriteRepository();
   const canMakeNetworkRequests = useShouldMakeNetworkRequests();
-  const [appState, setAppState] = useState(AppState.currentState);
+  const appState = useAppState();
 
   useEffect(() => {
     syncService.start();
@@ -45,11 +45,6 @@ export function FavoriteSyncCoordinator() {
       if (!repository.realm.isClosed) favorites.removeListener(refresh);
     };
   }, [repository, hydrator, account.scopeId, account.generation, appState, canMakeNetworkRequests]);
-
-  useEffect(() => {
-    const subscription = AppState.addEventListener('change', setAppState);
-    return () => subscription.remove();
-  }, []);
 
   return null;
 }
