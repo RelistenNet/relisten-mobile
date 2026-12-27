@@ -6,8 +6,11 @@ const mocks = vi.hoisted(() => {
     nativeModule: {
       setRemoteOutput: vi.fn(),
       addListener(name: string, listener: (event: unknown) => void) {
+        if (name === 'onTrackStreamingCacheComplete') {
+          throw new Error('Android does not declare the iOS streaming cache event');
+        }
         listeners.set(name, [...(listeners.get(name) ?? []), listener]);
-        return { remove: vi.fn() };
+        return { remove: () => listeners.delete(name) };
       },
     },
     emit: (name: string, event: unknown) =>
@@ -15,6 +18,7 @@ const mocks = vi.hoisted(() => {
   };
 });
 
+vi.mock('react-native', () => ({ Platform: { OS: 'android' } }));
 vi.mock('expo-modules-core', () => ({
   requireNativeModule: () => mocks.nativeModule,
 }));
@@ -23,6 +27,15 @@ vi.mock('@/relisten/util/logging', () => ({
 }));
 
 import { nativePlayer, type RelistenRemoteOutputState } from '@/modules/relisten-audio-player';
+import { addPlayerListeners } from '@/relisten/player/native_playback_state_hooks';
+import { remoteControlEvent } from '@/relisten/player/shared_state';
+
+it('connects Android media keys to shared playback state on first launch', () => {
+  const dispose = addPlayerListeners();
+  mocks.emit('onRemoteControl', { method: 'nextTrack' });
+  expect(remoteControlEvent.lastState()).toEqual({ method: 'nextTrack' });
+  dispose?.();
+});
 
 const room = (generation: number): RelistenRemoteOutputState => ({
   generation,
