@@ -8,7 +8,6 @@
     "name": "Relisten",
     "slug": "relisten",
     "version": "7.0.0",
-    "orientation": "portrait",
     "icon": "./assets/icon.png",
     "userInterfaceStyle": "automatic",
     "scheme": [
@@ -29,6 +28,10 @@
       "bundleIdentifier": "com.alecgorge.ios.Listen-to-the-Dead",
       "infoPlist": {
         "UIViewControllerBasedStatusBarAppearance": true,
+        "UISupportedInterfaceOrientations": [
+          "UIInterfaceOrientationPortrait",
+          "UIInterfaceOrientationPortraitUpsideDown"
+        ],
         "ITSAppUsesNonExemptEncryption": false,
         "UIBackgroundModes": [
           "audio"
