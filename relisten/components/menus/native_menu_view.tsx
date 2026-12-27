@@ -8,15 +8,10 @@ import {
   MenuView as ReactNativeMenuView,
   type MenuAction as ReactNativeMenuAction,
 } from '@react-native-menu/menu';
-import { type Ref, useMemo } from 'react';
-import { type AccessibilityRole, Platform } from 'react-native';
+import { useMemo, useState } from 'react';
+import { type AccessibilityRole, Platform, Pressable, View } from 'react-native';
 
-export type {
-  MenuAction,
-  MenuComponentProps,
-  MenuComponentRef,
-  NativeActionEvent,
-} from '@expo/ui/community/menu';
+export type { MenuAction, MenuComponentProps, NativeActionEvent } from '@expo/ui/community/menu';
 
 const IOS_MENU_ICON_COLOR = '#f8fafc';
 const IOS_DESTRUCTIVE_MENU_ICON_COLOR = '#ff453a';
@@ -43,27 +38,56 @@ type NativeMenuViewProps = MenuComponentProps & {
   accessibilityHint?: string;
   accessibilityLabel?: string;
   accessibilityRole?: AccessibilityRole;
-  /** Android only: lets a caller open the menu with `show()`. */
-  ref?: Ref<MenuComponentRef>;
 };
 
-export function NativeMenuView({ actions, children, ref, ...props }: NativeMenuViewProps) {
-  const iosActions = useMemo(
-    () => (Platform.OS === 'ios' ? actions.map(reactNativeMenuAction) : undefined),
-    [actions]
-  );
+export function NativeMenuView(props: NativeMenuViewProps) {
+  return Platform.OS === 'android' ? <AndroidMenu {...props} /> : <IOSMenu {...props} />;
+}
 
-  if (Platform.OS === 'ios') {
-    return (
-      <ReactNativeMenuView actions={iosActions!} themeVariant="dark" {...props}>
-        {children}
-      </ReactNativeMenuView>
-    );
-  }
+function IOSMenu({ actions, ...props }: NativeMenuViewProps) {
+  const iosActions = useMemo(() => actions.map(reactNativeMenuAction), [actions]);
+  return <ReactNativeMenuView actions={iosActions} themeVariant="dark" {...props} />;
+}
 
+function showMenu(menu: MenuComponentRef | null) {
+  menu?.show();
+}
+
+// Expo measures each Compose host before drawing, even for a closed menu. Keep the
+// trigger in the row's normal layout and mount just the open popup at its lower edge.
+function AndroidMenu({
+  children,
+  style,
+  testID,
+  shouldOpenOnLongPress,
+  onCloseMenu,
+  ...props
+}: NativeMenuViewProps) {
+  const [open, setOpen] = useState(false);
+  const show = () => setOpen(true);
   return (
-    <ExpoMenuView actions={actions} ref={ref} colorScheme="dark" {...props}>
+    <Pressable
+      style={style}
+      testID={testID}
+      accessible={false}
+      onPress={shouldOpenOnLongPress ? undefined : show}
+      onLongPress={shouldOpenOnLongPress ? show : undefined}
+    >
       {children}
-    </ExpoMenuView>
+      {open && (
+        <ExpoMenuView
+          {...props}
+          ref={showMenu}
+          colorScheme="dark"
+          style={{ position: 'absolute', left: 0, bottom: 0 }}
+          onCloseMenu={() => {
+            setOpen(false);
+            onCloseMenu?.();
+          }}
+        >
+          <View style={{ width: 1, height: 1 }} />
+        </ExpoMenuView>
+      )}
+    </Pressable>
   );
 }

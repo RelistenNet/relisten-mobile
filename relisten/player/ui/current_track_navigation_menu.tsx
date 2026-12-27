@@ -2,7 +2,6 @@ import { nativeMenuIcons } from '@/relisten/components/menus/native_menu_icons';
 import {
   NativeMenuView,
   type MenuAction,
-  type MenuComponentRef,
   type NativeActionEvent,
 } from '@/relisten/components/menus/native_menu_view';
 import { useRelistenPlayerCurrentTrack } from '@/relisten/player/relisten_player_queue_hooks';
@@ -14,8 +13,7 @@ import {
 import { showVenueName } from '@/relisten/components/venue_presenters';
 import { showVenueRoute } from '@/relisten/util/venue_route';
 import { router, useSegments } from 'expo-router';
-import { type ReactNode, useCallback, useMemo, useRef } from 'react';
-import { Platform, Pressable, View } from 'react-native';
+import { type ReactNode, useCallback, useMemo } from 'react';
 import type { GoToSongActionId } from './track_songs';
 import { goToShowTitle, useGoToShow, useGoToSong, useLeaveScreen } from './track_navigation';
 
@@ -116,7 +114,6 @@ export function useCurrentTrackNavigation() {
 /** Tapping the artist or venue opens the Go To section of the More menu. */
 export function CurrentTrackNavigationMenu({ children }: { children: ReactNode }) {
   const { actions, handleAction } = useCurrentTrackNavigation();
-  const androidMenuRef = useRef<MenuComponentRef>(null);
 
   if (actions.length === 0) {
     return children;
@@ -125,27 +122,6 @@ export function CurrentTrackNavigationMenu({ children }: { children: ReactNode }
   // The native menu reports back the ids of `actions`.
   const onPressAction = ({ nativeEvent }: NativeActionEvent) =>
     handleAction(nativeEvent.event as CurrentTrackNavigationActionId);
-
-  if (Platform.OS === 'android') {
-    // Android's menu sizes its trigger to fit the contents, so the title could
-    // not wrap inside it. The text stays outside and opens a menu anchored
-    // under it.
-    return (
-      <View>
-        <Pressable accessible={false} onPress={() => androidMenuRef.current?.show()}>
-          {children}
-        </Pressable>
-        <NativeMenuView
-          ref={androidMenuRef}
-          actions={actions}
-          onPressAction={onPressAction}
-          style={{ position: 'absolute', left: 0, bottom: 0 }}
-        >
-          <View style={{ width: 1, height: 1 }} />
-        </NativeMenuView>
-      </View>
-    );
-  }
 
   return (
     <NativeMenuView actions={actions} onPressAction={onPressAction} shouldOpenOnLongPress={false}>
