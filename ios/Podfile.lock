@@ -2677,7 +2677,7 @@ PODS:
     - ReactCommon/turbomodule/core
     - ReactNativeDependencies
     - Yoga
-  - RNSentry (8.28.1):
+  - RNSentry (8.41.0):
     - hermes-engine
     - RCTRequired
     - RCTTypeSafety
@@ -2687,10 +2687,8 @@ PODS:
     - React-cxxstableapi
     - React-debug
     - React-Fabric
-    - React-FabricImage
     - React-featureflags
     - React-graphics
-    - React-hermes
     - React-ImageManager
     - React-jsi
     - React-NativeModulesApple
@@ -3432,7 +3430,7 @@ SPEC CHECKSUMS:
   RNGestureHandler: 11dfd920168c2393e2541e9c26c349c544e7af4d
   RNReanimated: d84e30d689b7062875bc4c1f854b05ece131dbd8
   RNScreens: aa7c9cd5dd9f2b4a46e5d1165600a1c9d87ced81
-  RNSentry: 3921654d660e6ec13caef2c739507e579364cdcb
+  RNSentry: f1496d229534378be0178f3195d49c9b2404fdf9
   RNSVG: 3a1220adacf5db7094f617f3dcc24bc5eee5a067
   RNWorklets: 1c574cbdb1fd90a0c119b6e1da73151b4f9aa560
   SocketRocket: 37aec555668fb852ec12e3c0de59a86ca58f0871
