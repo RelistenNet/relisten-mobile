@@ -12,3 +12,5 @@
 -keep class com.facebook.react.turbomodule.** { *; }
 
 # Add any project specific keep options here:
+# Realm looks this up by name in JNI_OnLoad.
+-keep class io.realm.react.util.SSLHelper { *; }

@@ -77,6 +77,7 @@
         "expo-build-properties",
         {
           "android": {
+            "enableMinifyInReleaseBuilds": true,
             "useOkHttp5": true,
             "compileSdkVersion": 37,
             "minSdkVersion": 30,
