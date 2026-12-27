@@ -2593,10 +2593,10 @@
   resolved "https://registry.yarnpkg.com/@react-native-community/slider/-/slider-5.2.2.tgz#3b6696a497201227fd7866f8792dda90850c99c2"
   integrity sha512-KdWURcFqHZ/nvQwt9S7P2PHBREl83GZeflWZU1VpR/qJ+lF/mdiOBZshJQztE2hBDgW5iBIrRb3RY9uAie5k/w==
 
-"@react-native-menu/menu@2.0.0":
-  version "2.0.0"
-  resolved "https://registry.yarnpkg.com/@react-native-menu/menu/-/menu-2.0.0.tgz#21d3fcb15687df86386fee7815cc5ff79d26bc9e"
-  integrity sha512-hb8Mirw6aKPGONhgo52IiNpwHtISVrgCT3rMdFX1qS7eOFNzOcQh8d2UDnaH5zVpxN+QuvWtaaiRMGFpIjzdtA==
+"@react-native-menu/menu@2.4.1":
+  version "2.4.1"
+  resolved "https://registry.yarnpkg.com/@react-native-menu/menu/-/menu-2.4.1.tgz#a0a81fa282a6823330797ed6ed95954d3a52a71d"
+  integrity sha512-Ddy1uiDLwMTHqxTNAy3tGNodhci2yejEP3BcQlUPtTNv8IyE+sk8XTTxFIHdewRJ3WaG6H5GqHwME+YIT5TvZA==
 
 "@react-native/asset-utils@0.89.1":
   version "0.89.1"

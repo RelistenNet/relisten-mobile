@@ -1768,7 +1768,7 @@ PODS:
     - google-cast-sdk
     - PromisesObjC
     - React
-  - react-native-menu (2.0.0):
+  - react-native-menu (2.4.1):
     - hermes-engine
     - RCTRequired
     - RCTTypeSafety
@@ -3381,7 +3381,7 @@ SPEC CHECKSUMS:
   react-native-carplay: 7afdba69aea327bf6e9c5ddb97c92e621847af72
   react-native-get-random-values: d16467cf726c618e9c7a8c3c39c31faa2244bbba
   react-native-google-cast: 7be68a5d0b7eeb95a5924c3ecef8d319ef6c0a44
-  react-native-menu: 256a7f00ab01442ca72f0b928e35557c38e75e9a
+  react-native-menu: adfe0495e7ceb3238aa040b14c556a597dec1bfd
   react-native-netinfo: fa83fa125f4df1617ce28f84731659e73908c618
   react-native-render-html: 5afc4751f1a98621b3009432ef84c47019dcb2bd
   react-native-safe-area-context: 34aa4b91762aaa179094dfd26ee1834dca3aab82
