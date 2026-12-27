@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { View, useWindowDimensions } from 'react-native';
-import ContentLoader, { Rect } from 'react-content-loader/native';
-import { useReducedMotion } from 'react-native-reanimated';
+import { Rect } from 'react-native-svg';
+import { LoadingSkeleton } from './loading_skeleton';
 import { RelistenButton } from './relisten_button';
 
 const heights = {
@@ -27,7 +27,6 @@ export function ListLoadingIndicator({
   onShowCached?: () => void;
 }) {
   const { height, fontScale } = useWindowDimensions();
-  const reducedMotion = useReducedMotion();
   const pitch = Math.round(heights[layout] * Math.min(fontScale, 1.5));
   const count = rows ?? Math.min(16, Math.ceil(height / pitch));
   const [waiting, setWaiting] = useState(false);
@@ -46,14 +45,7 @@ export function ListLoadingIndicator({
         </RelistenButton>
       )}
       <View accessible accessibilityLabel="Loading" pointerEvents="none">
-        <ContentLoader
-          width="100%"
-          height={count * pitch}
-          animate={!reducedMotion}
-          backgroundColor="#303744"
-          foregroundColor="#444e5e"
-          speed={2}
-        >
+        <LoadingSkeleton width="100%" height={count * pitch} fill="#444e5e">
           {Array.from({ length: count }, (_, i) => {
             const y = pitch * i + 12;
             const width = widths[i % widths.length] + '%';
@@ -132,7 +124,7 @@ export function ListLoadingIndicator({
                 ];
             }
           })}
-        </ContentLoader>
+        </LoadingSkeleton>
       </View>
     </View>
   );
