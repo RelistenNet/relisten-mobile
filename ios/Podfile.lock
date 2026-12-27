@@ -1736,7 +1736,7 @@ PODS:
     - Yoga
   - react-native-airplay-button (1.1.0):
     - React-Core
-  - react-native-blob-util (0.25.3):
+  - react-native-blob-util (1.2.0):
     - hermes-engine
     - RCTRequired
     - RCTTypeSafety
@@ -3375,7 +3375,7 @@ SPEC CHECKSUMS:
   React-microtasksnativemodule: 714e653e73b1624f697ca36bbeb3dbd3bc2f7c5b
   React-mutationobservernativemodule: 095a6cb5dc0363931cfaefd9c90139c35f970332
   react-native-airplay-button: 67346bac38f575ce06978b5746052b0aa2741439
-  react-native-blob-util: a7bf5ef8246fa3dfb422b3609409c8825f6d0778
+  react-native-blob-util: 358d80fc07a55767f060299e08c623f147a3ed2f
   react-native-carplay: 7afdba69aea327bf6e9c5ddb97c92e621847af72
   react-native-get-random-values: d16467cf726c618e9c7a8c3c39c31faa2244bbba
   react-native-google-cast: 7be68a5d0b7eeb95a5924c3ecef8d319ef6c0a44

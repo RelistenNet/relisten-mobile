@@ -266,15 +266,9 @@ export class DownloadManager {
       id: sourceTrack.uuid,
       promise: ReactNativeBlobUtil.config({
         fileCache: true,
-        Progress: { interval: 500, count: 10 },
         timeout: 30 * 1000,
       }).fetch('GET', downloadUrl),
     };
-
-    // Ensure that when we call `.cancel()` later it does not throw an unhandled promise rejection error
-    task.promise.catch((error) => {
-      logger.info(`ReactNativeBlobUtil promise error: ${JSON.stringify(error)}`);
-    });
 
     this.pendingDownloadTasks.delete(sourceTrack.uuid);
     this.runningDownloadTasks.push(task);
@@ -294,13 +288,6 @@ export class DownloadManager {
   }
 
   async removeAllPendingDownloads() {
-    // stop all active downloads
-    for (const downloadTask of this.runningDownloadTasks) {
-      downloadTask.promise.cancel();
-
-      // no need to remove from the array because cancelling will cause the failure handler to remove it
-    }
-
     if (realm) {
       const offlineInfos = realm
         .objects(SourceTrackOfflineInfo)
@@ -383,7 +370,11 @@ export class DownloadManager {
 
     try {
       for (const track of tracks) {
-        this.downloadTaskById(track.uuid)?.promise.cancel();
+        this.downloadTaskById(track.uuid)
+          ?.promise.cancel()
+          .catch((error) => {
+            logger.warn('Could not cancel download', error);
+          });
         deleteDownloadedFile(track);
       }
 
@@ -458,6 +449,7 @@ export class DownloadManager {
     downloadTask: DownloadTask,
     { bytesDownloaded, bytesTotal }: { bytesDownloaded: number; bytesTotal: number }
   ) {
+    if (bytesTotal <= 0) return;
     const percent = bytesDownloaded / bytesTotal;
 
     if (percent - offlineInfo.percent >= 0.1) {
@@ -536,13 +528,14 @@ export class DownloadManager {
         }
 
         this.writeProgress(realm, oi, downloadTask, {
-          bytesDownloaded: Number(received),
-          bytesTotal: Number(total),
+          bytesDownloaded: received,
+          bytesTotal: total,
         });
       })
       .then(async (res) => {
         const dest = sourceTrack.downloadedFileLocation().replace('file://', '');
-        const path = res.path().replace('file://', '');
+        const path = res.path()?.replace('file://', '');
+        if (!path) throw new Error('The download did not return a file');
         let validationResult: DownloadValidationResult;
 
         try {
@@ -554,13 +547,9 @@ export class DownloadManager {
             await ReactNativeBlobUtil.fs.unlink(dest);
           }
           await ReactNativeBlobUtil.fs.mv(path, dest);
-        } finally {
-          // if we encounter an error, clean up the temporary file
-          try {
-            await res.flush();
-          } catch (e) {
-            log.warn(`Failed to flush temporary download ${path}`, e);
-          }
+        } catch (error) {
+          await res.flush().catch((e) => log.warn(`Failed to flush temporary download ${path}`, e));
+          throw error;
         }
 
         const oi = refreshOfflineInfo();

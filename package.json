@@ -70,7 +70,7 @@
     "react-native": "0.89.1",
     "react-native-airplay-button": "^1.1.0",
     "react-native-awesome-slider": "^2.5.6",
-    "react-native-blob-util": "^0.25.3",
+    "react-native-blob-util": "^1.2.0",
     "react-native-draggable-flatlist": "^4.0.3",
     "react-native-enriched-markdown": "1.2.0",
     "react-native-gesture-handler": "~3.5.1",

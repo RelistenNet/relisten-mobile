@@ -3,11 +3,7 @@ import ReactNativeBlobUtil, {
   FetchBlobResponse,
   ReactNativeBlobUtilResponseInfo,
 } from 'react-native-blob-util';
-import {
-  isPassingMp3PrefixProbe,
-  mp3PrefixProbe,
-  normalizeByteArray,
-} from '@/relisten/offline/mp3_prefix_probe';
+import { isPassingMp3PrefixProbe, mp3PrefixProbe } from '@/relisten/offline/mp3_prefix_probe';
 
 const logger = log.extend('offline');
 
@@ -93,31 +89,6 @@ function responseContentRangeIsComplete(responseInfo: ReactNativeBlobUtilRespons
   return start === 0 && endInclusive + 1 === total;
 }
 
-async function sniffMp3Prefix(path: string, downloadedBytes: number) {
-  const prefixPath = `${path}.prefix`;
-  const prefixBytes = Math.min(downloadedBytes, MP3_PREFIX_SNIFF_BYTES);
-
-  try {
-    if (await ReactNativeBlobUtil.fs.exists(prefixPath)) {
-      await ReactNativeBlobUtil.fs.unlink(prefixPath);
-    }
-
-    await ReactNativeBlobUtil.fs.slice(path, prefixPath, 0, prefixBytes);
-    const rawPrefix = await ReactNativeBlobUtil.fs.readFile(prefixPath, 'ascii');
-    return mp3PrefixProbe(normalizeByteArray(rawPrefix), {
-      prefixIsTruncated: prefixBytes < downloadedBytes,
-    });
-  } finally {
-    try {
-      if (await ReactNativeBlobUtil.fs.exists(prefixPath)) {
-        await ReactNativeBlobUtil.fs.unlink(prefixPath);
-      }
-    } catch {
-      /* empty */
-    }
-  }
-}
-
 export async function validateCompletedDownloadResponse(
   response: FetchBlobResponse,
   path: string
@@ -171,7 +142,13 @@ export async function validateCompletedDownloadResponse(
     );
   }
 
-  const prefixProbe = await sniffMp3Prefix(path, downloadedBytes);
+  const prefix = await ReactNativeBlobUtil.fs.read(path, {
+    length: Math.min(downloadedBytes, MP3_PREFIX_SNIFF_BYTES),
+    encoding: 'bytes',
+  });
+  const prefixProbe = mp3PrefixProbe(prefix, {
+    prefixIsTruncated: prefix.length < downloadedBytes,
+  });
 
   if (!isPassingMp3PrefixProbe(prefixProbe)) {
     throw new OfflineDownloadValidationError(
