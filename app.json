@@ -28,6 +28,7 @@
       "usesAppleSignIn": true,
       "bundleIdentifier": "com.alecgorge.ios.Listen-to-the-Dead",
       "infoPlist": {
+        "UIViewControllerBasedStatusBarAppearance": true,
         "ITSAppUsesNonExemptEncryption": false,
         "UIBackgroundModes": [
           "audio"
@@ -76,6 +77,7 @@
         "expo-build-properties",
         {
           "android": {
+            "useOkHttp5": true,
             "compileSdkVersion": 37,
             "minSdkVersion": 30,
             "targetSdkVersion": 36,

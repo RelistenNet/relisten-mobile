@@ -184,6 +184,11 @@ dependencies {
         }
     }
 
+    if (findProperty('expo.useOkHttp5') == 'true') {
+        implementation("com.squareup.okhttp3:okhttp:5.5.1")
+        implementation("com.squareup.okhttp3:okhttp-urlconnection:5.5.1")
+    }
+
     if (hermesEnabled.toBoolean()) {
         implementation("com.facebook.react:hermes-android")
     } else {

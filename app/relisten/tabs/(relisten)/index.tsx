@@ -17,7 +17,6 @@ import {
 import { legacyDatabaseExists } from '@/relisten/realm/old_ios_schema';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { Directory, File, Paths } from 'expo-file-system';
-import { getFreeDiskStorageAsync, getTotalDiskCapacityAsync } from 'expo-file-system/legacy';
 import { useFocusEffect } from 'expo-router';
 import { useCallback, useEffect, useReducer, useState } from 'react';
 import { ScrollView, View } from 'react-native';
@@ -49,13 +48,9 @@ export const useFileSystemInfo = () => {
   });
 
   useEffect(() => {
-    let cancelled = false;
-
-    const load = async () => {
-      const [totalDiskSpace, totalFreeDiskSpace] = await Promise.all([
-        getTotalDiskCapacityAsync(),
-        getFreeDiskStorageAsync(),
-      ]);
+    const task = requestIdleCallback(() => {
+      const totalDiskSpace = Paths.totalDiskSpace;
+      const totalFreeDiskSpace = Paths.availableDiskSpace;
 
       const relistenDir = new Directory(OFFLINE_DIRECTORY);
       const relistenDirSize = relistenDir.exists ? (relistenDir.size ?? 0) : 0;
@@ -75,28 +70,20 @@ export const useFileSystemInfo = () => {
         return acc + legacyFile.size;
       }, 0);
 
-      if (cancelled) {
-        return;
-      }
-
       setState({
-        totalDiskSpace: totalDiskSpace,
+        totalDiskSpace,
         totalDiskSpaceFormatted: formatBytes(totalDiskSpace),
-        totalFreeDiskSpace: totalFreeDiskSpace,
+        totalFreeDiskSpace,
         totalFreeDiskSpaceFormatted: formatBytes(totalFreeDiskSpace),
         totalSizeOfRelistenDirectory: relistenDirSize,
         totalSizeOfRelistenDirectoryFormatted: formatBytes(relistenDirSize),
         totalSizeOfLegacyRelistenDirectory: legacyTotal,
         totalSizeOfLegacyRelistenDirectoryFormatted: formatBytes(legacyTotal),
       });
-    };
+    });
 
-    load();
-
-    return () => {
-      cancelled = true;
-    };
-  }, [refreshState, setState]);
+    return () => cancelIdleCallback(task);
+  }, [refreshState]);
 
   return [state, refresh] as const;
 };

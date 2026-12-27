@@ -41,7 +41,7 @@ export default function TabLayout() {
   // }, []);
 
   return (
-    <Stack screenOptions={{ headerShown: false }}>
+    <Stack screenOptions={{ headerShown: false, statusBarStyle: 'light' }}>
       <Stack.Screen name="tabs" />
       <Stack.Screen
         name="player"

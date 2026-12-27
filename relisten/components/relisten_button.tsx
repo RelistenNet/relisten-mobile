@@ -59,8 +59,7 @@ const buttonVariants = cva('flex-row items-center justify-center border border-t
 });
 
 export interface ButtonProps
-  extends TouchableOpacityProps,
-    Omit<VariantProps<typeof buttonVariants>, 'disabled'> {
+  extends TouchableOpacityProps, Omit<VariantProps<typeof buttonVariants>, 'disabled'> {
   textClassName?: string;
   icon?: React.ReactNode;
   cn?: string;
