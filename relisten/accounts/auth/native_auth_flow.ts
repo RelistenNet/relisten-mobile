@@ -1,6 +1,7 @@
+import { AppState } from 'react-native';
 import * as WebBrowser from 'expo-web-browser';
 import { retryInBrowser } from './browser_retry';
-import { reportSignInInterruption } from './sign_in_diagnostics';
+import { reportSignInInterruption, reportExchangeFailure } from './sign_in_diagnostics';
 import { TokenError } from 'expo-auth-session';
 import { AccountProvider } from './account_auth_types';
 import { AccountAuthClient, AuthFlowError, CandidateTokenSet } from './auth_client';
@@ -14,6 +15,30 @@ import {
 export type BrowserAuthorizationResult =
   | { type: 'cancelled' }
   | { type: 'callback'; callbackUrl: string };
+
+// iOS can deliver the universal link before the app has resumed.
+function waitForForeground() {
+  return new Promise<void>((resolve, reject) => {
+    const subscription = AppState.addEventListener('change', (state) => {
+      if (state === 'active') {
+        clearTimeout(timeout);
+        subscription.remove();
+        resolve();
+      }
+    });
+    const timeout = setTimeout(() => {
+      subscription.remove();
+      reject(
+        new AuthFlowError(
+          'Relisten could not resume sign-in. Please sign in again.',
+          'foreground_timeout',
+          false,
+          true
+        )
+      );
+    }, 15000);
+  });
+}
 
 export class NativeAuthFlow {
   constructor(private readonly authClient: AccountAuthClient) {}
@@ -93,21 +118,46 @@ export class NativeAuthFlow {
       );
     }
 
+    const ios = this.authClient.config.useUniversalLinkCallback;
+    const startedAt = Date.now();
+    const initialState = ios ? (AppState.currentState ?? null) : null;
+    let exchangeStartedAt: number | undefined;
     try {
+      if (ios && initialState !== 'active') {
+        await waitForForeground();
+        if (isExpiredAuthTransaction(pending.value)) {
+          throw new AuthFlowError(
+            'This sign-in attempt expired. Try again.',
+            'auth_transaction_expired'
+          );
+        }
+      }
+      exchangeStartedAt = Date.now();
       return await this.authClient.exchangeCallback(callbackUrl, pending.value);
     } catch (error) {
-      if (!(error instanceof AuthFlowError) && !(error instanceof TokenError)) {
-        // A transport interruption may leave the authorization code usable. Preserve the
-        // protected verifier so the callback can be retried after a process restart.
-        throw error;
+      // Preserve the verifier across transport failures, as the code may still be usable.
+      if (error instanceof AuthFlowError || error instanceof TokenError) {
+        await clearPendingAuthTransaction().catch(() => undefined);
+        if (error instanceof AuthFlowError && error.cancelled) return 'cancelled';
       }
-
-      await clearPendingAuthTransaction().catch(() => undefined);
-
-      if (error instanceof AuthFlowError && error.cancelled) {
-        return 'cancelled';
+      if (ios) {
+        reportExchangeFailure(
+          pending.value.provider,
+          initialState,
+          startedAt,
+          exchangeStartedAt,
+          error
+        );
+        // The server may already have consumed the one-time code.
+        if (error instanceof Error && error.message.startsWith('fetch failed:')) {
+          throw new AuthFlowError(
+            'Sign-in was interrupted. Check your connection and sign in again.',
+            'sign_in_connection_interrupted',
+            false,
+            true
+          );
+        }
       }
-
       throw error;
     }
   }

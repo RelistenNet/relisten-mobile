@@ -22,14 +22,23 @@ export async function retryInBrowser(
     return null;
   }
 
+  let url: string | null;
   try {
-    const url = await openInBrowser(authorization);
-    reportSignInInterruption(provider, elapsedMs, description, url ? 'callback' : 'no_callback');
-    return url;
+    url = await openInBrowser(authorization);
   } catch (error) {
     reportSignInInterruption(provider, elapsedMs, description, 'browser_failed');
     throw error;
   }
+  reportSignInInterruption(provider, elapsedMs, description, url ? 'callback' : 'no_callback');
+  if (!url) {
+    throw new AuthFlowError(
+      'Sign-in did not finish. If you saw a 404 page, try setting Safari as your default browser, then sign in again.',
+      'browser_no_callback',
+      false,
+      true
+    );
+  }
+  return url;
 }
 
 // A warm callback bypasses Expo Router in +native-intent. On cold start the

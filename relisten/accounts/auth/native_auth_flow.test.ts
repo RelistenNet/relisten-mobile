@@ -9,7 +9,7 @@ vi.mock('@sentry/react-native', () => ({
 const ios = vi.hoisted(() => ({
   Alert: { alert: vi.fn() },
   Linking: { addEventListener: vi.fn(), openURL: vi.fn() },
-  AppState: { addEventListener: vi.fn() },
+  AppState: { currentState: 'active', addEventListener: vi.fn() },
 }));
 vi.mock('react-native', () => ios);
 
@@ -22,9 +22,10 @@ vi.mock('expo-auth-session', () => ({
   TokenError: class TokenError extends Error {},
 }));
 
-vi.mock('./auth_client', () => ({
-  AuthFlowError: class AuthFlowError extends Error {},
+vi.mock('./auth_client', async () => ({
+  AuthFlowError: (await import('./auth_validation')).AuthFlowError,
 }));
+vi.mock('expo-crypto', () => ({ getRandomValues: (bytes: Uint8Array) => bytes }));
 
 vi.mock('./pkce_transaction', () => ({
   clearPendingAuthTransaction: vi.fn().mockResolvedValue(undefined),
@@ -33,6 +34,7 @@ vi.mock('./pkce_transaction', () => ({
   writePendingAuthTransaction: vi.fn(),
 }));
 
+import { readPendingAuthTransaction } from './pkce_transaction';
 import { NativeAuthFlow } from './native_auth_flow';
 
 describe('NativeAuthFlow', () => {
@@ -102,6 +104,24 @@ describe('NativeAuthFlow', () => {
     expect(JSON.stringify(captureEvent.mock.calls)).not.toContain('private');
   });
 
+  it('offers the Safari workaround after returning from a browser without a callback', async () => {
+    vi.useFakeTimers();
+    try {
+      browser.openAuthSessionAsync.mockResolvedValueOnce({ type: 'cancel' });
+      ios.Alert.alert.mockImplementationOnce((_, __, buttons) => buttons[1].onPress());
+      ios.Linking.addEventListener.mockReturnValue({ remove: vi.fn() });
+      ios.AppState.addEventListener.mockReturnValue({ remove: vi.fn() });
+      ios.Linking.openURL.mockImplementationOnce(async () => {
+        ios.AppState.addEventListener.mock.lastCall![1]('active');
+      });
+      const check = expect(makeFlow().open('google')).rejects.toThrow(/Safari/);
+      await vi.runAllTimersAsync();
+      await check;
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it('keeps normal cancellation quiet', async () => {
     captureEvent.mockClear();
     ios.Alert.alert.mockClear();
@@ -131,6 +151,90 @@ describe('NativeAuthFlow', () => {
       'https://auth.relisten.net/connect/authorize',
       'https://relisten.net/auth/mobile/ios/callback',
       { preferUniversalLinks: true }
+    );
+  });
+});
+
+describe('iOS callback exchange', () => {
+  const config = {
+    useUniversalLinkCallback: true,
+    issuer: 'https://auth.relisten.net',
+    clientId: 'relisten-mobile-ios',
+    redirectUri: 'https://relisten.net/auth/mobile/ios/callback',
+  };
+  const callback = config.redirectUri + '?code=private&state=secret';
+  function setup() {
+    captureEvent.mockClear();
+    const exchangeCallback = vi.fn().mockResolvedValue({ subject: 'listener' });
+    vi.mocked(readPendingAuthTransaction).mockResolvedValue({
+      state: 'available',
+      value: {
+        ...config,
+        version: 1,
+        transactionId: 'transaction',
+        provider: 'google',
+        state: 'secret',
+        nonce: 'nonce',
+        codeVerifier: 'verifier',
+        createdAt: new Date().toISOString(),
+        expiresAt: new Date(Date.now() + 600000).toISOString(),
+      },
+    });
+    const flow = new NativeAuthFlow({ config, exchangeCallback } as never);
+    return { flow, exchangeCallback };
+  }
+
+  it('waits for the app to be active before exchanging a browser callback exactly once', async () => {
+    const { flow, exchangeCallback } = setup();
+    ios.AppState.currentState = 'background';
+    const remove = vi.fn();
+    ios.AppState.addEventListener.mockReturnValue({ remove });
+    const result = flow.exchangeCallback(callback);
+    await Promise.resolve();
+    expect(exchangeCallback).not.toHaveBeenCalled();
+    const change = ios.AppState.addEventListener.mock.lastCall![1];
+    ios.AppState.currentState = 'inactive';
+    change('inactive');
+    await Promise.resolve();
+    expect(exchangeCallback).not.toHaveBeenCalled();
+    ios.AppState.currentState = 'active';
+    change('active');
+    await expect(result).resolves.toMatchObject({ subject: 'listener' });
+    expect(exchangeCallback).toHaveBeenCalledTimes(1);
+    expect(remove).toHaveBeenCalled();
+  });
+
+  it('releases a stalled sign-in without sending a code in the background', async () => {
+    vi.useFakeTimers();
+    try {
+      const { flow, exchangeCallback } = setup();
+      ios.AppState.currentState = 'inactive';
+      const remove = vi.fn();
+      ios.AppState.addEventListener.mockReturnValue({ remove });
+      const check = expect(flow.exchangeCallback(callback)).rejects.toMatchObject({
+        code: 'foreground_timeout',
+      });
+      await vi.runAllTimersAsync();
+      await check;
+      expect(exchangeCallback).not.toHaveBeenCalled();
+      expect(remove).toHaveBeenCalled();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it.each([
+    ['cancelled', 'cancelled'],
+    ['The network connection was lost.', 'connection_lost'],
+  ])('gives a fresh sign-in path for %s without replaying the code', async (message, category) => {
+    const { flow, exchangeCallback } = setup();
+    ios.AppState.currentState = 'active';
+    exchangeCallback.mockRejectedValueOnce(new Error('fetch failed: ' + message + ' ' + callback));
+    await expect(flow.exchangeCallback(callback)).rejects.toThrow(/sign in again/i);
+    expect(exchangeCallback).toHaveBeenCalledTimes(1);
+    expect(captureEvent.mock.calls[0][0].tags['auth.exchange_error']).toBe(category);
+    expect(JSON.stringify(captureEvent.mock.calls)).not.toMatch(
+      /private|secret|https:|fetch failed/
     );
   });
 });
