@@ -20,11 +20,11 @@ export default function Page() {
 
   if (artistSlug && artistSlug !== 'relisten' && artistSlug !== 'web') {
     // deep link from web
-    logger.info(`redirecting to /web${pathname} ${JSON.stringify(globalSearchParams)}`);
+    logger.info(`redirecting to /web${pathname}`);
     return <Redirect href={{ pathname: '/web' + pathname, params: globalSearchParams }} />;
   }
 
-  logger.error(`Totally unknown route: ${pathname} ${JSON.stringify(globalSearchParams)}`);
+  logger.error(`Totally unknown route: ${pathname}`);
 
   return <Unmatched />;
 }
