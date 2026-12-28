@@ -1,6 +1,6 @@
 import { Alert, AppState, Linking } from 'react-native';
-import type { PreparedAuthorization } from './auth_client';
-import { AuthFlowError } from './auth_client';
+import { AuthFlowError, type PreparedAuthorization } from './auth_client';
+import { reportSignInInterruption } from './sign_in_diagnostics';
 
 function confirmBrowserRetry() {
   return new Promise<boolean>((resolve) => {
@@ -11,14 +11,33 @@ function confirmBrowserRetry() {
   });
 }
 
+export async function retryInBrowser(
+  authorization: PreparedAuthorization,
+  elapsedMs: number,
+  description: unknown
+) {
+  const provider = authorization.transaction.provider;
+  if (!(await confirmBrowserRetry())) {
+    reportSignInInterruption(provider, elapsedMs, description, 'declined');
+    return null;
+  }
+
+  try {
+    const url = await openInBrowser(authorization);
+    reportSignInInterruption(provider, elapsedMs, description, url ? 'callback' : 'no_callback');
+    return url;
+  } catch (error) {
+    reportSignInInterruption(provider, elapsedMs, description, 'browser_failed');
+    throw error;
+  }
+}
+
 // A warm callback bypasses Expo Router in +native-intent. On cold start the
 // callback route reads the same pending transaction from secure storage.
-export async function retryInBrowser({
+async function openInBrowser({
   authorizationUrl,
   transaction,
 }: PreparedAuthorization): Promise<string | null> {
-  if (!(await confirmBrowserRetry())) return null;
-
   let returnTimer: ReturnType<typeof setTimeout> | undefined;
   let finish!: (result: string | null) => void;
   const result = new Promise<string | null>((resolve) => {

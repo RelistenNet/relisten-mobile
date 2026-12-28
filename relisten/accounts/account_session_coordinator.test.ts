@@ -21,6 +21,8 @@ vi.mock('expo-auth-session', () => ({
   refreshAsync: vi.fn(),
 }));
 
+vi.mock('./auth/sign_in_diagnostics', () => ({ reportSignInInterruption: vi.fn() }));
+
 vi.mock('expo-web-browser', () => ({
   openAuthSessionAsync: vi.fn(),
 }));

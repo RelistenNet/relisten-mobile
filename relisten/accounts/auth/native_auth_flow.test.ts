@@ -1,5 +1,11 @@
 import { describe, expect, it, vi } from 'vitest';
 
+const captureEvent = vi.hoisted(() => vi.fn());
+vi.mock('@sentry/react-native', () => ({
+  withScope: (run: (scope: unknown) => void) => run({ addEventProcessor: vi.fn() }),
+  captureEvent,
+}));
+
 const ios = vi.hoisted(() => ({
   Alert: { alert: vi.fn() },
   Linking: { addEventListener: vi.fn(), openURL: vi.fn() },
@@ -34,6 +40,7 @@ describe('NativeAuthFlow', () => {
     const transaction = {
       expiresAt: new Date(Date.now() + 600000).toISOString(),
       state: 'test',
+      provider: 'apple',
       redirectUri: 'https://relisten.net/auth/mobile/ios/callback',
     };
     const authClient = {
@@ -49,7 +56,7 @@ describe('NativeAuthFlow', () => {
   it('offers a browser retry when iOS immediately cancels and accepts only the pending callback', async () => {
     browser.openAuthSessionAsync.mockResolvedValue({
       type: 'cancel',
-      error: 'Session failed',
+      error: 'ASWebAuthenticationSessionErrorDomain error 3. https://example.org/?code=secret',
     });
     ios.Alert.alert.mockImplementation((_, __, buttons) => buttons[1].onPress());
     const remove = vi.fn();
@@ -67,10 +74,36 @@ describe('NativeAuthFlow', () => {
       type: 'callback',
       callbackUrl: callback,
     });
+    expect(captureEvent).toHaveBeenCalledWith(
+      expect.objectContaining({
+        tags: {
+          'auth.provider': 'apple',
+          'auth.session_error': 'invalid_presentation_context',
+          'auth.outcome': 'callback',
+        },
+      })
+    );
+    expect(JSON.stringify(captureEvent.mock.calls)).not.toMatch(/secret|https:|state=|code=/);
     expect(remove).toHaveBeenCalledTimes(2);
   });
 
+  it('reports an unrecognized iOS description without sending it or opening a declined retry', async () => {
+    captureEvent.mockClear();
+    ios.Linking.openURL.mockClear();
+    browser.openAuthSessionAsync.mockResolvedValueOnce({ type: 'cancel', error: 'code=private' });
+    ios.Alert.alert.mockImplementationOnce((_, __, buttons) => buttons[0].onPress());
+
+    await expect(makeFlow().open('apple')).resolves.toEqual({ type: 'cancelled' });
+    expect(ios.Linking.openURL).not.toHaveBeenCalled();
+    expect(captureEvent.mock.calls[0][0].tags).toMatchObject({
+      'auth.session_error': 'unclassified',
+      'auth.outcome': 'declined',
+    });
+    expect(JSON.stringify(captureEvent.mock.calls)).not.toContain('private');
+  });
+
   it('keeps normal cancellation quiet', async () => {
+    captureEvent.mockClear();
     ios.Alert.alert.mockClear();
     vi.useFakeTimers();
     try {
@@ -79,6 +112,7 @@ describe('NativeAuthFlow', () => {
         return { type: 'cancel' };
       });
       await expect(makeFlow().open('google')).resolves.toEqual({ type: 'cancelled' });
+      expect(captureEvent).not.toHaveBeenCalled();
       expect(ios.Alert.alert).not.toHaveBeenCalled();
     } finally {
       vi.useRealTimers();

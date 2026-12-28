@@ -1,5 +1,6 @@
 import * as WebBrowser from 'expo-web-browser';
 import { retryInBrowser } from './browser_retry';
+import { reportSignInInterruption } from './sign_in_diagnostics';
 import { TokenError } from 'expo-auth-session';
 import { AccountProvider } from './account_auth_types';
 import { AccountAuthClient, AuthFlowError, CandidateTokenSet } from './auth_client';
@@ -22,23 +23,28 @@ export class NativeAuthFlow {
       const authorization = await this.authClient.prepareAuthorization(provider);
       await writePendingAuthTransaction(authorization.transaction);
       const startedAt = Date.now();
+      const useUniversalLinks = this.authClient.config.useUniversalLinkCallback;
       const result = await WebBrowser.openAuthSessionAsync(
         authorization.authorizationUrl,
         authorization.transaction.redirectUri,
-        {
-          preferUniversalLinks: this.authClient.config.useUniversalLinkCallback,
+        { preferUniversalLinks: useUniversalLinks }
+      ).catch((error) => {
+        if (useUniversalLinks) {
+          reportSignInInterruption(provider, Date.now() - startedAt, undefined, 'session_rejected');
         }
-      );
+        throw error;
+      });
 
       if (result.type === 'cancel' || result.type === 'dismiss') {
         // Expo 58 also reports iOS presentation failures as cancellation.
         // Offer a choice only when the session closed before normal interaction.
-        if (
-          this.authClient.config.useUniversalLinkCallback &&
-          result.type === 'cancel' &&
-          Date.now() - startedAt < 1000
-        ) {
-          const callbackUrl = await retryInBrowser(authorization);
+        const elapsedMs = Date.now() - startedAt;
+        if (useUniversalLinks && result.type === 'cancel' && elapsedMs < 1000) {
+          const callbackUrl = await retryInBrowser(
+            authorization,
+            elapsedMs,
+            'error' in result ? result.error : undefined
+          );
           if (callbackUrl) return { type: 'callback', callbackUrl };
         }
         await clearPendingAuthTransaction();
