@@ -112,10 +112,7 @@ export function useCurrentTrackNavigation() {
   return { actions, handleAction };
 }
 
-/**
- * Opens the playing track's Go To actions on a tap, so the title, artist and
- * venue lead where the More menu's Go To section does.
- */
+/** Tapping the artist or venue opens the Go To section of the More menu. */
 export function CurrentTrackNavigationMenu({ children }: { children: ReactNode }) {
   const { actions, handleAction } = useCurrentTrackNavigation();
   const androidMenuRef = useRef<MenuComponentRef>(null);

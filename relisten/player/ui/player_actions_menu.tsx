@@ -22,12 +22,12 @@ const PLAYLIST_ACTION_IDS = {
 } as const;
 const SUPPORTS_AUDIO_ADJUSTMENTS = audioAdjustmentNative.capabilities().supported;
 
-type PlayerActionId =
+export type PlayerActionId =
   | CurrentTrackNavigationActionId
   | typeof AUDIO_ADJUSTMENTS_ACTION_ID
   | (typeof PLAYLIST_ACTION_IDS)[keyof typeof PLAYLIST_ACTION_IDS];
 
-function usePlayerActions() {
+export function usePlayerActions() {
   const { actions: navigationActions, handleAction: handleNavigationAction } =
     useCurrentTrackNavigation();
   const player = useRelistenPlayer();

@@ -1,5 +1,5 @@
 import { trackTitle } from '@/relisten/util/track_title';
-import { TrackNotes } from '@/relisten/components/source/track_notes';
+import { TrackNotesPreview, PlayerTrackSheet } from './player_track_sheet';
 import {
   showVenueName,
   showVenueLocation,
@@ -43,7 +43,7 @@ import { tw } from '@/relisten/util/tw';
 import { Ionicons, MaterialCommunityIcons, MaterialIcons } from '@expo/vector-icons';
 import { router } from 'expo-router';
 import * as Haptics from 'expo-haptics';
-import { type ReactNode, type Ref } from 'react';
+import { type ReactNode, type Ref, useState } from 'react';
 import {
   Platform,
   TouchableOpacity,
@@ -171,6 +171,7 @@ function CurrentTrackInfo({ headingRef }: { headingRef?: Ref<ViewInstance> }) {
   const isAccessibilityLayout = fontScale >= 1.4;
 
   const shareTrack = useShareTrack();
+  const [showDetails, setShowDetails] = useState(false);
   const track = currentPlayerTrack?.sourceTrack;
   const artist = track?.artist;
   const show = track?.show;
@@ -191,11 +192,16 @@ function CurrentTrackInfo({ headingRef }: { headingRef?: Ref<ViewInstance> }) {
     .filter(Boolean)
     .join(', ');
 
+  // Shift the spare space above the title and icons. Their 44pt targets
+  // still end before the note starts.
+  const hasInlineNotes = !isAccessibilityLayout && title.notes.length > 0;
+  const alignWithTitle = hasInlineNotes && 'pt-4';
+
   const shareButton = (
     <TouchableOpacity
       accessibilityLabel={`Share ${playerTrackAccessibilityLabel(track)}`}
       accessibilityRole="button"
-      className="h-11 w-11 items-center justify-center"
+      className={tw('h-11 w-11 items-center justify-center', alignWithTitle)}
       onPress={() => void shareTrack(track)}
     >
       <MaterialIcons color="white" name={Platform.OS === 'ios' ? 'ios-share' : 'share'} size={21} />
@@ -212,7 +218,7 @@ function CurrentTrackInfo({ headingRef }: { headingRef?: Ref<ViewInstance> }) {
             accessible
             accessibilityLabel={`Actions for ${playerTrackAccessibilityLabel(track)}`}
             accessibilityRole="button"
-            className="h-11 w-11 translate-x-2 items-center justify-center"
+            className={tw('h-11 w-11 translate-x-2 items-center justify-center', alignWithTitle)}
             collapsable={false}
           >
             <Ionicons color="white" name="ellipsis-horizontal" size={22} />
@@ -222,19 +228,21 @@ function CurrentTrackInfo({ headingRef }: { headingRef?: Ref<ViewInstance> }) {
     </View>
   );
 
-  // VoiceOver reaches the same Go To actions through the More menu, so the
-  // heading keeps its own label rather than announcing a menu.
-  const trackDetails = (
-    <CurrentTrackNavigationMenu>
-      <View>
+  return (
+    <View className={tw('px-5', hasInlineNotes && '-mt-2')}>
+      <TouchableOpacity
+        ref={headingRef}
+        accessibilityRole="button"
+        accessibilityLabel={accessibilityLabel}
+        accessibilityHint="Opens track details and actions"
+        onPress={() => setShowDetails(true)}
+      >
         <View
-          ref={headingRef}
-          accessible
-          accessibilityLabel={accessibilityLabel}
-          accessibilityRole="header"
-          className={
-            isAccessibilityLayout ? 'min-w-0' : 'min-h-[44px] min-w-0 justify-center pr-28'
-          }
+          className={tw(
+            'min-w-0',
+            !isAccessibilityLayout && 'min-h-[44px] justify-center pr-28',
+            alignWithTitle
+          )}
         >
           <RelistenText
             className="text-2xl font-bold leading-tight"
@@ -243,31 +251,38 @@ function CurrentTrackInfo({ headingRef }: { headingRef?: Ref<ViewInstance> }) {
             {track.title}
           </RelistenText>
         </View>
-        <TrackNotes notes={title.notes} />
-        <RelistenText className="mt-1 text-lg" numberOfLines={fontScale < 1.4 ? 1 : undefined}>
-          {artist.name}
-          {isAccessibilityLayout ? ` · ${playerDisplayDate(show.displayDate)}` : ''}
-        </RelistenText>
-        {venueLabel ? (
+        {title.notes.length > 0 && <TrackNotesPreview text={title.notes.join('\n')} />}
+      </TouchableOpacity>
+      <CurrentTrackNavigationMenu>
+        <View>
           <RelistenText
-            className="mt-0.5 text-base text-gray-400"
-            numberOfLines={fontScale < 1.4 ? 1 : undefined}
+            className={title.notes.length ? 'text-lg' : 'mt-1 text-lg'}
+            numberOfLines={isAccessibilityLayout ? undefined : 1}
           >
-            {venueLabel}
+            {artist.name}
+            {isAccessibilityLayout ? ` · ${playerDisplayDate(show.displayDate)}` : ''}
           </RelistenText>
-        ) : null}
-      </View>
-    </CurrentTrackNavigationMenu>
-  );
-
-  // The buttons sit beside the title, outside the Go To menu, so tapping them
-  // opens their own action rather than that menu.
-  return (
-    <View className="px-5">
-      {trackDetails}
+          {venueLabel ? (
+            <RelistenText
+              className="mt-0.5 text-base text-gray-400"
+              numberOfLines={isAccessibilityLayout ? undefined : 1}
+            >
+              {venueLabel}
+            </RelistenText>
+          ) : null}
+        </View>
+      </CurrentTrackNavigationMenu>
       <View className={isAccessibilityLayout ? 'mt-2' : 'absolute right-5 top-0'}>
         {actionButtons}
       </View>
+      {showDetails && (
+        <PlayerTrackSheet
+          title={track.title}
+          notes={title.notes}
+          onShare={() => void shareTrack(track)}
+          onClose={() => setShowDetails(false)}
+        />
+      )}
     </View>
   );
 }
