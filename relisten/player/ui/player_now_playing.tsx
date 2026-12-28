@@ -1,5 +1,5 @@
 import { trackTitle } from '@/relisten/util/track_title';
-import { TrackNotesPreview, PlayerTrackSheet } from './player_track_sheet';
+import colors from 'tailwindcss/colors';
 import {
   showVenueName,
   showVenueLocation,
@@ -29,7 +29,10 @@ import {
   repeatStateOfSonos,
 } from '@/relisten/player/ui/repeat_control';
 import { PlayerAudioVisualizer } from '@/relisten/player/ui/player_audio_visualizer';
-import { CurrentTrackNavigationMenu } from '@/relisten/player/ui/current_track_navigation_menu';
+import {
+  CurrentTrackNavigationMenu,
+  useShowingTab,
+} from '@/relisten/player/ui/current_track_navigation_menu';
 import { PlayerActionsMenu } from '@/relisten/player/ui/player_actions_menu';
 import {
   playerDisplayDate,
@@ -165,13 +168,53 @@ function ShowIdentity({ visualizerActive, width }: { visualizerActive: boolean; 
   );
 }
 
+const previewStyle = { fontSize: 12.5 };
+
+function TrackNotesPreview({ text }: { text: string }) {
+  const [overflow, setOverflow] = useState(false);
+
+  return (
+    <View className="pb-3">
+      {/* iOS only reports visible lines. Measure a second line at the full row width. */}
+      <RelistenText
+        accessible={false}
+        importantForAccessibility="no-hide-descendants"
+        pointerEvents="none"
+        className="absolute inset-x-0 top-0 opacity-0"
+        style={previewStyle}
+        numberOfLines={2}
+        onTextLayout={({ nativeEvent }) => setOverflow(nativeEvent.lines.length > 1)}
+      >
+        {text}
+      </RelistenText>
+      <View className="justify-center">
+        <RelistenText
+          className={overflow ? 'mr-6 text-gray-400' : 'text-gray-400'}
+          style={previewStyle}
+          numberOfLines={1}
+        >
+          {text}
+        </RelistenText>
+        {overflow && (
+          <MaterialIcons
+            name="chevron-right"
+            size={18}
+            color={colors.gray[400]}
+            style={{ position: 'absolute', right: 0 }}
+          />
+        )}
+      </View>
+    </View>
+  );
+}
+
 function CurrentTrackInfo({ headingRef }: { headingRef?: Ref<ViewInstance> }) {
   const currentPlayerTrack = useRelistenPlayerCurrentTrack();
   const { fontScale } = useWindowDimensions();
   const isAccessibilityLayout = fontScale >= 1.4;
 
   const shareTrack = useShareTrack();
-  const [showDetails, setShowDetails] = useState(false);
+  const tab = useShowingTab();
   const track = currentPlayerTrack?.sourceTrack;
   const artist = track?.artist;
   const show = track?.show;
@@ -235,7 +278,7 @@ function CurrentTrackInfo({ headingRef }: { headingRef?: Ref<ViewInstance> }) {
         accessibilityRole="button"
         accessibilityLabel={accessibilityLabel}
         accessibilityHint="Opens track details and actions"
-        onPress={() => setShowDetails(true)}
+        onPress={() => router.push({ pathname: '/relisten/track-details', params: { tab } })}
       >
         <View
           className={tw(
@@ -275,14 +318,6 @@ function CurrentTrackInfo({ headingRef }: { headingRef?: Ref<ViewInstance> }) {
       <View className={isAccessibilityLayout ? 'mt-2' : 'absolute right-5 top-0'}>
         {actionButtons}
       </View>
-      {showDetails && (
-        <PlayerTrackSheet
-          title={track.title}
-          notes={title.notes}
-          onShare={() => void shareTrack(track)}
-          onClose={() => setShowDetails(false)}
-        />
-      )}
     </View>
   );
 }

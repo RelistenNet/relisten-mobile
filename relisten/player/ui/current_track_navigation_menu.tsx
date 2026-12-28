@@ -36,9 +36,10 @@ export type CurrentTrackNavigationActionId =
  * `[artistUuid]/venue/[venueUuid]`, which then opens with "(artists)" as the
  * artist.
  */
-function useShowingTab(): RelistenTabGroupSegment {
+export function useShowingTab(): RelistenTabGroupSegment {
   const segments: string[] = useSegments();
-  return segments.find(isRelistenTabGroupSegment) ?? '(artists)';
+  const groupSegment = useGroupSegment();
+  return segments.find(isRelistenTabGroupSegment) ?? groupSegment;
 }
 
 /**

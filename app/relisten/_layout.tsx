@@ -91,6 +91,7 @@ export default function TabLayout() {
         // Its own stack draws the header, so the sheet's stays hidden.
         options={{ ...sheetOptions([0.92]), headerShown: false }}
       />
+      <Stack.Screen name="track-details" options={sheetOptions([0.82, 0.96])} />
       <Stack.Screen name="play-on" options={sheetOptions([0.6, 0.92])} />
       <Stack.Screen
         name="audio-adjustments"
