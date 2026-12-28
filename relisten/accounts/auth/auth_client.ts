@@ -17,6 +17,7 @@ import {
   PendingAuthTransaction,
   RefreshTokenEnvelope,
 } from './account_auth_types';
+import { isIosBrowserReturn } from './ios_browser_return';
 import { authTransactionExpiry } from './pkce_transaction';
 import { AuthFlowError, normalizedIssuer, validateInitialIdToken } from './auth_validation';
 import { log } from '@/relisten/util/logging';
@@ -158,7 +159,10 @@ export class AccountAuthClient {
     callbackUrl: string,
     transaction: PendingAuthTransaction
   ): Promise<CandidateTokenSet> {
-    if (!callbackMatches(callbackUrl, transaction.redirectUri)) {
+    if (
+      !callbackMatches(callbackUrl, transaction.redirectUri) &&
+      !isIosBrowserReturn(callbackUrl, transaction.redirectUri)
+    ) {
       throw new AuthFlowError('The sign-in callback address is invalid.', 'callback_mismatch');
     }
 

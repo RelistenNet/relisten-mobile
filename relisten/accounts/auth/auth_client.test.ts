@@ -44,7 +44,7 @@ vi.mock('./pkce_transaction', () => ({
   authTransactionExpiry: (createdAt: Date) => new Date(createdAt.getTime() + 10 * 60 * 1000),
 }));
 
-import { refreshAsync, type TokenResponse } from 'expo-auth-session';
+import { exchangeCodeAsync, refreshAsync, type TokenResponse } from 'expo-auth-session';
 import { AccountAuthClient } from './auth_client';
 import { AccountProvider } from './account_auth_types';
 
@@ -124,5 +124,65 @@ describe('AccountAuthClient', () => {
     expect(authorization.transaction.redirectUri).toBe(
       'https://relisten.net/auth/mobile/ios/callback'
     );
+  });
+});
+
+describe('manual iOS browser return', () => {
+  it('redeems the returned code with the original HTTPS redirect and verifier', async () => {
+    const client = createClient();
+    const { transaction } = await client.prepareAuthorization('google');
+    const callback =
+      'net.relisten.mobile:/auth/mobile/ios/callback?state=' +
+      transaction.state +
+      '&extra=ignored&code=manual-code';
+    const identity = btoa(
+      JSON.stringify({
+        iss: transaction.issuer,
+        aud: transaction.clientId,
+        nonce: transaction.nonce,
+        exp: Math.floor(Date.now() / 1000) + 60,
+        sub: 'user_01hx3x56tafay8vvr14d2pf2db',
+      })
+    );
+    vi.mocked(exchangeCodeAsync).mockResolvedValueOnce({
+      idToken: 'header.' + identity + '.signature',
+      refreshToken: 'refresh',
+      accessToken: 'access',
+      expiresIn: 3600,
+      issuedAt: 100,
+    } as TokenResponse);
+    await expect(client.exchangeCallback(callback, transaction)).resolves.toMatchObject({
+      accessToken: 'access',
+    });
+    expect(exchangeCodeAsync).toHaveBeenCalledWith(
+      expect.objectContaining({
+        code: 'manual-code',
+        redirectUri: 'https://relisten.net/auth/mobile/ios/callback',
+        extraParams: { code_verifier: transaction.codeVerifier },
+      }),
+      expect.anything()
+    );
+  });
+
+  it('rejects unrelated links and mismatched state before exchange', async () => {
+    const client = createClient();
+    const { transaction } = await client.prepareAuthorization('apple');
+    const callback =
+      'net.relisten.mobile:/auth/mobile/ios/callback?code=test&state=' + transaction.state;
+    vi.mocked(exchangeCodeAsync).mockClear();
+    for (const url of [
+      callback.replace('net.relisten.mobile:', 'relisten:'),
+      callback.replace('/ios/', '/android/'),
+      callback.replace(transaction.state, 'unrelated'),
+    ]) {
+      await expect(client.exchangeCallback(url, transaction)).rejects.toThrow();
+    }
+    await expect(
+      client.exchangeCallback(callback, {
+        ...transaction,
+        redirectUri: 'https://relisten.net/auth/mobile/android/callback',
+      })
+    ).rejects.toThrow();
+    expect(exchangeCodeAsync).not.toHaveBeenCalled();
   });
 });

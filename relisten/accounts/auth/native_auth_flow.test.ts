@@ -55,7 +55,11 @@ describe('NativeAuthFlow', () => {
     return new NativeAuthFlow(authClient as never);
   }
 
-  it('offers a browser retry when iOS immediately cancels and accepts only the pending callback', async () => {
+  it.each([
+    'https://relisten.net/auth/mobile/ios/callback',
+    'net.relisten.mobile:/auth/mobile/ios/callback',
+  ])('accepts only the pending browser retry at %s', async (address) => {
+    captureEvent.mockClear();
     browser.openAuthSessionAsync.mockResolvedValue({
       type: 'cancel',
       error: 'ASWebAuthenticationSessionErrorDomain error 3. https://example.org/?code=secret',
@@ -64,11 +68,11 @@ describe('NativeAuthFlow', () => {
     const remove = vi.fn();
     ios.AppState.addEventListener.mockReturnValue({ remove });
     ios.Linking.addEventListener.mockReturnValue({ remove });
-    const callback = 'https://relisten.net/auth/mobile/ios/callback?code=test&state=test';
+    const callback = address + '?code=test&state=test';
     ios.Linking.openURL.mockImplementation(async () => {
       const receive = ios.Linking.addEventListener.mock.lastCall![1];
       receive({ url: callback.replace('state=test', 'state=old') });
-      receive({ url: callback.replace('relisten.net', 'example.org') });
+      receive({ url: callback.replace(address, 'https://example.org/auth/mobile/ios/callback') });
       receive({ url: callback });
     });
 

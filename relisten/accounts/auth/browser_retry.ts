@@ -1,5 +1,6 @@
 import { Alert, AppState, Linking } from 'react-native';
 import { AuthFlowError, type PreparedAuthorization } from './auth_client';
+import { isIosBrowserReturn } from './ios_browser_return';
 import { reportSignInInterruption } from './sign_in_diagnostics';
 
 function confirmBrowserRetry() {
@@ -58,7 +59,8 @@ async function openInBrowser({
   );
   const links = Linking.addEventListener('url', ({ url }) => {
     if (
-      url.startsWith(transaction.redirectUri + '?') &&
+      (url.startsWith(transaction.redirectUri + '?') ||
+        isIosBrowserReturn(url, transaction.redirectUri)) &&
       new URL(url).searchParams.get('state') === transaction.state
     ) {
       finish(url);
