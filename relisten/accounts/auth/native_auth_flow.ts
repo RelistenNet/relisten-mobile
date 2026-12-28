@@ -1,4 +1,5 @@
 import * as WebBrowser from 'expo-web-browser';
+import { retryInBrowser } from './browser_retry';
 import { TokenError } from 'expo-auth-session';
 import { AccountProvider } from './account_auth_types';
 import { AccountAuthClient, AuthFlowError, CandidateTokenSet } from './auth_client';
@@ -20,13 +21,26 @@ export class NativeAuthFlow {
     try {
       const authorization = await this.authClient.prepareAuthorization(provider);
       await writePendingAuthTransaction(authorization.transaction);
+      const startedAt = Date.now();
       const result = await WebBrowser.openAuthSessionAsync(
         authorization.authorizationUrl,
         authorization.transaction.redirectUri,
-        { preferUniversalLinks: this.authClient.config.useUniversalLinkCallback }
+        {
+          preferUniversalLinks: this.authClient.config.useUniversalLinkCallback,
+        }
       );
 
       if (result.type === 'cancel' || result.type === 'dismiss') {
+        // Expo 58 also reports iOS presentation failures as cancellation.
+        // Offer a choice only when the session closed before normal interaction.
+        if (
+          this.authClient.config.useUniversalLinkCallback &&
+          result.type === 'cancel' &&
+          Date.now() - startedAt < 1000
+        ) {
+          const callbackUrl = await retryInBrowser(authorization);
+          if (callbackUrl) return { type: 'callback', callbackUrl };
+        }
         await clearPendingAuthTransaction();
         return { type: 'cancelled' };
       }
