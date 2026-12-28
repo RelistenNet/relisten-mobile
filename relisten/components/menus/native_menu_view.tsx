@@ -56,6 +56,9 @@ function showMenu(menu: MenuComponentRef | null) {
 // Expo measures each Compose host before drawing, even for a closed menu. Keep the
 // trigger in the row's normal layout and mount just the open popup at its lower edge.
 function AndroidMenu({
+  accessibilityHint,
+  accessibilityLabel,
+  accessibilityRole = 'button',
   children,
   style,
   testID,
@@ -67,9 +70,12 @@ function AndroidMenu({
   const show = () => setOpen(true);
   return (
     <Pressable
+      accessible
+      accessibilityHint={accessibilityHint}
+      accessibilityLabel={accessibilityLabel}
+      accessibilityRole={accessibilityRole}
       style={style}
       testID={testID}
-      accessible={false}
       onPress={shouldOpenOnLongPress ? undefined : show}
       onLongPress={shouldOpenOnLongPress ? show : undefined}
     >
