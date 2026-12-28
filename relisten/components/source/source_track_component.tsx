@@ -89,10 +89,14 @@ export const SourceTrackComponent = ({
         <PressableView
           accessibilityRole={accessibilityRole}
           accessibilityState={accessibilityState}
-          className={tw('min-w-0 flex-row items-center self-stretch py-2 pr-1', {
-            'flex-1': !stacked,
-            'opacity-60': disabled,
-          })}
+          className={tw(
+            'min-w-0 flex-row items-center self-stretch pr-1',
+            notes.length ? 'pt-3 pb-1' : 'py-2',
+            {
+              'flex-1': !stacked,
+              'opacity-60': disabled,
+            }
+          )}
           onPress={() => onPress?.(sourceTrack)}
           onLongPress={onLongPress}
         >
