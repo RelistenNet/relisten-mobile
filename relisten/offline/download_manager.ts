@@ -64,53 +64,32 @@ export class DownloadManager {
       return;
     }
 
-    if (
-      sourceTrack.offlineInfo?.type === SourceTrackOfflineInfoType.StreamingCache &&
-      sourceTrack.offlineInfo.isPlayableOffline()
-    ) {
+    const existing = sourceTrack.offlineInfo;
+    if (existing?.type === SourceTrackOfflineInfoType.StreamingCache) {
       realm.write(() => {
-        sourceTrack.offlineInfo!.type = SourceTrackOfflineInfoType.UserInitiated;
+        existing.type = SourceTrackOfflineInfoType.UserInitiated;
       });
       return;
     }
 
-    if (sourceTrack.offlineInfo) {
-      if (sourceTrack.offlineInfo.type === SourceTrackOfflineInfoType.StreamingCache) {
-        // Upgrade streaming cache to user download
-        realm.write(() => {
-          sourceTrack.offlineInfo!.type = SourceTrackOfflineInfoType.UserInitiated;
-        });
+    // Bulk downloads include tracks that are already saved.
+    if (existing?.status === SourceTrackOfflineInfoStatus.Succeeded) return;
 
-        return;
-      } else if (sourceTrack.offlineInfo.status !== SourceTrackOfflineInfoStatus.Failed) {
-        logger.warn(
-          `Source track already has offline info; skipping... ${sourceTrack.offlineInfo.status}`
-        );
-      }
-    }
-
-    let offlineInfo: SourceTrackOfflineInfo | undefined = sourceTrack.offlineInfo;
-
-    if (!offlineInfo) {
+    const offlineInfo =
+      existing ??
       realm.write(() => {
-        offlineInfo = new SourceTrackOfflineInfo(realm!, {
+        const info = new SourceTrackOfflineInfo(realm!, {
           sourceTrackUuid: sourceTrack.uuid,
           queuedAt: new Date(),
           status: SourceTrackOfflineInfoStatus.Queued,
           type: SourceTrackOfflineInfoType.UserInitiated,
         });
-
-        sourceTrack.offlineInfo = offlineInfo;
+        sourceTrack.offlineInfo = info;
+        return info;
       });
 
-      this.emitRemainingDownloadsChanged();
-
-      // this.statsig.logEvent(trackDownloadQueuedEvent(sourceTrack));
-    } else if (offlineInfo.status !== SourceTrackOfflineInfoStatus.Succeeded) {
-      this.emitRemainingDownloadsChanged();
-    }
-
-    await this.maybeCreateDownloadTask(sourceTrack, offlineInfo!);
+    this.emitRemainingDownloadsChanged();
+    await this.maybeCreateDownloadTask(sourceTrack, offlineInfo);
   }
 
   markCachedFileAsAvailableOffline(sourceTrack: SourceTrack, totalBytes: number) {
