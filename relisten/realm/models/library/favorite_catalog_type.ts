@@ -1,5 +1,6 @@
 export const FAVORITE_TARGET_KINDS = [
   'artist',
+  'collection',
   'show',
   'source',
   'track',

@@ -1,3 +1,4 @@
+import { useCacheCollectionSummaries } from '@/relisten/realm/models/collection_repo';
 import { encodeUuidCatalogId } from '@/relisten/api/catalog/identity';
 import { Stack, useNavigation, useRouter } from 'expo-router';
 import type { BottomTabNavigationProp } from 'expo-router/js-tabs';
@@ -62,6 +63,7 @@ export function SearchTabScreen({
   });
   const { query, scope, artistFilter } = state.inputs;
 
+  useCacheCollectionSummaries(presentation.collections);
   const isLocal = presentation.catalog.kind === 'local';
   const local = useLocalSearchResults(query, {
     enabled: isLocal,

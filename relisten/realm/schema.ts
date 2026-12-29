@@ -1,6 +1,7 @@
 // Create a configuration object
 import { createRealmContext, Realm } from '@realm/react';
 import { Artist } from './models/artist';
+import { CachedCollection } from './models/collection';
 import { Year } from './models/year';
 import { Show } from './models/show';
 import { Venue } from './models/venue';
@@ -57,11 +58,11 @@ if (isVerboseProfileLoggingEnabled()) {
   Realm.setLogLevel('debug', 'Realm.Storage.Notification');
 }
 
-// Realm initializes the new embedded footnote list empty on existing tracks.
-export const REALM_SCHEMA_VERSION = 38;
+export const REALM_SCHEMA_VERSION = 39;
 
 export const REALM_SCHEMA = [
   Artist,
+  CachedCollection,
   Year,
   Show,
   Venue,

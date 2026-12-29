@@ -3,6 +3,8 @@ import { collectionTitle } from '@/relisten/components/collection_rows';
 import { Link } from 'expo-router';
 import { decodeUuidCatalogId } from '@/relisten/api/catalog/identity';
 import type { CollectionArtist, CollectionSummary } from '@/relisten/api/catalog/resources';
+import { FavoriteTargetButton } from '@/relisten/components/favorite_icon_button';
+import Flex from '@/relisten/components/flex';
 import { CatalogRowDetails } from '@/relisten/components/catalog_row_details';
 import Plur from '@/relisten/components/plur';
 import { SectionedListItem } from '@/relisten/components/sectioned_list_item';
@@ -28,12 +30,17 @@ export function CollectionLink({
       }}
     >
       <SectionedListItem>
-        <CatalogRowDetails
-          title={collectionTitle(collection)}
-          shows={collection.show_count}
-          popularity={popularity}
-          secondaryCount={<Plur word="artist" count={collection.artist_count} />}
-        />
+        <Flex cn="items-center" full>
+          <Flex column cn="flex-1 pr-3">
+            <CatalogRowDetails
+              title={collectionTitle(collection)}
+              shows={collection.show_count}
+              popularity={popularity}
+              secondaryCount={<Plur word="artist" count={collection.artist_count} />}
+            />
+          </Flex>
+          <FavoriteTargetButton targetKind="collection" catalogId={collection.id} />
+        </Flex>
       </SectionedListItem>
     </Link>
   );

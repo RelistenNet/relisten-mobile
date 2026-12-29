@@ -10,12 +10,14 @@ import {
 import { PopularityIndicator } from '@/relisten/components/popularity_indicator';
 import { Artist } from '@/relisten/realm/models/artist';
 import { ArtistMetadataSummary } from '@/relisten/realm/models/artist_repo';
-import { useArtistHasOfflineTracks } from '@/relisten/realm/root_services';
+import { CachedCollection } from '@/relisten/realm/models/collection';
+import { useQuery } from '@/relisten/realm/schema';
+import { useArtistHasOfflineTracks, useFavoriteCatalogUuids } from '@/relisten/realm/root_services';
 import { useGroupSegment } from '@/relisten/util/routes';
 import { Link } from 'expo-router';
 import React, { useMemo } from 'react';
 import { CollectionLink } from '@/relisten/pages/collections/collection_links';
-import { collectionRow, collectionsForArtistList, type ArtistList } from './collection_rows';
+import { type collectionRow, collectionSections, type ArtistList } from './collection_rows';
 import { useCollections } from '@/relisten/realm/models/collection_repo';
 import type { NetworkBackedResults } from '@/relisten/realm/network_backed_results';
 import { useFilters } from '@/relisten/components/filtering/filters';
@@ -69,9 +71,11 @@ export function useArtistList(
   list: ArtistList
 ) {
   const collections = useCollections();
-  const collectionRows = useMemo(
-    () => collectionsForArtistList(collections.data ?? [], list).map(collectionRow),
-    [collections.data, list]
+  const cached = useQuery(CachedCollection);
+  const favoriteCollectionIds = useFavoriteCatalogUuids('collection');
+  const { rows: collectionRows, favorites: favoriteCollections } = useMemo(
+    () => collectionSections(collections.data ?? [], cached, favoriteCollectionIds, list),
+    [collections.data, cached, favoriteCollectionIds, list]
   );
 
   // A missing or failed collections endpoint must not hide the artist list.
@@ -79,7 +83,7 @@ export function useArtistList(
     await Promise.all([artists.refresh(force), collections.refresh(force)]);
   };
 
-  return { ...artists, collectionRows, refresh };
+  return { ...artists, collectionRows, favoriteCollections, favoriteCollectionIds, refresh };
 }
 
 export function ArtistListItem({ item }: { item: ArtistListEntry }) {

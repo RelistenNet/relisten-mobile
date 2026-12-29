@@ -11,15 +11,20 @@ import {
   parseUuidTypedId,
 } from '@/relisten/util/typed_uuid_id';
 
-/** Props consumed by favorite controls; UUID-backed kinds use their local raw UUID. */
+/** Favorite controls use the same key as the local row. */
 export interface FavoriteCatalogTarget {
   targetKind: FavoriteTargetKind;
   catalogId: string;
 }
 
-export interface FavoriteTarget {
-  kind: FavoriteTargetKind;
+/** Incoming memberships can have kinds this build cannot create or display yet. */
+export interface StoredFavoriteTarget {
+  kind: string;
   id: string;
+}
+
+export interface FavoriteTarget extends StoredFavoriteTarget {
+  kind: FavoriteTargetKind;
 }
 
 export type V3FavoriteCatalogType =
@@ -66,14 +71,13 @@ export function favoriteTargetForCatalogUuid(
 }
 
 /**
- * Builds the durable favorite target for a UUID-backed catalog ID, or for an
- * ID that is already the target's own (a canonical song or venue, a playlist).
+ * Legacy Realm rows use raw UUIDs. Other favorites already use their public IDs.
  */
 export function favoriteTargetForCatalogId(
   kind: FavoriteTargetKind,
   catalogId: string
 ): FavoriteTarget {
-  if (isSelfIdentifiedKind(kind)) {
+  if (!isCatalogFavoriteTargetKind(kind)) {
     const target = { kind, id: catalogId };
     if (!isFavoriteTarget(target)) {
       throw new Error(`Expected a ${kind} ID.`);
@@ -93,7 +97,7 @@ export function favoriteTargetForCatalogReference(
   );
 }
 
-/** Returns null for song_/venue_/playlist_ targets, which aren't v3 catalog items, and malformed imported IDs. */
+/** Returns null for targets outside the v3 catalog and malformed imported IDs. */
 export function catalogReferenceForFavoriteTarget(
   target: FavoriteTarget
 ): V3FavoriteCatalogReference | null {
@@ -114,7 +118,7 @@ export function catalogReferenceForFavoriteTarget(
 
 /** Returns the ID used by the matching local Realm model without requiring v3 resolution. */
 export function catalogIdForFavoriteTarget(target: FavoriteTarget): string | null {
-  if (isSelfIdentifiedKind(target.kind)) {
+  if (!isCatalogFavoriteTargetKind(target.kind)) {
     return isFavoriteTarget(target) ? target.id : null;
   }
 
@@ -135,6 +139,9 @@ export function isFavoriteTarget(value: unknown): value is FavoriteTarget {
     return false;
   }
 
+  if (candidate.kind === 'collection') {
+    return isPostgresUuid(parseUuidTypedId(candidate.id, 'collection'));
+  }
   if (candidate.kind === 'playlist') {
     return isUuidV7TypedId(candidate.id, 'playlist');
   }
@@ -145,20 +152,12 @@ export function isFavoriteTarget(value: unknown): value is FavoriteTarget {
   return catalogReferenceForFavoriteTarget({ kind: candidate.kind, id: candidate.id }) !== null;
 }
 
-export function favoriteTargetKey(target: FavoriteTarget) {
-  return `${target.kind}:${target.id}`;
+export function favoriteTargetKey(target: StoredFavoriteTarget) {
+  return JSON.stringify([target.kind, target.id]);
 }
 
 function isCatalogFavoriteTargetKind(kind: FavoriteTargetKind): kind is CatalogFavoriteTargetKind {
   return Object.hasOwn(V3_TYPE_BY_TARGET_KIND, kind);
-}
-
-/**
- * Kinds whose target ID is the same ID the app stores locally: canonical
- * song_/venue_ IDs, and playlist_ IDs, which the app mints itself.
- */
-function isSelfIdentifiedKind(kind: FavoriteTargetKind): kind is 'song' | 'venue' | 'playlist' {
-  return kind === 'song' || kind === 'venue' || kind === 'playlist';
 }
 
 function isShortTargetId(value: string, expectedKind: 'song' | 'venue') {

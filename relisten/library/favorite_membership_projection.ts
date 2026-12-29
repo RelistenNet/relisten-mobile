@@ -3,7 +3,7 @@ import { CatalogIdentity, CatalogRedirect } from '@/relisten/realm/catalog_ident
 import { catalogIdForFavoriteTarget } from '@/relisten/library/favorite_catalog_target';
 import type { FavoriteAccountScopeSource } from '@/relisten/library/favorite_repository';
 import type { FavoriteTargetKind } from '@/relisten/realm/models/library/favorite_catalog_type';
-import { UserFavorite } from '@/relisten/realm/models/library/user_favorite';
+import { UserFavorite, isSupportedFavorite } from '@/relisten/realm/models/library/user_favorite';
 
 type Listener = () => void;
 
@@ -172,7 +172,11 @@ export class FavoriteMembershipProjection {
 
     const activeScopeId = this.accountScopeSource.capture().scopeId;
     for (const favorite of this.favorites) {
-      if (favorite.scopeId !== activeScopeId || !favorite.effectivePresent) {
+      if (
+        favorite.scopeId !== activeScopeId ||
+        !favorite.effectivePresent ||
+        !isSupportedFavorite(favorite)
+      ) {
         continue;
       }
 
@@ -199,8 +203,7 @@ export class FavoriteMembershipProjection {
       }
     }
 
-    // Only catalog kinds put shows and artists in My Library. A favorited
-    // playlist is in the sets above, for its heart, and nowhere else.
+    // Saving a playlist or collection never saves its contents.
     for (const showUuid of this.favoriteUuids('show')) {
       this.addLibraryShow(showUuid);
     }

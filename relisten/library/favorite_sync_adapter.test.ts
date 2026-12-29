@@ -262,6 +262,40 @@ describe('typed favorite sync adapter', () => {
       highestObservedLibraryRevision: 8,
     });
   });
+  it('retains unfamiliar memberships and their removals without sending mutations', () => {
+    const capture = scope.capture();
+    const target = { kind: 'setlist', id: 'opaque-future-id' };
+    const favorite_id = formatUuidTypedId('favorite', '01890a5d-ac96-774b-bcce-b302099a8061');
+    const time = '2026-11-17T08:00:00Z';
+    adapter.applySnapshot(capture, {
+      contract_version: 1,
+      library_revision: 8,
+      next_cursor: 'after-add',
+      favorites: [{ favorite_id, target, created_at: time, updated_at: time }],
+    });
+    expect(repository.favoriteForTarget(userA, target)?.effectivePresent).toBe(true);
+
+    adapter.applyChanges(capture, {
+      contract_version: 1,
+      library_revision: 9,
+      next_cursor: 'after-removal',
+      has_more: false,
+      changes: [
+        {
+          change_id: formatUuidTypedId('library_change', '01890a5d-ac96-774b-bcce-b302099a8079'),
+          change_type: 'favorite_removed',
+          changed_at: time,
+          revision: 9,
+          favorite_id,
+          target,
+        },
+      ],
+    });
+    expect(repository.favoriteForTarget(userA, target)?.effectivePresent).toBe(false);
+    expect(realm.objects(FavoriteSyncState)[0].libraryCursor).toBe('after-removal');
+    expect(adapter.prepareMutationBatch(capture, 100)).toBeUndefined();
+  });
+
   it('drops favorites a restored snapshot leaves out, even at a lower revision', () => {
     const favoriteId = formatUuidTypedId('favorite', '01890a5d-ac96-774b-bcce-b302099a8099');
     const item = {
