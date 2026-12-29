@@ -253,7 +253,7 @@ const ArtistsList = (props: ArtistsListProps) => {
 };
 
 function ArtistsRootPage() {
-  const results = useArtistList(useArtists());
+  const results = useArtistList(useArtists(), 'featured');
   const groupSegment = useGroupSegment();
   const { data: artists } = results;
   const downloadsCount = useRemainingDownloadsCount();

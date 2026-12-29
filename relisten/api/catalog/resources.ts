@@ -487,6 +487,7 @@ export interface CollectionSummary {
 }
 
 export interface CollectionResource extends CollectionSummary {
+  visibility?: 'featured' | 'listed' | 'search_only';
   slug: string;
   description: string;
   links?: { label: string; url: string }[];

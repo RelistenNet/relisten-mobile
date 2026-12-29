@@ -25,7 +25,7 @@ import {
 
 export default function Page() {
   const { search } = useLocalSearchParams();
-  const results = useArtistList(useAllArtists());
+  const results = useArtistList(useAllArtists(), 'all');
   const { collectionRows, data: artists } = results;
   const entries = useMemo(
     () => [{ data: [...collectionRows, ...artists] }],
