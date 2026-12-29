@@ -97,7 +97,7 @@ export function isLegacyDatabaseEmpty(legacyData: LegacyDatabaseContents) {
   );
 }
 
-const LEGACY_DB_PATH = new File(Paths.document, 'default.realm').uri;
+const legacyDatabase = new File(Paths.document, 'default.realm');
 
 // v6 could create a 16 KiB default.realm just by checking for a legacy library.
 // A file with favorites can be the same size, so verify that every table is empty.
@@ -108,14 +108,11 @@ function isEmptyV6Database(file: File) {
 
     const path = decodeURIComponent(new URL(file.uri).pathname);
     realm = new Realm({ path, readOnly: true });
-    const schema = realm.schema;
-    if (realm.schemaVersion !== 2 || !schema.some(({ name }) => name === 'FavoritedArtist')) {
-      return false;
-    }
-    for (const { name } of schema) {
-      if (realm.objects(name).length > 0) return false;
-    }
-    return true;
+    return (
+      realm.isEmpty &&
+      realm.schemaVersion === 2 &&
+      realm.schema.some(({ name }) => name === 'FavoritedArtist')
+    );
   } catch {
     // Older formats that cannot be opened locally still need the migration server.
     return false;
@@ -128,10 +125,7 @@ let legacyDatabaseAvailable: Promise<boolean> | undefined;
 
 export function legacyDatabaseExists() {
   legacyDatabaseAvailable ??= Promise.resolve()
-    .then(() => {
-      const file = new File(LEGACY_DB_PATH);
-      return file.exists && !isEmptyV6Database(file);
-    })
+    .then(() => legacyDatabase.exists && !isEmptyV6Database(legacyDatabase))
     .catch(() => false);
   return legacyDatabaseAvailable;
 }
@@ -142,7 +136,7 @@ async function readLegacyDatabaseContents(): Promise<LegacyDatabaseContents> {
   }
 
   const legacyClient = new LegacyApiClient();
-  const apiResponse = await legacyClient.uploadRealmDatabase(LEGACY_DB_PATH);
+  const apiResponse = await legacyClient.uploadRealmDatabase(legacyDatabase.uri);
 
   if (!apiResponse.success) {
     throw new Error('Legacy database migration was rejected');

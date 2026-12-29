@@ -1,73 +1,71 @@
-import { copyFileSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
+import Realm from 'realm';
 import { afterAll, afterEach, expect, it, vi } from 'vitest';
 
 const directory = mkdtempSync(join(tmpdir(), 'legacy library '));
-const database = join(directory, 'default.realm');
+const path = join(directory, 'default.realm');
 
-afterAll(() => rmSync(directory, { recursive: true, force: true }));
-
-afterEach(() => {
-  vi.unstubAllGlobals();
-  vi.resetModules();
-});
-
-vi.mock('@/relisten/util/logging', () => ({
-  log: { extend: () => ({ info: vi.fn(), error: vi.fn() }) },
-}));
 vi.mock('expo-file-system', () => ({
-  File: class extends Blob {
+  File: class extends globalThis.File {
     constructor() {
-      super([readFileSync(database)]);
+      super([readFileSync(path)], 'default.realm');
     }
-    uri = pathToFileURL(database).href;
-    name = 'default.realm';
+    uri = pathToFileURL(path).href;
     exists = true;
   },
   Directory: class {},
   Paths: { document: {}, info: () => ({ exists: false }) },
 }));
+vi.mock('@/relisten/util/logging', () => ({ log: { extend: () => ({ info: vi.fn() }) } }));
 
-// Created with build 6020's schema and Realm 12.14.2. Both files are 16 KiB.
-it('skips the empty v6 database before prompting or uploading', async () => {
-  copyFileSync(new URL('./fixtures/v6-empty.realm', import.meta.url), database);
-  const fetch = vi.fn();
-  vi.stubGlobal('fetch', fetch);
+afterEach(() => {
+  vi.resetModules();
+  vi.restoreAllMocks();
+  rmSync(path, { force: true });
+});
+afterAll(() => rmSync(directory, { recursive: true, force: true }));
+
+function createLegacyLibrary(artist?: string) {
+  const realm = new Realm({
+    path,
+    schemaVersion: 2,
+    schema: [{ name: 'FavoritedArtist', properties: { uuid: 'string' } }],
+  });
+  if (artist) realm.write(() => realm.create('FavoritedArtist', { uuid: artist }));
+  realm.close();
+}
+
+it('skips the empty library created by v6 before prompting or uploading', async () => {
+  createLegacyLibrary();
+  const upload = vi.spyOn(globalThis, 'fetch').mockResolvedValue(new Response());
   const { legacyDatabaseExists, loadLegacyDatabaseContents } = await import('./old_ios_schema');
   await expect(legacyDatabaseExists()).resolves.toBe(false);
   await expect(loadLegacyDatabaseContents()).rejects.toThrow();
-  expect(fetch).not.toHaveBeenCalled();
+  expect(upload).not.toHaveBeenCalled();
 });
 
-it('still offers migration when the local reader cannot open the file', async () => {
-  writeFileSync(database, new Uint8Array(16 * 1024));
+it('offers server migration if the local reader cannot open the database', async () => {
+  writeFileSync(path, new Uint8Array(16 * 1024));
   const { legacyDatabaseExists } = await import('./old_ios_schema');
   await expect(legacyDatabaseExists()).resolves.toBe(true);
 });
 
-it('keeps a rejected legacy import retryable instead of reporting an empty library', async () => {
-  copyFileSync(new URL('./fixtures/v6-favorite.realm', import.meta.url), database);
+it('lets a same-size library with a favorite retry a failed upload', async () => {
+  createLegacyLibrary('artist');
   const { loadLegacyDatabaseContents } = await import('./old_ios_schema');
-  const fetch = vi
-    .fn()
-    .mockResolvedValueOnce(
-      Response.json({ error: 'Unable to read database or unsupported version' }, { status: 400 })
-    )
-    .mockResolvedValueOnce(
-      Response.json({
-        success: true,
-        data: {
-          artistUuids: ['artist'],
-          trackUuids: [],
-          showUuids: [],
-          sources: [],
-          offlineTracksBySource: {},
-        },
-      })
-    );
-  vi.stubGlobal('fetch', fetch);
+  const data = {
+    artistUuids: ['artist'],
+    trackUuids: [],
+    showUuids: [],
+    sources: [],
+    offlineTracksBySource: {},
+  };
+  vi.spyOn(globalThis, 'fetch')
+    .mockResolvedValueOnce(new Response(null, { status: 400 }))
+    .mockResolvedValueOnce(Response.json({ success: true, data }));
   await expect(loadLegacyDatabaseContents()).rejects.toThrow('HTTP 400');
   await expect(loadLegacyDatabaseContents()).resolves.toMatchObject({ artistUuids: ['artist'] });
 });
