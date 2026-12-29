@@ -175,6 +175,13 @@ export class RelistenApiClient {
     return this.get<CollectionResource[]>('/collections', options);
   }
 
+  collectionBySlug(slug: string, options?: RelistenApiRequestOptions) {
+    return this.get<CollectionResource>(
+      `/collections/by-slug/${encodeURIComponent(slug)}`,
+      options
+    );
+  }
+
   private collectionPath(uuid: string) {
     return `/collections/${encodeUuidCatalogId(uuid, 'collection')}`;
   }
