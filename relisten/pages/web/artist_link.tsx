@@ -22,6 +22,31 @@ export default function ArtistLink({ slug, year, section }: Extract<WebRoute, { 
   }
 
   const artistUuid = artist.data.uuid;
+  if (section === 'today-in-history' || section === 'playlists') {
+    return (
+      <Redirect
+        withAnchor
+        href={{
+          pathname:
+            section === 'playlists'
+              ? '/relisten/tabs/(explore)/playlists/discover'
+              : '/relisten/tabs/(explore)/today',
+          params: { artistUuid, artistName: artist.data.name },
+        }}
+      />
+    );
+  }
+  if (section === 'recently-added') {
+    return (
+      <Redirect
+        withAnchor
+        href={{
+          pathname: '/relisten/tabs/(artists)/[artistUuid]/recent',
+          params: { artistUuid, tab: 'added' },
+        }}
+      />
+    );
+  }
   if (year) return <ArtistYear artistUuid={artistUuid} year={year} />;
 
   return (

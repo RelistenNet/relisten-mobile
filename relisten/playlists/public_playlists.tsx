@@ -34,9 +34,10 @@ export type PublicPlaylistSort = 'recent' | 'followers' | 'plays';
 
 export function publicPlaylistsPath(
   sort: PublicPlaylistSort,
-  { cursor, limit }: { cursor?: string; limit?: number } = {}
+  { cursor, limit, artist }: { cursor?: string; limit?: number; artist?: string } = {}
 ) {
   const params = new URLSearchParams({ sort });
+  if (artist) params.set('artist', artist);
   if (cursor) {
     params.set('cursor', cursor);
   }

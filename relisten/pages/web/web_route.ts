@@ -32,7 +32,14 @@ export type WebRoute =
       kind: 'artist';
       slug: string;
       year?: string;
-      section?: 'songs' | 'venues' | 'rated' | 'tours';
+      section?:
+        | 'songs'
+        | 'venues'
+        | 'rated'
+        | 'tours'
+        | 'recently-added'
+        | 'today-in-history'
+        | 'playlists';
     }
   | { kind: 'show'; slug: string; date: string; trackSlug?: string }
   | { kind: 'web' };
@@ -41,6 +48,9 @@ const web: WebRoute = { kind: 'web' };
 
 function artistSection(slug: string, section: string): WebRoute {
   switch (section) {
+    case 'playlists':
+    case 'recently-added':
+    case 'today-in-history':
     case 'songs':
     case 'venues':
     case 'tours':

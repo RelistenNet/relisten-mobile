@@ -253,6 +253,13 @@ export class RelistenApiClient {
     );
   }
 
+  recentlyAddedShows(artistUuid: string, options?: RelistenApiRequestOptions) {
+    return this.get<ShowSummaryResource[]>(
+      `${this.artistPath(artistUuid)}/shows/recently-added?limit=200&sort_by=created_at`,
+      options
+    );
+  }
+
   recentUpdatedShows(artistUuid: string, options?: RelistenApiRequestOptions) {
     return this.get<ShowSummaryResource[]>(
       `${this.artistPath(artistUuid)}/shows/recently-updated`,
