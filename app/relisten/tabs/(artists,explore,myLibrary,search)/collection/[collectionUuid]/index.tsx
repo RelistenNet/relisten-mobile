@@ -19,10 +19,8 @@ import { RelistenLink } from '@/relisten/components/relisten_link';
 import { RelistenText } from '@/relisten/components/relisten_text';
 import { SectionHeader } from '@/relisten/components/section_header';
 import { SectionedListItem } from '@/relisten/components/sectioned_list_item';
-import {
-  CollectionArtistLink,
-  collectionTitle,
-} from '@/relisten/pages/collections/collection_links';
+import { collectionTitle } from '@/relisten/components/collection_rows';
+import { CollectionArtistLink } from '@/relisten/pages/collections/collection_links';
 import { CollectionStatus } from '@/relisten/pages/collections/collection_status';
 import { useCollection } from '@/relisten/realm/models/collection_repo';
 import { useGroupSegment } from '@/relisten/util/routes';

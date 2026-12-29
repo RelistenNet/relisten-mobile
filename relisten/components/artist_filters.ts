@@ -1,7 +1,7 @@
 import { type BrowseOptions, sortByName } from './filtering/browse_sort';
 import { descending, nameChoices } from './filtering/catalog_sorts';
 import { nativeMenuIcons as icons } from './menus/native_menu_icons';
-import { popularSortValue } from '@/relisten/realm/models/popularity';
+import { popularSortValue, type PopularitySnapshot } from '@/relisten/realm/models/popularity';
 import { searchForSubstring } from '@/relisten/components/filtering/filters';
 import { Artist } from '@/relisten/realm/models/artist';
 import { Filter, SortDirection } from '@/relisten/components/filtering/filters';
@@ -34,7 +34,9 @@ export const artistBrowse: BrowseOptions<ArtistSortKey> = {
 };
 
 type ArtistSortFields = Pick<Artist, 'uuid' | 'name' | 'sortName' | 'showCount'> &
-  Partial<Pick<Artist, 'popularity' | 'sourceCount'>>;
+  Partial<Pick<Artist, 'sourceCount'>> & {
+    popularity?: PopularitySnapshot | null;
+  };
 
 const name = (artist: ArtistSortFields) => artist.sortName;
 

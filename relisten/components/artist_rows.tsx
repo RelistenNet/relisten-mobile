@@ -14,9 +14,8 @@ import { useArtistHasOfflineTracks } from '@/relisten/realm/root_services';
 import { useGroupSegment } from '@/relisten/util/routes';
 import { Link } from 'expo-router';
 import React, { useMemo } from 'react';
-import type { CollectionResource } from '@/relisten/api/catalog/resources';
-import { CollectionLink, collectionTitle } from '@/relisten/pages/collections/collection_links';
-import { collectionsForArtistList, type ArtistList } from './collection_visibility';
+import { CollectionLink } from '@/relisten/pages/collections/collection_links';
+import { collectionRow, collectionsForArtistList, type ArtistList } from './collection_rows';
 import { useCollections } from '@/relisten/realm/models/collection_repo';
 import type { NetworkBackedResults } from '@/relisten/realm/network_backed_results';
 import { useFilters } from '@/relisten/components/filtering/filters';
@@ -63,17 +62,6 @@ export const ArtistRow = React.forwardRef<
 
 ArtistRow.displayName = 'ArtistRow';
 
-function collectionRow(collection: CollectionResource) {
-  const name = collectionTitle(collection);
-  return {
-    uuid: collection.id,
-    name,
-    sortName: name,
-    showCount: collection.show_count,
-    collection,
-  };
-}
-
 export type ArtistListEntry = Artist | ReturnType<typeof collectionRow>;
 
 export function useArtistList(
@@ -98,15 +86,23 @@ export function ArtistListItem({ item }: { item: ArtistListEntry }) {
   const groupSegment = useGroupSegment();
   const { filters } = useFilters<ArtistSortKey, ArtistListEntry>();
 
+  const isTrendingSort = filters.some(
+    (filter) => filter.active && filter.persistenceKey === ArtistSortKey.Trending
+  );
+
   if ('collection' in item) {
-    return <CollectionLink collection={item.collection} />;
+    return (
+      <CollectionLink
+        collection={item.collection}
+        popularity={
+          <PopularityIndicator popularity={item.popularity} isTrendingSort={isTrendingSort} />
+        }
+      />
+    );
   }
 
   const offline = filters.some(
     (f) => f.active && f.persistenceKey === ArtistSortKey.PlayableOffline
-  );
-  const isTrendingSort = filters.some(
-    (filter) => filter.active && filter.persistenceKey === ArtistSortKey.Trending
   );
   const metadata: ArtistMetadataSummary = {
     shows: item.showCount,
