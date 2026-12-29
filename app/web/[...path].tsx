@@ -6,10 +6,13 @@ import ShowLink from '@/relisten/pages/web/show_link';
 import { webRoute } from '@/relisten/pages/web/web_route';
 
 export default function Page() {
-  const { path, ...query } = useLocalSearchParams<{ path: string[] }>();
-  const route = webRoute(path, Object.keys(query).length > 0);
+  const { path, q } = useLocalSearchParams<{ path: string[]; q?: string }>();
+  const route = webRoute(path);
   switch (route.kind) {
     case 'tab':
+      if (path[0] === 'search' && typeof q === 'string') {
+        return <Redirect withAnchor href={{ pathname: route.href, params: { q } }} />;
+      }
       return <Redirect withAnchor href={route.href} />;
     case 'artist':
       return <ArtistLink {...route} />;

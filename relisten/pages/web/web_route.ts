@@ -1,4 +1,6 @@
 const tabs = new Map([
+  ['about', '/relisten/tabs/(relisten)'],
+  ['app', '/relisten/tabs/(artists)'],
   ['account', '/relisten/tabs/(myLibrary)/account'],
   ['live', '/relisten/tabs/(explore)/live'],
   ['recently-played', '/relisten/tabs/(explore)/live'],
@@ -10,11 +12,9 @@ const tabs = new Map([
 // These web namespaces must never be interpreted as artist slugs. Android
 // accepts every relisten.net path, including pages excluded on iOS.
 const webOnly = new Set([
-  'about',
   'admin',
   'album-art',
   'api',
-  'app',
   'auth',
   'blog',
   'chat',
@@ -53,14 +53,19 @@ function artistSection(slug: string, section: string): WebRoute {
 }
 
 /** Match the public site before trying its ambiguous /slug/year and date routes. */
-export function webRoute(path: string[], hasQuery: boolean): WebRoute {
+export function webRoute(path: string[]): WebRoute {
   const [first, second, third, fourth, trackSlug] = path;
   const href = tabs.get(first);
-  if (href) return path.length === 1 && !hasQuery ? { kind: 'tab', href } : web;
+  if (href) return path.length === 1 ? { kind: 'tab', href } : web;
+  if ((first === 'embed' || first === 'embed-track') && (path.length === 5 || path.length === 6)) {
+    const target = webRoute(path.slice(1));
+    return target.kind === 'show' ? target : web;
+  }
   if (webOnly.has(first)) return web;
 
   if (first === 'collections') {
-    if (hasQuery || !(path.length === 2 || (path.length === 3 && third === 'artists'))) return web;
+    if (path.length === 1) return { kind: 'tab', href: '/relisten/tabs/(artists)/all' };
+    if (path.length !== 2 && !(path.length === 3 && third === 'artists')) return web;
     return { kind: 'collection', slug: second, artists: third === 'artists' };
   }
 
@@ -68,15 +73,17 @@ export function webRoute(path: string[], hasQuery: boolean): WebRoute {
     if (path.length === 4 && third === 'shows' && /^\d{4}-\d{2}-\d{2}$/.test(fourth)) {
       return { kind: 'show', slug: second, date: fourth };
     }
-    if (hasQuery) return web;
     if (path.length === 2) return { kind: 'artist', slug: second };
     return path.length === 3 ? artistSection(second, third) : web;
   }
 
   if (path.length === 1) return { kind: 'artist', slug: first };
+  if (path.length === 3 && /^\d{4}$/.test(second) && /^\d{1,2}$/.test(third)) {
+    return { kind: 'artist', slug: first, year: second };
+  }
   if (path.length === 2) {
     if (/^\d{4}$/.test(second)) return { kind: 'artist', slug: first, year: second };
-    return hasQuery ? web : artistSection(first, second);
+    return artistSection(first, second);
   }
   if (
     (path.length === 4 || path.length === 5) &&
