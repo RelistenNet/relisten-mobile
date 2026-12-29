@@ -1,9 +1,7 @@
 // JavaScript equivalent of OfflineSourceMetadata.swift for Realm
-import { log } from '@/relisten/util/logging';
+import Realm from 'realm';
 import { Directory, File, Paths } from 'expo-file-system';
 import { LegacyApiClient } from '@/relisten/api/legacy_client';
-
-const logger = log.extend('migration');
 
 export interface FavoritedSource {
   uuid: string;
@@ -99,109 +97,102 @@ export function isLegacyDatabaseEmpty(legacyData: LegacyDatabaseContents) {
   );
 }
 
-const LEGACY_DB_PATH = new File(Paths.document, 'default.realm').uri;
+const legacyDatabase = new File(Paths.document, 'default.realm');
 
-let legacyDatabaseExistsPromise: Promise<boolean> | undefined = undefined;
-
-export async function legacyDatabaseExists() {
-  if (legacyDatabaseExistsPromise) {
-    // only make the fs call one time
-    return legacyDatabaseExistsPromise;
-  }
-
-  const p = Promise.resolve()
-    .then(() => new File(LEGACY_DB_PATH).exists)
-    .catch(() => false);
-
-  legacyDatabaseExistsPromise = p;
-
-  return p;
-}
-
-async function _loadLegacyDatabaseContents(): Promise<LegacyDatabaseContents> {
+// v6 could create a 16 KiB default.realm just by checking for a legacy library.
+// A file with favorites can be the same size, so verify that every table is empty.
+function isEmptyV6Database(file: File) {
+  let realm: Realm | undefined;
   try {
-    if (!(await legacyDatabaseExists())) {
-      logger.info('No legacy database file found');
-      return getEmptyLegacyData();
-    }
+    if (file.size !== 16 * 1024) return false;
 
-    // Upload the database file directly using expo-file-system
-    const legacyClient = new LegacyApiClient();
-    const apiResponse = await legacyClient.uploadRealmDatabase(LEGACY_DB_PATH);
+    const path = decodeURIComponent(new URL(file.uri).pathname);
+    realm = new Realm({ path, readOnly: true });
+    return (
+      realm.isEmpty &&
+      realm.schemaVersion === 2 &&
+      realm.schema.some(({ name }) => name === 'FavoritedArtist')
+    );
+  } catch {
+    // Older formats that cannot be opened locally still need the migration server.
+    return false;
+  } finally {
+    realm?.close();
+  }
+}
 
-    if (!apiResponse.success) {
-      logger.error('Failed to upload legacy database to API');
-      return getEmptyLegacyData();
-    }
+let legacyDatabaseAvailable: Promise<boolean> | undefined;
 
-    // Get offline filenames from local directory (this is not handled by the API)
-    const legacyDir = new Directory(Paths.document, 'offline-mp3s');
-    const legacyDirInfo = Paths.info(legacyDir.uri);
-    let offlineFilenames: string[] = [];
+export function legacyDatabaseExists() {
+  legacyDatabaseAvailable ??= Promise.resolve()
+    .then(() => legacyDatabase.exists && !isEmptyV6Database(legacyDatabase))
+    .catch(() => false);
+  return legacyDatabaseAvailable;
+}
 
-    if (legacyDirInfo.exists && legacyDirInfo.isDirectory) {
-      offlineFilenames = legacyDir
-        .list()
-        .filter((entry): entry is File => entry instanceof File)
-        .map((entry) => entry.uri)
-        .sort();
-    }
+async function readLegacyDatabaseContents(): Promise<LegacyDatabaseContents> {
+  if (!(await legacyDatabaseExists())) {
+    throw new Error('Legacy database not found');
+  }
 
-    // Convert API response to our expected format
-    const sources: FavoritedSource[] = apiResponse.data.sources.map((s) => ({
-      uuid: s.uuid,
-      created_at: new Date(s.created_at),
-      artist_uuid: s.artist_uuid,
-      show_uuid: s.show_uuid,
-      show_date: new Date(s.show_date),
+  const legacyClient = new LegacyApiClient();
+  const apiResponse = await legacyClient.uploadRealmDatabase(legacyDatabase.uri);
+
+  if (!apiResponse.success) {
+    throw new Error('Legacy database migration was rejected');
+  }
+
+  // Get offline filenames from local directory (this is not handled by the API)
+  const legacyDir = new Directory(Paths.document, 'offline-mp3s');
+  const legacyDirInfo = Paths.info(legacyDir.uri);
+  let offlineFilenames: string[] = [];
+
+  if (legacyDirInfo.exists && legacyDirInfo.isDirectory) {
+    offlineFilenames = legacyDir
+      .list()
+      .filter((entry): entry is File => entry instanceof File)
+      .map((entry) => entry.uri)
+      .sort();
+  }
+
+  // Convert API response to our expected format
+  const sources: FavoritedSource[] = apiResponse.data.sources.map((s) => ({
+    uuid: s.uuid,
+    created_at: new Date(s.created_at),
+    artist_uuid: s.artist_uuid,
+    show_uuid: s.show_uuid,
+    show_date: new Date(s.show_date),
+  }));
+
+  const offlineTracksBySource: Record<string, ReadonlyArray<OfflineTrack>> = {};
+  for (const [sourceUuid, tracks] of Object.entries(apiResponse.data.offlineTracksBySource)) {
+    offlineTracksBySource[sourceUuid] = tracks.map((t) => ({
+      track_uuid: t.track_uuid,
+      artist_uuid: t.artist_uuid,
+      show_uuid: t.show_uuid,
+      source_uuid: t.source_uuid,
+      created_at: new Date(t.created_at),
+      state: t.state as OfflineTrackState,
+      file_size: t.file_size,
     }));
-
-    const offlineTracksBySource: Record<string, ReadonlyArray<OfflineTrack>> = {};
-    for (const [sourceUuid, tracks] of Object.entries(apiResponse.data.offlineTracksBySource)) {
-      offlineTracksBySource[sourceUuid] = tracks.map((t) => ({
-        track_uuid: t.track_uuid,
-        artist_uuid: t.artist_uuid,
-        show_uuid: t.show_uuid,
-        source_uuid: t.source_uuid,
-        created_at: new Date(t.created_at),
-        state: t.state as OfflineTrackState,
-        file_size: t.file_size,
-      }));
-    }
-
-    return {
-      trackUuids: apiResponse.data.trackUuids,
-      showUuids: apiResponse.data.showUuids,
-      sources: sources,
-      artistUuids: apiResponse.data.artistUuids,
-      offlineTracksBySource: offlineTracksBySource,
-      offlineFilenames: offlineFilenames,
-    };
-  } catch (e) {
-    logger.error(`Error loading legacy database: ${e}`);
-    return getEmptyLegacyData();
-  }
-}
-
-let loadLegacyDatabaseContentsPromise: Promise<LegacyDatabaseContents> | undefined = undefined;
-export async function loadLegacyDatabaseContents(): Promise<LegacyDatabaseContents> {
-  if (loadLegacyDatabaseContentsPromise) {
-    return loadLegacyDatabaseContentsPromise;
   }
 
-  const p = _loadLegacyDatabaseContents();
-  loadLegacyDatabaseContentsPromise = p;
-
-  return p;
-}
-
-function getEmptyLegacyData(): LegacyDatabaseContents {
   return {
-    trackUuids: [],
-    showUuids: [],
-    sources: [],
-    artistUuids: [],
-    offlineTracksBySource: {},
-    offlineFilenames: [],
+    trackUuids: apiResponse.data.trackUuids,
+    showUuids: apiResponse.data.showUuids,
+    sources: sources,
+    artistUuids: apiResponse.data.artistUuids,
+    offlineTracksBySource: offlineTracksBySource,
+    offlineFilenames: offlineFilenames,
   };
+}
+
+let legacyContents: Promise<LegacyDatabaseContents> | undefined;
+
+export function loadLegacyDatabaseContents(): Promise<LegacyDatabaseContents> {
+  legacyContents ??= readLegacyDatabaseContents().catch((error) => {
+    legacyContents = undefined;
+    throw error;
+  });
+  return legacyContents;
 }

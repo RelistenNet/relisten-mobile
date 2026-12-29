@@ -41,25 +41,19 @@ export class LegacyApiClient {
 
     logger.info(`POST ${uploadUrl}`);
 
-    try {
-      const databaseFile = new File(databaseFilePath);
-      const formData = new FormData();
-      formData.append('database', databaseFile, databaseFile.name);
+    const databaseFile = new File(databaseFilePath);
+    const formData = new FormData();
+    formData.append('database', databaseFile, databaseFile.name);
 
-      const response = await fetch(uploadUrl, {
-        method: 'POST',
-        body: formData,
-      });
+    const response = await fetch(uploadUrl, {
+      method: 'POST',
+      body: formData,
+    });
 
-      if (!response.ok) {
-        const body = await response.text();
-        throw new Error(`Upload failed with status ${response.status}: ${body}`);
-      }
-
-      return (await response.json()) as LegacyUpgradeResponse;
-    } catch (error) {
-      logger.error(`Failed to upload database: ${error}`);
-      throw error;
+    if (!response.ok) {
+      throw new Error(`Legacy database upload failed (HTTP ${response.status})`);
     }
+
+    return (await response.json()) as LegacyUpgradeResponse;
   }
 }

@@ -1,14 +1,13 @@
 import { playedSeconds, toClipTime } from '@/relisten/playlists/playlist_ranges';
 import { AppState } from 'react-native';
-import { useCallback, useEffect, useMemo, useRef } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   CastState,
   MediaQueueType,
   MediaRepeatMode,
   useCastState,
-  useMediaStatus,
+  MediaStatus,
   useRemoteMediaClient,
-  useStreamPosition,
 } from 'react-native-google-cast';
 import { RelistenPlayer } from '@/relisten/player/relisten_player';
 import { PlaybackSource, sharedStates } from '@/relisten/player/shared_state';
@@ -39,15 +38,21 @@ const castHoldsPlayer = () => sharedStates.playbackSource.lastState() === Playba
 export function useRelistenCastSession(player: RelistenPlayer) {
   const castState = useCastState();
   const client = useRemoteMediaClient();
-  const mediaStatus = useMediaStatus();
-  const filePosition = useStreamPosition(1);
+  const castDriver = useMemo(() => (client ? new CastPlaybackDriver(client) : undefined), [client]);
+  const [mediaStatus, setMediaStatus] = useState<MediaStatus | null>(null);
+  const [filePosition, setFilePosition] = useState<number | null>(null);
+  useEffect(() => {
+    setMediaStatus(null);
+    setFilePosition(null);
+    return castDriver?.subscribe(setMediaStatus, setFilePosition);
+  }, [castDriver]);
+
   // The receiver counts in the file; the player counts from a trimmed entry's start.
   const currentClip = castClipOf(mediaStatus?.mediaInfo?.customData);
   const streamPosition =
     filePosition == null ? filePosition : toClipTime(currentClip, filePosition);
 
   const isCasting = isConnected(castState) && !!client;
-  const castDriver = useMemo(() => (client ? new CastPlaybackDriver(client) : undefined), [client]);
 
   const wasCastingRef = useRef(false);
   /**
@@ -291,7 +296,7 @@ export function useRelistenCastSession(player: RelistenPlayer) {
     }
 
     isAdoptingCastSessionRef.current = false;
-    client?.requestStatus().then(() => {});
+    void castDriver.requestStatus();
     clearCastLoadTimeout();
     // Only fall back to loading the local queue if the user explicitly initiated
     // playback while casting (or was already playing when they hit Cast).
@@ -317,7 +322,6 @@ export function useRelistenCastSession(player: RelistenPlayer) {
     }, 1000) as unknown as number;
   }, [
     castDriver,
-    client,
     isCasting,
     mediaStatus,
     player,
@@ -453,15 +457,13 @@ export function useRelistenCastSession(player: RelistenPlayer) {
         return;
       }
 
-      if (isCastingRef.current && client) {
-        client.requestStatus().catch((error) => {
-          logger.debug('Failed to request Cast status on foreground', error);
-        });
+      if (isCastingRef.current && castDriver) {
+        void castDriver.requestStatus();
       }
     });
 
     return () => subscription.remove();
-  }, [clearDisconnectTimeout, client]);
+  }, [clearDisconnectTimeout, castDriver]);
 
   /**
    * Carries on with Cast's last track and position on the phone, playing if
