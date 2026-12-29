@@ -24,6 +24,7 @@ import type {
   TourResource,
   TourWithShowsResource,
   TrackResource,
+  VenueResource,
   VenueWithShowsResource,
   YearResource,
   YearWithShowsResource,
@@ -128,6 +129,10 @@ export class RelistenApiClient {
       `/source-tracks/${encodeUuidCatalogId(trackUuid, 'track')}`,
       options
     );
+  }
+
+  allVenues(options?: RelistenApiRequestOptions) {
+    return this.get<VenueResource[]>('/venues', options);
   }
 
   venues(artistUuid: string, options?: RelistenApiRequestOptions) {

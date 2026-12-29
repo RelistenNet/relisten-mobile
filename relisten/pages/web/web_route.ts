@@ -21,7 +21,6 @@ const webOnly = new Set([
   'embed-test',
   'embed-track',
   'privacy_policy.html',
-  'venues',
 ]);
 
 export type WebRoute =
@@ -86,11 +85,14 @@ export function webRoute(path: string[]): WebRoute {
     const target = webRoute(path.slice(1));
     return target.kind === 'show' ? target : web;
   }
-  if (first === 'venues' && path.length === 2) return { kind: 'venue', slug: second };
+  if (first === 'venues') {
+    if (path.length === 1) return { kind: 'tab', href: '/relisten/tabs/(explore)/venues' };
+    return path.length === 2 ? { kind: 'venue', slug: second } : web;
+  }
   if (webOnly.has(first)) return web;
 
   if (first === 'collections') {
-    if (path.length === 1) return { kind: 'tab', href: '/relisten/tabs/(artists)/all' };
+    if (path.length === 1) return { kind: 'tab', href: '/relisten/tabs/(explore)/collections' };
     if (path.length !== 2 && !(path.length === 3 && third === 'artists')) return web;
     return { kind: 'collection', slug: second, artists: third === 'artists' };
   }
