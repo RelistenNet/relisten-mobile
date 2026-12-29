@@ -39,7 +39,7 @@ export type PushShowOptions = (
  */
 export const DownloadedOnlyLinksContext = createContext(false);
 
-function showHref(
+export function showHref(
   userSettings: UserSettings,
   groupSegment: RelistenTabGroupSegment,
   {

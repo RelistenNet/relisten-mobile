@@ -8,10 +8,10 @@ import { AutoplayDeepLinkToTrackSetting } from '@/relisten/realm/models/user_set
 import { useUserSettings } from '@/relisten/realm/models/user_settings_repo';
 import { log } from '@/relisten/util/logging';
 import { useShouldMakeNetworkRequests } from '@/relisten/util/netinfo';
-import { usePushShowRespectingUserSettings } from '@/relisten/util/push_show';
+import { showHref } from '@/relisten/util/push_show';
 import { playbackOptions } from '@/relisten/util/track_link';
 import { useLocalSearchParams, useRouter, useIsFocused } from 'expo-router';
-import { useEffect, useEffectEvent, useState } from 'react';
+import { useEffect, useState } from 'react';
 
 const logger = log.extend('deep-links');
 
@@ -28,15 +28,12 @@ export default function ShowLink({
   const router = useRouter();
   const { apiClient } = useRelistenApi();
   const settings = useUserSettings();
-  const { pushShow } = usePushShowRespectingUserSettings();
   const realm = useRealm();
   const libraryIndex = useRootLibraryIndex();
   const api = useShouldMakeNetworkRequests() ? apiClient : null;
   const focused = useIsFocused();
   const [attempt, setAttempt] = useState(0);
   const [failed, setFailed] = useState(false);
-
-  const navigate = useEffectEvent(pushShow);
 
   useEffect(() => {
     if (!focused) return;
@@ -52,12 +49,10 @@ export default function ShowLink({
         const autoplay =
           settings.autoplayDeepLinkToTrackWithDefault() ===
           AutoplayDeepLinkToTrackSetting.PlayTrack;
-        router.replace('/relisten/tabs');
-        navigate({
-          ...show,
-          overrideGroupSegment: '(artists)',
-          ...playbackOptions(trackUuid, autoplay, t),
-        });
+        router.replace(
+          showHref(settings, '(artists)', { ...show, ...playbackOptions(trackUuid, autoplay, t) }),
+          { withAnchor: true }
+        );
       })
       .catch((error) => {
         if (signal.aborted) return;
