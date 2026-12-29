@@ -416,12 +416,15 @@ export function LegacyDataMigrationModal({
 
   const loadLegacyData = async () => {
     setLoadingLegacyData(true);
+    setMigrationProgress('');
     try {
       const data = await loadLegacyDatabaseContents();
       setLegacyData(data);
     } catch (error) {
       logger.error(`Failed to load legacy data: ${error}`);
-      setMigrationProgress(`Error loading legacy data. Please try again later.\n\nError: ${error}`);
+      setMigrationProgress(
+        'Unable to read your old library. Nothing was imported. Please try again later.'
+      );
     }
 
     setLoadingLegacyData(false);
