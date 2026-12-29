@@ -78,5 +78,10 @@ export default function Page() {
     settings,
   ]);
 
-  return <WebRewriteLoader retry={failed ? () => setAttempt((value) => value + 1) : undefined} />;
+  return (
+    <WebRewriteLoader
+      unavailable={failed ? 'Show unavailable' : undefined}
+      retry={() => setAttempt((value) => value + 1)}
+    />
+  );
 }

@@ -1,7 +1,7 @@
 import {
   Redirect,
   Unmatched,
-  useGlobalSearchParams,
+  useUnstableGlobalHref,
   usePathname,
   useRootNavigationState,
 } from 'expo-router';
@@ -11,7 +11,7 @@ const logger = log.extend('not-found');
 
 export default function Page() {
   const pathname = usePathname();
-  const globalSearchParams = useGlobalSearchParams();
+  const href = useUnstableGlobalHref();
   const rootNavigationState = useRootNavigationState();
 
   if (!rootNavigationState?.key) return null;
@@ -21,7 +21,7 @@ export default function Page() {
   if (artistSlug && artistSlug !== 'relisten' && artistSlug !== 'web') {
     // deep link from web
     logger.info(`redirecting to /web${pathname}`);
-    return <Redirect href={{ pathname: '/web' + pathname, params: globalSearchParams }} />;
+    return <Redirect href={`/web${href}`} />;
   }
 
   logger.error(`Totally unknown route: ${pathname}`);

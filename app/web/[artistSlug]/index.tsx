@@ -1,32 +1,51 @@
-import { useLocalSearchParams, useRouter } from 'expo-router';
-import { useArtistBySlug } from '@/relisten/realm/models/artist_repo';
-import { log } from '@/relisten/util/logging';
+import { Redirect, useLocalSearchParams } from 'expo-router';
 import { WebRewriteLoader } from '@/relisten/components/web_rewrite_loader';
-import { useEffect } from 'react';
+import { useArtistBySlug } from '@/relisten/realm/models/artist_repo';
+import { useYears } from '@/relisten/realm/models/year_repo';
 
-const logger = log.extend('deep-links');
+export default function ArtistPage({ year }: { year?: string }) {
+  const { artistSlug } = useLocalSearchParams<{ artistSlug: string }>();
+  const artist = useArtistBySlug(artistSlug);
 
-export default function Page() {
-  const { artistSlug } = useLocalSearchParams();
-  const router = useRouter();
+  if (!artist.data) {
+    return (
+      <WebRewriteLoader
+        unavailable={artist.isNetworkLoading ? undefined : 'Artist unavailable'}
+        retry={() => artist.refresh()}
+      />
+    );
+  }
 
-  const artist = useArtistBySlug(String(artistSlug));
+  const artistUuid = artist.data.uuid;
+  if (year) return <ArtistYear artistUuid={artistUuid} year={year} />;
 
-  useEffect(() => {
-    if (artist.data !== null) {
-      const newPath = '/relisten/tabs/(artists)/[artistUuid]/';
-      const params = { artistUuid: artist.data?.uuid };
-      logger.info(`redirecting to ${newPath} ${JSON.stringify(params)}`);
+  return (
+    <Redirect
+      withAnchor
+      href={{ pathname: '/relisten/tabs/(artists)/[artistUuid]/', params: { artistUuid } }}
+    />
+  );
+}
 
-      setTimeout(() => {
-        router.push({ pathname: '/relisten/tabs' });
+function ArtistYear({ artistUuid, year }: { artistUuid: string; year: string }) {
+  const years = useYears(artistUuid);
+  const match = years.data.find((row) => row.year === year);
+  if (!match) {
+    return (
+      <WebRewriteLoader
+        unavailable={years.isNetworkLoading ? undefined : 'Year unavailable'}
+        retry={() => years.refresh()}
+      />
+    );
+  }
 
-        setTimeout(() => {
-          router.push({ pathname: newPath, params });
-        }, 0);
-      }, 0);
-    }
-  }, [artist.data]);
-
-  return <WebRewriteLoader />;
+  return (
+    <Redirect
+      withAnchor
+      href={{
+        pathname: '/relisten/tabs/(artists)/[artistUuid]/year/[yearUuid]/',
+        params: { artistUuid, yearUuid: match.uuid },
+      }}
+    />
+  );
 }
