@@ -2,6 +2,7 @@ import { clipDuration, playedSeconds, toFileTime } from '@/relisten/playlists/pl
 import {
   default as GoogleCast,
   MediaPlayerState,
+  MediaStatus,
   MediaQueueData,
   MediaQueueItem,
   MediaQueueType,
@@ -127,6 +128,47 @@ export class CastPlaybackDriver implements PlaybackDriver {
   readonly keepsPlayedOrder = false;
 
   constructor(private client: RemoteMediaClient) {}
+
+  // The receiver can disconnect before a queued native read runs.
+  requestStatus() {
+    return this.client.requestStatus().catch((error) => {
+      logger.debug('Failed to request Cast status', error);
+    });
+  }
+
+  subscribe(
+    onStatus: (status: MediaStatus | null) => void,
+    onPosition: (seconds: number | null) => void
+  ) {
+    // A live update supersedes an outstanding initial read.
+    let pendingStatus = true;
+    let pendingPosition = true;
+    const status = this.client.onMediaStatusUpdated((value) => {
+      pendingStatus = false;
+      onStatus(value);
+    });
+    const position = this.client.onMediaProgressUpdated((value) => {
+      pendingPosition = false;
+      onPosition(value);
+    });
+    this.client.getMediaStatus().then(
+      (value) => {
+        if (pendingStatus) onStatus(value);
+      },
+      (error) => logger.debug('Failed to read Cast status', error)
+    );
+    this.client.getStreamPosition().then(
+      (value) => {
+        if (pendingPosition) onPosition(value);
+      },
+      (error) => logger.debug('Failed to read Cast position', error)
+    );
+    return () => {
+      pendingStatus = pendingPosition = false;
+      status.remove();
+      position.remove();
+    };
+  }
 
   private async handleCastError(action: string, error: unknown) {
     const message = error instanceof Error ? error.message : String(error);

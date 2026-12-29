@@ -156,7 +156,8 @@ function CastVolume() {
           maximumValue={1}
           onChange={(value) => {
             setVolume(value);
-            session.setVolume(value);
+            // Android returns a promise even though the Cast SDK declares void.
+            void Promise.resolve(session.setVolume(value)).catch(() => {});
           }}
         />
       }
