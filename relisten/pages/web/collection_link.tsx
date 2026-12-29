@@ -1,17 +1,16 @@
-import { Redirect, useLocalSearchParams } from 'expo-router';
+import { Redirect } from 'expo-router';
 import { useCallback } from 'react';
 import { decodeUuidCatalogId } from '@/relisten/api/catalog/identity';
 import type { RelistenApiClient } from '@/relisten/api/client';
 import { WebRewriteLoader } from '@/relisten/components/web_rewrite_loader';
 import { useNetworkOnlyResults } from '@/relisten/realm/network_backed_behavior_hooks';
 
-export default function CollectionPage({ artists = false }: { artists?: boolean }) {
-  const { collectionSlug } = useLocalSearchParams<{ collectionSlug: string }>();
+export default function CollectionLink({ slug, artists }: { slug: string; artists: boolean }) {
   const collection = useNetworkOnlyResults(
-    `collectionBySlug:${collectionSlug}`,
+    `collectionBySlug:${slug}`,
     useCallback(
-      (api: RelistenApiClient, force: boolean) => api.collectionBySlug(collectionSlug, { force }),
-      [collectionSlug]
+      (api: RelistenApiClient, force: boolean) => api.collectionBySlug(slug, { force }),
+      [slug]
     )
   );
 

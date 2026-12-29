@@ -1,3 +1,4 @@
+import type { WebRoute } from './web_route';
 import { useRelistenApi } from '@/relisten/api/context';
 import { WebRewriteLoader } from '@/relisten/components/web_rewrite_loader';
 import { useRootLibraryIndex } from '@/relisten/realm/root_services';
@@ -14,11 +15,12 @@ import { useEffect, useEffectEvent, useState } from 'react';
 
 const logger = log.extend('deep-links');
 
-export default function Page() {
+export default function ShowLink({
+  slug: artistSlug,
+  date,
+  trackSlug,
+}: Extract<WebRoute, { kind: 'show' }>) {
   const params = useLocalSearchParams();
-  const artistSlug = String(params.artistSlug);
-  const date = `${params.year}-${params.month}-${params.day}`;
-  const trackSlug = params.trackSlug?.toString();
   const source = params.source?.toString();
   const tid = params.tid?.toString();
   const t = params.t?.toString();

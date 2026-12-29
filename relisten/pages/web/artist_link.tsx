@@ -1,11 +1,11 @@
-import { Redirect, useLocalSearchParams } from 'expo-router';
+import type { WebRoute } from './web_route';
+import { Redirect } from 'expo-router';
 import { WebRewriteLoader } from '@/relisten/components/web_rewrite_loader';
 import { useArtistBySlug } from '@/relisten/realm/models/artist_repo';
 import { useYears } from '@/relisten/realm/models/year_repo';
 
-export default function ArtistPage({ year }: { year?: string }) {
-  const { artistSlug } = useLocalSearchParams<{ artistSlug: string }>();
-  const artist = useArtistBySlug(artistSlug);
+export default function ArtistLink({ slug, year, section }: Extract<WebRoute, { kind: 'artist' }>) {
+  const artist = useArtistBySlug(slug);
 
   if (!artist.data) {
     return (
@@ -22,7 +22,10 @@ export default function ArtistPage({ year }: { year?: string }) {
   return (
     <Redirect
       withAnchor
-      href={{ pathname: '/relisten/tabs/(artists)/[artistUuid]/', params: { artistUuid } }}
+      href={{
+        pathname: `/relisten/tabs/(artists)/[artistUuid]/${section ?? ''}`,
+        params: { artistUuid },
+      }}
     />
   );
 }

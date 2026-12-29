@@ -1,0 +1,95 @@
+const tabs = new Map([
+  ['account', '/relisten/tabs/(myLibrary)/account'],
+  ['live', '/relisten/tabs/(explore)/live'],
+  ['recently-played', '/relisten/tabs/(explore)/live'],
+  ['playlists', '/relisten/tabs/(explore)/playlists/discover'],
+  ['search', '/relisten/tabs/(search)'],
+  ['today', '/relisten/tabs/(explore)/today'],
+]);
+
+// These web namespaces must never be interpreted as artist slugs. Android
+// accepts every relisten.net path, including pages excluded on iOS.
+const webOnly = new Set([
+  'about',
+  'admin',
+  'album-art',
+  'api',
+  'app',
+  'auth',
+  'blog',
+  'chat',
+  'embed',
+  'embed-test',
+  'embed-track',
+  'privacy_policy.html',
+  'venues',
+]);
+
+export type WebRoute =
+  | { kind: 'tab'; href: string }
+  | { kind: 'collection'; slug: string; artists: boolean }
+  | {
+      kind: 'artist';
+      slug: string;
+      year?: string;
+      section?: 'songs' | 'venues' | 'rated' | 'tours';
+    }
+  | { kind: 'show'; slug: string; date: string; trackSlug?: string }
+  | { kind: 'web' };
+
+const web: WebRoute = { kind: 'web' };
+
+function artistSection(slug: string, section: string): WebRoute {
+  switch (section) {
+    case 'songs':
+    case 'venues':
+    case 'tours':
+      return { kind: 'artist', slug, section };
+    case 'top':
+      return { kind: 'artist', slug, section: 'rated' };
+    default:
+      return web;
+  }
+}
+
+/** Match the public site before trying its ambiguous /slug/year and date routes. */
+export function webRoute(path: string[], hasQuery: boolean): WebRoute {
+  const [first, second, third, fourth, trackSlug] = path;
+  const href = tabs.get(first);
+  if (href) return path.length === 1 && !hasQuery ? { kind: 'tab', href } : web;
+  if (webOnly.has(first)) return web;
+
+  if (first === 'collections') {
+    if (hasQuery || !(path.length === 2 || (path.length === 3 && third === 'artists'))) return web;
+    return { kind: 'collection', slug: second, artists: third === 'artists' };
+  }
+
+  if (first === 'artists') {
+    if (path.length === 4 && third === 'shows' && /^\d{4}-\d{2}-\d{2}$/.test(fourth)) {
+      return { kind: 'show', slug: second, date: fourth };
+    }
+    if (hasQuery) return web;
+    if (path.length === 2) return { kind: 'artist', slug: second };
+    return path.length === 3 ? artistSection(second, third) : web;
+  }
+
+  if (path.length === 1) return { kind: 'artist', slug: first };
+  if (path.length === 2) {
+    if (/^\d{4}$/.test(second)) return { kind: 'artist', slug: first, year: second };
+    return hasQuery ? web : artistSection(first, second);
+  }
+  if (
+    (path.length === 4 || path.length === 5) &&
+    /^\d{4}$/.test(second) &&
+    /^\d{1,2}$/.test(third) &&
+    /^\d{1,2}$/.test(fourth)
+  ) {
+    return {
+      kind: 'show',
+      slug: first,
+      date: `${second}-${third.padStart(2, '0')}-${fourth.padStart(2, '0')}`,
+      trackSlug,
+    };
+  }
+  return web;
+}
