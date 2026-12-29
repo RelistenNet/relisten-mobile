@@ -1,3 +1,5 @@
+import type { ReactNode } from 'react';
+import { collectionTitle } from '@/relisten/components/collection_rows';
 import { Link } from 'expo-router';
 import { decodeUuidCatalogId } from '@/relisten/api/catalog/identity';
 import type { CollectionArtist, CollectionSummary } from '@/relisten/api/catalog/resources';
@@ -6,15 +8,13 @@ import Plur from '@/relisten/components/plur';
 import { SectionedListItem } from '@/relisten/components/sectioned_list_item';
 import { useGroupSegment } from '@/relisten/util/routes';
 
-export function collectionTitle(collection: CollectionSummary) {
-  return `${collection.name} Collection`;
-}
-
 export function CollectionLink({
   collection,
+  popularity,
   onPress,
 }: {
   collection: CollectionSummary;
+  popularity?: ReactNode;
   onPress?: () => void;
 }) {
   const group = useGroupSegment();
@@ -31,6 +31,7 @@ export function CollectionLink({
         <CatalogRowDetails
           title={collectionTitle(collection)}
           shows={collection.show_count}
+          popularity={popularity}
           secondaryCount={<Plur word="artist" count={collection.artist_count} />}
         />
       </SectionedListItem>
