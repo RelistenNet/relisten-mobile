@@ -16,7 +16,7 @@ import type {
 
 export type ResolvedFavoriteKind = FavoriteTargetKind;
 
-/** `legacy_slug` looks an artist up by its slug, as web links name it. */
+/** `legacy_slug` resolves public web slugs. Songs and tours require an artist ID. */
 export type CatalogReferenceScheme = 'v4' | 'legacy_integer' | 'legacy_slug';
 
 export interface CatalogReferenceRequest {

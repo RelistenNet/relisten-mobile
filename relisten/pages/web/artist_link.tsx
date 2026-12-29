@@ -1,3 +1,4 @@
+import { CatalogLink } from './catalog_link';
 import CollectionLink from './collection_link';
 import type { WebRoute } from './web_route';
 import { Redirect } from 'expo-router';
@@ -5,7 +6,12 @@ import { WebRewriteLoader } from '@/relisten/components/web_rewrite_loader';
 import { useArtistBySlug } from '@/relisten/realm/models/artist_repo';
 import { useYears } from '@/relisten/realm/models/year_repo';
 
-export default function ArtistLink({ slug, year, section }: Extract<WebRoute, { kind: 'artist' }>) {
+export default function ArtistLink({
+  slug,
+  year,
+  section,
+  detail,
+}: Extract<WebRoute, { kind: 'artist' }>) {
   const artist = useArtistBySlug(slug);
 
   if (!artist.data) {
@@ -22,6 +28,9 @@ export default function ArtistLink({ slug, year, section }: Extract<WebRoute, { 
   }
 
   const artistUuid = artist.data.uuid;
+  if (detail && (section === 'songs' || section === 'venues' || section === 'tours')) {
+    return <CatalogLink section={section} artistUuid={artistUuid} slug={detail} />;
+  }
   if (section === 'today-in-history' || section === 'playlists') {
     return (
       <Redirect

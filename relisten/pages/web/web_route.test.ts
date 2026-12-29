@@ -46,15 +46,22 @@ describe('Relisten web links', () => {
     });
   });
 
-  it.each([
-    'venues/red-rocks',
-    'artists/phish/songs/ghost',
-    'playlists/abc/edit',
-    'blog/post',
-    'unknown/path/with/many/segments',
-  ])('offers the browser for /%s instead of attempting a catalog lookup', (path) => {
-    expect(webRoute(path.split('/'))).toEqual({ kind: 'web' });
+  it('keeps the artist context on venue links', () => {
+    expect(webRoute(['venues', 'red-rocks'])).toEqual({ kind: 'venue', slug: 'red-rocks' });
+    expect(webRoute(['artists', 'phish', 'venues', 'red-rocks'])).toEqual({
+      kind: 'artist',
+      slug: 'phish',
+      section: 'venues',
+      detail: 'red-rocks',
+    });
   });
+
+  it.each(['playlists/abc/edit', 'blog/post', 'unknown/path/with/many/segments'])(
+    'offers the browser for /%s instead of attempting a catalog lookup',
+    (path) => {
+      expect(webRoute(path.split('/'))).toEqual({ kind: 'web' });
+    }
+  );
 
   it('opens a month in its year and embedded shows on the same date', () => {
     expect(webRoute(['phish', '2024', '12'])).toEqual({

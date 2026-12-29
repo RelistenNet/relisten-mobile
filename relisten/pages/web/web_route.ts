@@ -26,12 +26,14 @@ const webOnly = new Set([
 
 export type WebRoute =
   | { kind: 'tab'; href: string }
+  | { kind: 'venue'; slug: string }
   | { kind: 'playlist'; playlistId: string; edit: boolean }
   | { kind: 'collection'; slug: string; artists: boolean }
   | {
       kind: 'artist';
       slug: string;
       year?: string;
+      detail?: string;
       section?:
         | 'songs'
         | 'venues'
@@ -84,6 +86,7 @@ export function webRoute(path: string[]): WebRoute {
     const target = webRoute(path.slice(1));
     return target.kind === 'show' ? target : web;
   }
+  if (first === 'venues' && path.length === 2) return { kind: 'venue', slug: second };
   if (webOnly.has(first)) return web;
 
   if (first === 'collections') {
@@ -93,6 +96,9 @@ export function webRoute(path: string[]): WebRoute {
   }
 
   if (first === 'artists') {
+    if (path.length === 4 && (third === 'songs' || third === 'venues' || third === 'tours')) {
+      return { kind: 'artist', slug: second, section: third, detail: fourth };
+    }
     if (path.length === 4 && third === 'shows' && /^\d{4}-\d{2}-\d{2}$/.test(fourth)) {
       return { kind: 'show', slug: second, date: fourth };
     }

@@ -1,5 +1,6 @@
 import { Redirect, useLocalSearchParams } from 'expo-router';
 import { WebRewriteLoader } from '@/relisten/components/web_rewrite_loader';
+import { CatalogLink } from '@/relisten/pages/web/catalog_link';
 import ArtistLink from '@/relisten/pages/web/artist_link';
 import CollectionLink from '@/relisten/pages/web/collection_link';
 import ShowLink from '@/relisten/pages/web/show_link';
@@ -24,6 +25,8 @@ export default function Page() {
           }}
         />
       );
+    case 'venue':
+      return <CatalogLink section="venues" slug={route.slug} />;
     case 'artist':
       return <ArtistLink {...route} />;
     case 'collection':
