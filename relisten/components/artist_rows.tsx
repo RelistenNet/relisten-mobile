@@ -16,6 +16,7 @@ import { Link } from 'expo-router';
 import React, { useMemo } from 'react';
 import type { CollectionResource } from '@/relisten/api/catalog/resources';
 import { CollectionLink, collectionTitle } from '@/relisten/pages/collections/collection_links';
+import { collectionsForArtistList, type ArtistList } from './collection_visibility';
 import { useCollections } from '@/relisten/realm/models/collection_repo';
 import type { NetworkBackedResults } from '@/relisten/realm/network_backed_results';
 import { useFilters } from '@/relisten/components/filtering/filters';
@@ -75,11 +76,14 @@ function collectionRow(collection: CollectionResource) {
 
 export type ArtistListEntry = Artist | ReturnType<typeof collectionRow>;
 
-export function useArtistList(artists: NetworkBackedResults<Realm.Results<Artist>>) {
+export function useArtistList(
+  artists: NetworkBackedResults<Realm.Results<Artist>>,
+  list: ArtistList
+) {
   const collections = useCollections();
   const collectionRows = useMemo(
-    () => collections.data?.map(collectionRow) ?? [],
-    [collections.data]
+    () => collectionsForArtistList(collections.data ?? [], list).map(collectionRow),
+    [collections.data, list]
   );
 
   // A missing or failed collections endpoint must not hide the artist list.
