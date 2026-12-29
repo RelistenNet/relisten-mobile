@@ -21,6 +21,7 @@ export default function ShowLink({
   trackSlug,
 }: Extract<WebRoute, { kind: 'show' }>) {
   const params = useLocalSearchParams();
+  const show = params.show?.toString();
   const source = params.source?.toString();
   const tid = params.tid?.toString();
   const t = params.t?.toString();
@@ -42,7 +43,7 @@ export default function ShowLink({
     const controller = new AbortController();
     const { signal } = controller;
     setFailed(false);
-    const link = { artistSlug, date, trackSlug, source, tid };
+    const link = { artistSlug, date, trackSlug, show, source, tid };
     void openTrackLink(realm, api, link, { libraryIndex, signal })
       .then((target) => {
         if (signal.aborted) return;
@@ -71,6 +72,7 @@ export default function ShowLink({
     artistSlug,
     date,
     trackSlug,
+    show,
     source,
     tid,
     t,

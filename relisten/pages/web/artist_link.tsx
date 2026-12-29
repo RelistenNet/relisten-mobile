@@ -1,3 +1,4 @@
+import CollectionLink from './collection_link';
 import type { WebRoute } from './web_route';
 import { Redirect } from 'expo-router';
 import { WebRewriteLoader } from '@/relisten/components/web_rewrite_loader';
@@ -8,6 +9,10 @@ export default function ArtistLink({ slug, year, section }: Extract<WebRoute, { 
   const artist = useArtistBySlug(slug);
 
   if (!artist.data) {
+    // Bare slugs are shared. As on web, an artist wins a name collision.
+    if (!section && !artist.isNetworkLoading && !artist.errors) {
+      return <CollectionLink slug={slug} year={year} />;
+    }
     return (
       <WebRewriteLoader
         unavailable={artist.isNetworkLoading ? undefined : 'Artist unavailable'}
