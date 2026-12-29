@@ -1,4 +1,5 @@
 // JavaScript equivalent of OfflineSourceMetadata.swift for Realm
+import Realm from 'realm';
 import { Directory, File, Paths } from 'expo-file-system';
 import { LegacyApiClient } from '@/relisten/api/legacy_client';
 
@@ -98,21 +99,41 @@ export function isLegacyDatabaseEmpty(legacyData: LegacyDatabaseContents) {
 
 const LEGACY_DB_PATH = new File(Paths.document, 'default.realm').uri;
 
-let legacyDatabaseExistsPromise: Promise<boolean> | undefined = undefined;
+// v6 could create a 16 KiB default.realm just by checking for a legacy library.
+// A file with favorites can be the same size, so verify that every table is empty.
+function isEmptyV6Database(file: File) {
+  let realm: Realm | undefined;
+  try {
+    if (file.size !== 16 * 1024) return false;
 
-export async function legacyDatabaseExists() {
-  if (legacyDatabaseExistsPromise) {
-    // only make the fs call one time
-    return legacyDatabaseExistsPromise;
+    const path = decodeURIComponent(new URL(file.uri).pathname);
+    realm = new Realm({ path, readOnly: true });
+    const schema = realm.schema;
+    if (realm.schemaVersion !== 2 || !schema.some(({ name }) => name === 'FavoritedArtist')) {
+      return false;
+    }
+    for (const { name } of schema) {
+      if (realm.objects(name).length > 0) return false;
+    }
+    return true;
+  } catch {
+    // Older formats that cannot be opened locally still need the migration server.
+    return false;
+  } finally {
+    realm?.close();
   }
+}
 
-  const p = Promise.resolve()
-    .then(() => new File(LEGACY_DB_PATH).exists)
+let legacyDatabaseAvailable: Promise<boolean> | undefined;
+
+export function legacyDatabaseExists() {
+  legacyDatabaseAvailable ??= Promise.resolve()
+    .then(() => {
+      const file = new File(LEGACY_DB_PATH);
+      return file.exists && !isEmptyV6Database(file);
+    })
     .catch(() => false);
-
-  legacyDatabaseExistsPromise = p;
-
-  return p;
+  return legacyDatabaseAvailable;
 }
 
 async function readLegacyDatabaseContents(): Promise<LegacyDatabaseContents> {
