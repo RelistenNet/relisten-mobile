@@ -14,6 +14,16 @@ export default function Page() {
         return <Redirect withAnchor href={{ pathname: route.href, params: { q } }} />;
       }
       return <Redirect withAnchor href={route.href} />;
+    case 'playlist':
+      return (
+        <Redirect
+          withAnchor
+          href={{
+            pathname: '/relisten/tabs/(myLibrary)/playlists/[playlistId]',
+            params: { playlistId: route.playlistId, edit: route.edit ? '1' : undefined },
+          }}
+        />
+      );
     case 'artist':
       return <ArtistLink {...route} />;
     case 'collection':

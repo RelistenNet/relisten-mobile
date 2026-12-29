@@ -32,10 +32,23 @@ describe('Relisten web links', () => {
     });
   });
 
+  it('opens the editor only for an explicit edit link', () => {
+    const playlistId = 'playlist_01jq1htwqjecy9h1r001dc4zmk';
+    expect(webRoute(['playlists', playlistId, 'edit'])).toEqual({
+      kind: 'playlist',
+      playlistId,
+      edit: true,
+    });
+    expect(webRoute(['playlists', playlistId, 'preview'])).toEqual({
+      kind: 'playlist',
+      playlistId,
+      edit: false,
+    });
+  });
+
   it.each([
     'venues/red-rocks',
     'artists/phish/songs/ghost',
-    'playlists/new',
     'playlists/abc/edit',
     'blog/post',
     'unknown/path/with/many/segments',

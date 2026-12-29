@@ -4,7 +4,6 @@ const tabs = new Map([
   ['account', '/relisten/tabs/(myLibrary)/account'],
   ['live', '/relisten/tabs/(explore)/live'],
   ['recently-played', '/relisten/tabs/(explore)/live'],
-  ['playlists', '/relisten/tabs/(explore)/playlists/discover'],
   ['search', '/relisten/tabs/(search)'],
   ['today', '/relisten/tabs/(explore)/today'],
 ]);
@@ -27,6 +26,7 @@ const webOnly = new Set([
 
 export type WebRoute =
   | { kind: 'tab'; href: string }
+  | { kind: 'playlist'; playlistId: string; edit: boolean }
   | { kind: 'collection'; slug: string; artists: boolean }
   | {
       kind: 'artist';
@@ -65,6 +65,19 @@ function artistSection(slug: string, section: string): WebRoute {
 /** Match the public site before trying its ambiguous /slug/year and date routes. */
 export function webRoute(path: string[]): WebRoute {
   const [first, second, third, fourth, trackSlug] = path;
+  if (first === 'playlists') {
+    if (path.length === 1)
+      return { kind: 'tab', href: '/relisten/tabs/(explore)/playlists/discover' };
+    if (path.length === 2 && second === 'new')
+      return { kind: 'tab', href: '/relisten/add-to-playlist' };
+    if (
+      /^playlist_[0-9a-z]{26}$/.test(second) &&
+      (path.length === 2 || (path.length === 3 && (third === 'edit' || third === 'preview')))
+    ) {
+      return { kind: 'playlist', playlistId: second, edit: third === 'edit' };
+    }
+    return web;
+  }
   const href = tabs.get(first);
   if (href) return path.length === 1 ? { kind: 'tab', href } : web;
   if ((first === 'embed' || first === 'embed-track') && (path.length === 5 || path.length === 6)) {
