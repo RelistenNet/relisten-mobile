@@ -137,7 +137,7 @@ describe('typed favorite sync contract', () => {
     ).not.toThrow();
   });
 
-  it('skips favorite kinds it does not know, and still refuses a malformed known kind', () => {
+  it('accepts favorite kinds it does not know, and still refuses a malformed known kind', () => {
     const newKind = { kind: 'setlist', id: 'setlist_01m7rkvwv4e5jbjvat8pr001qq' };
     const snapshot = (favoriteTarget: unknown) => ({
       contract_version: 1 as const,
@@ -155,6 +155,10 @@ describe('typed favorite sync contract', () => {
     });
 
     expect(() => validateFavoriteSnapshot(snapshot(newKind))).not.toThrow();
+    expect(() => validateFavoriteSnapshot(snapshot({ ...newKind, id: '' }))).toThrow();
+    expect(() =>
+      validateFavoriteSnapshot(snapshot({ kind: 'collection', id: target.id }))
+    ).toThrow();
     expect(() =>
       validateFavoriteChanges({
         contract_version: 1,
@@ -168,7 +172,7 @@ describe('typed favorite sync contract', () => {
             revision: 4,
             change_type: 'favorite_added',
             favorite_id: favoriteId,
-            target: newKind as typeof target,
+            target: newKind,
             changed_at: '2026-11-17T08:00:00Z',
           },
         ],

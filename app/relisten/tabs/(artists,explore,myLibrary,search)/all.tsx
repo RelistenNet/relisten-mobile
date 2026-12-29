@@ -26,7 +26,7 @@ import {
 export default function Page() {
   const { search } = useLocalSearchParams();
   const results = useArtistList(useAllArtists(), 'all');
-  const { collectionRows, data: artists } = results;
+  const { collectionRows, favoriteCollectionIds, data: artists } = results;
   const entries = useMemo(
     () => [{ data: [...collectionRows, ...artists] }],
     [collectionRows, artists]
@@ -38,7 +38,7 @@ export default function Page() {
       persistenceKey: ArtistSortKey.Library,
       title: 'My Library',
       active: false,
-      filter: (row) => library.has(row.uuid),
+      filter: (row) => ('collection' in row ? favoriteCollectionIds : library).has(row.uuid),
     },
     {
       persistenceKey: ArtistSortKey.PlayableOffline,

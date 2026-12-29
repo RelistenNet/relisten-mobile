@@ -30,13 +30,15 @@ function SignInPrompt() {
   const playlists = usePlaylists();
   const shows = useLibraryShowCatalogUuids();
   const artists = useFavoriteCatalogUuids('artist');
+  const collections = useFavoriteCatalogUuids('collection');
   const [dismissed, setDismissed] = useState<boolean | undefined>(undefined);
 
   useEffect(() => {
     void AsyncStorage.getItem(DISMISSED_KEY).then((value) => setDismissed(value !== null));
   }, []);
 
-  const hasLibrary = playlists.length > 0 || shows.size > 0 || artists.size > 0;
+  const hasLibrary =
+    playlists.length > 0 || shows.size > 0 || artists.size > 0 || collections.size > 0;
   if (dismissed !== false || !hasLibrary) {
     return null;
   }

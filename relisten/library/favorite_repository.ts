@@ -10,6 +10,7 @@ import {
 } from '@/relisten/realm/models/library';
 import {
   FavoriteTarget,
+  type StoredFavoriteTarget,
   catalogReferenceForFavoriteTarget,
   favoriteTargetKey,
   isFavoriteTarget,
@@ -92,7 +93,7 @@ export class FavoriteRepository {
     return this.favoriteForTarget(scopeId, target)?.effectivePresent ?? false;
   }
 
-  favoriteForTarget(scopeId: string, target: FavoriteTarget) {
+  favoriteForTarget(scopeId: string, target: StoredFavoriteTarget) {
     return this.realm
       .objects(UserFavorite)
       .filtered(

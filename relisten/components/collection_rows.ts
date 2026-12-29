@@ -21,7 +21,9 @@ export function collectionTitle(collection: CollectionSummary) {
   return `${collection.name} Collection`;
 }
 
-export function collectionRow(collection: CollectionResource) {
+type CollectionRowData = CollectionSummary & Pick<CollectionResource, 'popularity'>;
+
+export function collectionRow(collection: CollectionRowData) {
   const name = collectionTitle(collection);
   return {
     uuid: collection.id,
@@ -31,4 +33,25 @@ export function collectionRow(collection: CollectionResource) {
     popularity: catalogPopularitySnapshot(collection.popularity),
     collection,
   };
+}
+
+/** Explicit saves survive changes in browse visibility and temporary catalog outages. */
+export function collectionSections(
+  collections: readonly CollectionResource[],
+  cached: Iterable<CollectionSummary>,
+  favoriteIds: ReadonlySet<string>,
+  list: ArtistList
+) {
+  const saved = new Map<string, CollectionRowData>();
+  for (const item of [...cached, ...collections]) {
+    if (favoriteIds.has(item.id)) {
+      saved.set(item.id, item);
+    }
+  }
+
+  const favorites = [...saved.values()].map(collectionRow);
+  const browse = collectionsForArtistList(collections, list)
+    .filter((item) => !favoriteIds.has(item.id))
+    .map(collectionRow);
+  return { favorites, rows: list === 'all' ? [...browse, ...favorites] : browse };
 }

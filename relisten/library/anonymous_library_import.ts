@@ -3,6 +3,7 @@ import {
   AnonymousFavoriteImport,
   AnonymousFavoriteImportState,
   UserFavorite,
+  isSupportedFavorite,
 } from '@/relisten/realm/models/library';
 import { anonymousFavoriteSourceFingerprint } from '@/relisten/library/anonymous_favorite_import_fingerprint';
 import {
@@ -86,7 +87,7 @@ export class AnonymousLibraryImportService {
 
     return write(realm, () => {
       this.assertCurrent(capture);
-      const anonymousFavorites = [...this.anonymousFavorites()];
+      const anonymousFavorites = this.anonymousFavorites();
       const sourceFingerprint = anonymousFavoriteSourceFingerprint(anonymousFavorites);
       let receipt = this.receiptForBatch(installationUuid, capture.scopeId, sourceFingerprint);
 
@@ -137,7 +138,8 @@ export class AnonymousLibraryImportService {
   private anonymousFavorites() {
     return this.favoriteRepository.realm
       .objects(UserFavorite)
-      .filtered('scopeId == $0 AND effectivePresent == true', ANONYMOUS_ACCOUNT_SCOPE_ID);
+      .filtered('scopeId == $0 AND effectivePresent == true', ANONYMOUS_ACCOUNT_SCOPE_ID)
+      .filter(isSupportedFavorite);
   }
 
   private receiptForBatch(

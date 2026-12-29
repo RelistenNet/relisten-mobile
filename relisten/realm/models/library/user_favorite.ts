@@ -1,5 +1,5 @@
 import Realm from 'realm';
-import type { FavoriteTargetKind } from './favorite_catalog_type';
+import { isFavoriteTargetKind, type FavoriteTargetKind } from './favorite_catalog_type';
 
 /**
  * Account-owned membership that survives catalog eviction and licensing removal.
@@ -27,7 +27,8 @@ export class UserFavorite extends Realm.Object<UserFavorite> {
 
   favoriteId!: string;
   scopeId!: string;
-  targetKind!: FavoriteTargetKind;
+  // A newer server can send a membership before this build knows how to display it.
+  targetKind!: string;
   targetId!: string;
   acknowledgedPresent!: boolean;
   effectivePresent!: boolean;
@@ -37,4 +38,11 @@ export class UserFavorite extends Realm.Object<UserFavorite> {
   serverUpdatedAt?: Date;
   createdAt!: Date;
   updatedAt!: Date;
+}
+
+/** Keep future kinds in account sync but outside catalog reads and local writes. */
+export function isSupportedFavorite(
+  row: UserFavorite
+): row is UserFavorite & { targetKind: FavoriteTargetKind } {
+  return isFavoriteTargetKind(row.targetKind);
 }

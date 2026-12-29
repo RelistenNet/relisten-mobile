@@ -265,18 +265,20 @@ describe('FavoriteMembershipProjection canonical targets', () => {
     ]);
   });
 
-  it('favorites a playlist by its ID without adding it to My Library', async () => {
-    const playlistId = formatUuidTypedId('playlist', '01890a5d-ac96-774b-bcce-b302099a8092');
+  it.each([
+    ['playlist', formatUuidTypedId('playlist', '01890a5d-ac96-774b-bcce-b302099a8092')],
+    ['collection', 'collection_6p2jj574kf9ctskscveyefwd3n'],
+  ] as const)('saves a %s by ID without saving its artists or shows', async (kind, id) => {
     hookContext.repository = new FavoriteRepository(realm, accountScope);
     projection = new FavoriteMembershipProjection(realm, accountScope);
     hookContext.projection = projection;
 
-    useFavorite('playlist', playlistId).toggleFavorite();
+    useFavorite(kind, id).toggleFavorite();
 
-    await vi.waitFor(() => expect(projection.isFavorite('playlist', playlistId)).toBe(true));
+    await vi.waitFor(() => expect(projection.isFavorite(kind, id)).toBe(true));
     expect(
       realm.objects(FavoriteMutation).map((m) => [m.targetKind, m.targetId, m.desiredPresent])
-    ).toEqual([['playlist', playlistId, true]]);
+    ).toEqual([[kind, id, true]]);
     expect(projection.favoriteShowUuidsForLibrary()).toEqual(new Set());
     expect(new Set(projection.libraryArtistUuids())).toEqual(new Set());
   });

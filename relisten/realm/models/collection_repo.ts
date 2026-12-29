@@ -1,5 +1,7 @@
-import { useCallback } from 'react';
-import type Realm from 'realm';
+import { useCallback, useEffect } from 'react';
+import Realm from 'realm';
+import { CachedCollection } from './collection';
+import type { CollectionSummary } from '@/relisten/api/catalog/resources';
 import { RelistenApiClient, RelistenApiResponse } from '@/relisten/api/client';
 import { withResponseData } from '@/relisten/api/response_data';
 import { applyShowSummaries } from '../catalog_apply';
@@ -27,11 +29,33 @@ export async function fetchCollectionShows(
   );
 }
 
+export function useCacheCollectionSummaries(
+  data: CollectionSummary | CollectionSummary[] | undefined
+) {
+  const realm = useRealm();
+  useEffect(() => {
+    if (!data) {
+      return;
+    }
+    realm.write(() => {
+      for (const { id, name, show_count, artist_count } of Array.isArray(data) ? data : [data]) {
+        realm.create(
+          CachedCollection,
+          { id, name, show_count, artist_count },
+          Realm.UpdateMode.Modified
+        );
+      }
+    });
+  }, [data, realm]);
+}
+
 export function useCollections() {
-  return useNetworkOnlyResults(
+  const collections = useNetworkOnlyResults(
     'collections',
     useCallback((api: RelistenApiClient, force: boolean) => api.collections({ force }), [])
   );
+  useCacheCollectionSummaries(collections.data);
+  return collections;
 }
 
 export function useCollectionArtists(uuid: string) {
@@ -49,6 +73,7 @@ export function useCollection(uuid: string) {
     `collection:${uuid}`,
     useCallback((api: RelistenApiClient, force: boolean) => api.collection(uuid, { force }), [uuid])
   );
+  useCacheCollectionSummaries(summary.data);
   const artists = useCollectionArtists(uuid);
   const years = useNetworkOnlyResults(
     `collectionYears:${uuid}`,

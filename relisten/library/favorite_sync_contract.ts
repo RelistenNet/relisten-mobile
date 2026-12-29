@@ -1,5 +1,6 @@
 import {
   FavoriteTarget,
+  type StoredFavoriteTarget,
   favoriteTargetKey,
   isFavoriteTarget,
 } from '@/relisten/library/favorite_catalog_target';
@@ -49,7 +50,7 @@ export interface FavoriteMutationBatchResponse {
 
 export interface FavoriteSnapshotItem {
   favorite_id: string;
-  target: FavoriteTarget;
+  target: StoredFavoriteTarget;
   created_at: string;
   updated_at: string;
 }
@@ -77,7 +78,7 @@ export interface FavoriteLibraryChange {
   revision: number;
   change_type: 'favorite_added' | 'favorite_removed';
   favorite_id: string;
-  target: FavoriteTarget;
+  target: StoredFavoriteTarget;
   changed_at: string;
 }
 
@@ -130,19 +131,20 @@ export function isPlaylistSummaryChange(change: LibraryChange): change is Playli
   return change.change_type === 'playlist_summary';
 }
 
-/**
- * A well-formed target of a kind this version of the app doesn't know, such as
- * one added by a later server. It is skipped rather than rejected, so a new
- * kind never stops the rest of the library from syncing. A malformed target of
- * a known kind is still an error.
- */
-export function isUnknownFavoriteKind(target: unknown): boolean {
-  const candidate = target as { kind?: unknown; id?: unknown } | null;
-  return (
-    typeof candidate?.kind === 'string' &&
-    typeof candidate.id === 'string' &&
-    !isFavoriteTargetKind(candidate.kind)
-  );
+/** Validate the envelope for future kinds, and the ID format for kinds we know. */
+function assertStoredTarget(target: StoredFavoriteTarget) {
+  if (
+    typeof target?.kind !== 'string' ||
+    !target.kind.trim() ||
+    typeof target.id !== 'string' ||
+    !target.id.trim()
+  ) {
+    throw new Error('The favorite response contains an invalid catalog target.');
+  }
+
+  if (isFavoriteTargetKind(target.kind)) {
+    assertTarget(target);
+  }
 }
 
 export function isPlaylistFollowChange(change: LibraryChange): change is PlaylistFollowChange {
@@ -232,10 +234,7 @@ export function validateFavoriteSnapshot(snapshot: FavoriteLibrarySnapshot) {
   const targets = new Set<string>();
   const favoriteIds = new Set<string>();
   for (const item of snapshot.favorites) {
-    if (isUnknownFavoriteKind(item.target)) {
-      continue;
-    }
-    assertTarget(item.target);
+    assertStoredTarget(item.target);
     assertAccountId(item.favorite_id, 'favorite');
     parseFavoriteServerDate(item.created_at);
     parseFavoriteServerDate(item.updated_at);
@@ -266,10 +265,8 @@ export function validateFavoriteChanges(page: FavoriteLibraryChanges) {
     assertRevision(change.revision);
     parseFavoriteServerDate(change.changed_at);
     if (isFavoriteChange(change)) {
-      if (!isUnknownFavoriteKind(change.target)) {
-        assertTarget(change.target);
-        assertAccountId(change.favorite_id, 'favorite');
-      }
+      assertStoredTarget(change.target);
+      assertAccountId(change.favorite_id, 'favorite');
     } else if (isPlaylistSummaryChange(change)) {
       assertPlaylistSummary(change.playlist);
     } else if (

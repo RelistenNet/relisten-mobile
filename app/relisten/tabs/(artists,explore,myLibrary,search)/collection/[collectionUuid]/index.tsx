@@ -12,6 +12,7 @@ import type {
 import { CatalogRowDetails } from '@/relisten/components/catalog_row_details';
 import { FilterableList } from '@/relisten/components/filtering/filterable_list';
 import { Filter, FilteringProvider, SortDirection } from '@/relisten/components/filtering/filters';
+import { FavoriteHeaderButtons } from '@/relisten/components/header_buttons';
 import { ItemSeparator } from '@/relisten/components/item_separator';
 import Plur from '@/relisten/components/plur';
 import { RefreshContextProvider } from '@/relisten/components/refresh_context';
@@ -69,6 +70,11 @@ export default function CollectionPage() {
       <Stack.Screen
         options={{ title: summary.data ? collectionTitle(summary.data) : 'Collection' }}
       />
+      {summary.data && (
+        <FavoriteHeaderButtons
+          favorite={{ targetKind: 'collection', catalogId: summary.data.id }}
+        />
+      )}
       <FilteringProvider
         browse={{
           noun: 'year',

@@ -3,6 +3,7 @@ import { RelistenText } from '@/relisten/components/relisten_text';
 import { SectionHeader } from '@/relisten/components/section_header';
 import {
   FAVORITE_TARGET_KINDS,
+  isSupportedFavorite,
   FavoriteMutation,
   FavoriteMutationState,
   FavoriteSyncState,
@@ -11,6 +12,7 @@ import {
 import { useLibraryMembershipIndex } from '@/relisten/realm/root_services';
 import { useQuery, useRealm } from '@/relisten/realm/schema';
 import { View } from 'react-native';
+import { CachedCollection } from '@/relisten/realm/models/collection';
 import { Artist } from '@/relisten/realm/models/artist';
 import { Show } from '@/relisten/realm/models/show';
 import { Song } from '@/relisten/realm/models/song';
@@ -63,8 +65,10 @@ export function FavoriteDiagnostics() {
   ).length;
   const projected = libraryIndex.libraryMembershipCounts();
   const syncState = syncStates[0];
-  const resolvedFavoriteCount = activeFavorites.filter((favorite) =>
-    favoriteCatalogObjectExists(realm, favorite.targetKind, favorite.targetId)
+  const resolvedFavoriteCount = activeFavorites.filter(
+    (favorite) =>
+      isSupportedFavorite(favorite) &&
+      favoriteCatalogObjectExists(realm, favorite.targetKind, favorite.targetId)
   ).length;
 
   return (
@@ -106,6 +110,9 @@ function favoriteCatalogObjectExists(
   targetKind: (typeof FAVORITE_TARGET_KINDS)[number],
   targetId: string
 ) {
+  if (targetKind === 'collection') {
+    return !!realm.objectForPrimaryKey(CachedCollection, targetId);
+  }
   const target = { kind: targetKind, id: targetId };
   const catalogId = catalogIdForFavoriteTarget(target);
   if (!catalogId) {

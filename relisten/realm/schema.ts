@@ -1,6 +1,7 @@
 // Create a configuration object
 import { createRealmContext, Realm } from '@realm/react';
 import { Artist } from './models/artist';
+import { CachedCollection } from './models/collection';
 import { Year } from './models/year';
 import { Show } from './models/show';
 import { Venue } from './models/venue';
@@ -57,11 +58,11 @@ if (isVerboseProfileLoggingEnabled()) {
   Realm.setLogLevel('debug', 'Realm.Storage.Notification');
 }
 
-// Realm initializes the new embedded footnote list empty on existing tracks.
-export const REALM_SCHEMA_VERSION = 38;
+export const REALM_SCHEMA_VERSION = 39;
 
 export const REALM_SCHEMA = [
   Artist,
+  CachedCollection,
   Year,
   Show,
   Venue,
@@ -103,6 +104,13 @@ export const realmConfig: Realm.Configuration = {
     migratePlaylistLibraryUsers(oldRealm, newRealm);
     migratePlayHistoryOwners(oldRealm, newRealm);
     migrateArtistBrowseList(oldRealm, newRealm);
+    if (oldRealm.schemaVersion < 39) {
+      // Earlier builds advanced past unknown favorites. Pull one snapshot per account
+      // to recover them while preserving pending edits and restore detection.
+      for (const state of newRealm.objects<{ libraryCursor: string | null }>('FavoriteSyncState')) {
+        state.libraryCursor = null;
+      }
+    }
   },
   // As to not conflict with the prior versions default.realm that isn't readable with this version of the SDK
   path: './relisten.realm',

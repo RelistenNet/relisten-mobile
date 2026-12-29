@@ -50,6 +50,10 @@ const FavoritesSectionHeader = ({ favorites }: { favorites: Artist[] }) => {
   const { apiClient } = useRelistenApi();
   const { pushShow } = usePushShowRespectingUserSettings();
 
+  if (favorites.length === 0) {
+    return <SectionHeader title="Favorites" />;
+  }
+
   const playRandomShow = async () => {
     const randomFavorite = sample([...favorites], 1)[0]!;
     const randomShow = await apiClient.randomShow(randomFavorite.uuid);
@@ -78,6 +82,7 @@ const FavoritesSectionHeader = ({ favorites }: { favorites: Artist[] }) => {
 
 type ArtistsListProps = {
   artists: Realm.Results<Artist>;
+  favoriteCollections: ReturnType<typeof useArtistList>['favoriteCollections'];
   collectionRows: ReturnType<typeof useArtistList>['collectionRows'];
 };
 
@@ -120,8 +125,8 @@ const FavoritesEmptyState = ({ onViewAll }: { onViewAll: () => void }) => {
     <View className="px-4 py-6">
       <RelistenText className="text-xl font-bold">Follow the music</RelistenText>
       <RelistenText className="pt-2 text-gray-400">
-        Tap the heart to favorite artists. You’ll get On This Day picks and quick access to your
-        go-tos.
+        Tap the heart to save artists and collections here. Favorite artists also give you On This
+        Day picks.
       </RelistenText>
       <View className="pt-4">
         <RelistenButton onPress={onViewAll}>Browse all artists</RelistenButton>
@@ -130,7 +135,11 @@ const FavoritesEmptyState = ({ onViewAll }: { onViewAll: () => void }) => {
   );
 };
 
-const OnlineArtistsListContent = ({ artists, collectionRows }: ArtistsListProps) => {
+const OnlineArtistsListContent = ({
+  artists,
+  collectionRows,
+  favoriteCollections,
+}: ArtistsListProps) => {
   const router = useRouter();
   const groupSegment = useGroupSegment();
   const { filter } = useFilters<ArtistSortKey, ArtistListEntry>();
@@ -149,9 +158,7 @@ const OnlineArtistsListContent = ({ artists, collectionRows }: ArtistsListProps)
 
   const { all, favorites, featured } = useMemo(() => {
     const allSorted = [...artists].sort((a, b) => a.sortName.localeCompare(b.sortName));
-    const favoritesSorted = allSorted
-      .filter((artist) => favoriteArtistUuids.has(artist.uuid))
-      .sort((a, b) => a.sortName.localeCompare(b.sortName));
+    const favoritesSorted = allSorted.filter((artist) => favoriteArtistUuids.has(artist.uuid));
     const featuredArtists = selectFeaturedArtists(allSorted, (artist) =>
       favoriteArtistUuids.has(artist.uuid)
     );
@@ -179,17 +186,15 @@ const OnlineArtistsListContent = ({ artists, collectionRows }: ArtistsListProps)
       .map((uuid) => artistByUuid.get(uuid))
       .filter((artist): artist is Artist => !!artist && !favoriteUuids.has(artist.uuid))
       .slice(0, needed);
-  }, [all, favorites, topPlayedArtistUuids]);
+  }, [all, favorites, shouldSuggestFavorites, topPlayedArtistUuids]);
 
-  const favoritesForSection = useMemo(
-    () => (favorites.length < 3 ? [...favorites, ...suggestedFavorites] : favorites),
-    [favorites, suggestedFavorites]
-  );
   const listExtraData = useMemo(
     () => ({ favoriteArtistUuids, focusRevision }),
     [favoriteArtistUuids, focusRevision]
   );
 
+  const hasFavorites =
+    favorites.length + favoriteCollections.length + suggestedFavorites.length > 0;
   const sectionedArtists = useMemo<RelistenSectionData<ArtistListEntry>>(() => {
     const sections: {
       sectionTitle?: string;
@@ -197,11 +202,16 @@ const OnlineArtistsListContent = ({ artists, collectionRows }: ArtistsListProps)
       headerComponent?: ReactElement;
     }[] = [];
 
-    if (favoritesForSection.length > 0) {
+    const saved = [...favorites, ...favoriteCollections].sort((a, b) =>
+      a.sortName.localeCompare(b.sortName)
+    );
+    if (hasFavorites) {
       sections.push({
         sectionTitle: 'Favorites',
-        headerComponent: <FavoritesSectionHeader favorites={favoritesForSection} />,
-        data: favoritesForSection,
+        headerComponent: (
+          <FavoritesSectionHeader favorites={[...favorites, ...suggestedFavorites]} />
+        ),
+        data: [...saved, ...suggestedFavorites],
       });
     }
 
@@ -214,7 +224,7 @@ const OnlineArtistsListContent = ({ artists, collectionRows }: ArtistsListProps)
     }
 
     return sections;
-  }, [favoritesForSection, featured]);
+  }, [hasFavorites, favorites, favoriteCollections, suggestedFavorites, featured]);
 
   return (
     <RelistenSectionList
@@ -231,7 +241,7 @@ const OnlineArtistsListContent = ({ artists, collectionRows }: ArtistsListProps)
         return <SectionHeader title={sectionTitle} />;
       }}
       ListHeaderComponent={
-        favoritesForSection.length === 0 ? (
+        !hasFavorites ? (
           <FavoritesEmptyState onViewAll={() => router.push(allArtistsRoute)} />
         ) : undefined
       }
@@ -274,7 +284,11 @@ function ArtistsRootPage() {
           </TouchableOpacity>
         )}
 
-        <ArtistsList artists={artists} collectionRows={results.collectionRows} />
+        <ArtistsList
+          artists={artists}
+          collectionRows={results.collectionRows}
+          favoriteCollections={results.favoriteCollections}
+        />
       </RefreshContextProvider>
       <LegacyDataMigrationModal />
     </ScrollScreen>

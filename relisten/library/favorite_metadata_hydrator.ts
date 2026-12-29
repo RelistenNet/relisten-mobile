@@ -1,7 +1,7 @@
 import type { RelistenApiClient } from '@/relisten/api/client';
 import type { CatalogReferenceRequest } from '@/relisten/api/catalog/resolve';
 import { Artist } from '@/relisten/realm/models/artist';
-import { UserFavorite } from '@/relisten/realm/models/library';
+import { UserFavorite, isSupportedFavorite } from '@/relisten/realm/models/library';
 import { Show } from '@/relisten/realm/models/show';
 import { Song } from '@/relisten/realm/models/song';
 import { Source } from '@/relisten/realm/models/source';
@@ -91,6 +91,9 @@ export class FavoriteMetadataHydrator {
       .filtered('scopeId == $0 AND effectivePresent == true', capture.scopeId);
 
     for (const favorite of favorites) {
+      if (!isSupportedFavorite(favorite)) {
+        continue;
+      }
       const target = { kind: favorite.targetKind, id: favorite.targetId };
       const canonical = target.kind === 'song' || target.kind === 'venue';
       if (canonical || !this.hasMetadata(target)) {
@@ -139,9 +142,9 @@ export class FavoriteMetadataHydrator {
         const tour = realm.objectForPrimaryKey(Tour, id);
         return isActive(tour) && this.hasArtist(tour.artistUuid);
       }
+      case 'collection':
       case 'playlist':
-        // Not a catalog item: there's nothing to fetch, and the playlist's
-        // own rows arrive through playlist sync.
+        // Collection browse and playlist sync supply their own metadata.
         return true;
     }
   }

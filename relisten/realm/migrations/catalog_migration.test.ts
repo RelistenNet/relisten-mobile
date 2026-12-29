@@ -69,7 +69,10 @@ vi.mock('@/relisten/accounts/auth/pkce_transaction', () => ({
 }));
 
 import frozen from './fixtures/schema_16.json';
-import { REALM_SCHEMA_VERSION, realmConfig, prepareRealmForUse } from '../schema';
+import { FavoriteRepository } from '@/relisten/library/favorite_repository';
+import { FavoriteSyncAdapter } from '@/relisten/library/favorite_sync_adapter';
+import { CachedCollection } from '../models/collection';
+import { REALM_SCHEMA, REALM_SCHEMA_VERSION, realmConfig, prepareRealmForUse } from '../schema';
 import { useSongs } from '../models/song_repo';
 import { useVenues } from '../models/venue_repo';
 import { useSongShows } from '../models/shows/song_shows_repo';
@@ -301,7 +304,7 @@ const NO_PLAYLIST_CONTEXT = {
   crossfadeMs: null,
 };
 
-describe('direct schema-16 offline upgrade', () => {
+describe('offline catalog upgrades', () => {
   let directory: string;
   let realm: Realm | undefined;
   beforeEach(() => {
@@ -313,6 +316,59 @@ describe('direct schema-16 offline upgrade', () => {
     rmSync(directory, { recursive: true, force: true });
     rmSync(fixtureContext.document, { recursive: true, force: true });
   });
+
+  it('recovers a skipped collection while preserving an unsent artist favorite', async () => {
+    const path = join(directory, 'cursor.realm');
+    const capture = { scopeId: 'user-a', generation: 1 };
+    const scope = {
+      capture: () => capture,
+      isCurrent: () => true,
+      subscribe: () => () => {},
+    };
+    const artist = { kind: 'artist', id: formatUuidTypedId('artist', artistUuid) } as const;
+    realm = await Realm.open({
+      path,
+      schemaVersion: 38,
+      schema: REALM_SCHEMA.filter((model) => model !== CachedCollection),
+    });
+    const previous = new FavoriteRepository(realm, scope);
+    previous.setFavorite({ ...artist, isFavorite: true });
+    realm.write(() => {
+      const state = previous.syncState(capture.scopeId);
+      state.libraryCursor = 'past-unknown-favorite';
+      state.historyGeneration = 'original';
+    });
+    realm.close();
+
+    realm = await Realm.open({ ...realmConfig, path });
+    const repository = new FavoriteRepository(realm, scope);
+    expect(repository.syncState(capture.scopeId)).toMatchObject({
+      libraryCursor: null,
+      historyGeneration: 'original',
+    });
+
+    const collection = { kind: 'collection', id: 'collection_6p2jj574kf9ctskscveyefwd3n' } as const;
+    const adapter = new FavoriteSyncAdapter(repository);
+    adapter.applySnapshot(capture, {
+      contract_version: 1,
+      library_revision: 3,
+      next_cursor: 'after-snapshot',
+      favorites: [
+        {
+          favorite_id: formatUuidTypedId('favorite', '01890a5d-ac96-774b-bcce-b302099a8061'),
+          target: collection,
+          created_at: savedAt.toISOString(),
+          updated_at: savedAt.toISOString(),
+        },
+      ],
+    });
+    expect(repository.isFavorite(collection)).toBe(true);
+    expect(repository.isFavorite(artist)).toBe(true);
+    expect(adapter.prepareMutationBatch(capture)?.request.mutations.map((m) => m.target)).toEqual([
+      artist,
+    ]);
+  });
+
   it.each([false, true])(
     'preserves offline data without fetch bookkeeping (normalization=%s)',
     async (normalization) => {

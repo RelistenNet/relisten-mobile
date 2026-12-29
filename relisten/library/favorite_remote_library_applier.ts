@@ -10,7 +10,7 @@ import {
   StaleFavoriteAccountScopeError,
   write,
 } from '@/relisten/library/favorite_repository';
-import type { FavoriteTarget } from '@/relisten/library/favorite_catalog_target';
+import type { StoredFavoriteTarget } from '@/relisten/library/favorite_catalog_target';
 import {
   FavoriteLibraryChanges,
   FavoriteLibrarySnapshot,
@@ -20,7 +20,6 @@ import {
   isPlaylistFollowChange,
   isPlaylistSummaryChange,
   parseFavoriteServerDate,
-  isUnknownFavoriteKind,
   validateFavoriteChanges,
   validateFavoriteMutationResponse,
   validateFavoriteSnapshot,
@@ -126,7 +125,7 @@ export class FavoriteRemoteLibraryApplier {
         }
       }
 
-      for (const item of snapshot.favorites.filter((i) => !isUnknownFavoriteKind(i.target))) {
+      for (const item of snapshot.favorites) {
         const favorite = this.ensureCanonicalFavorite(
           capture.scopeId,
           item.target,
@@ -180,9 +179,7 @@ export class FavoriteRemoteLibraryApplier {
     validateFavoriteChanges(page);
     const realm = this.repository.realm;
     const ordered = [...page.changes].sort((left, right) => left.revision - right.revision);
-    const orderedChanges = ordered
-      .filter(isFavoriteChange)
-      .filter((change) => !isUnknownFavoriteKind(change.target));
+    const orderedChanges = ordered.filter(isFavoriteChange);
     const playlistSummaries = ordered.filter(isPlaylistSummaryChange).map((c) => c.playlist);
     const followChanges = ordered.filter(isPlaylistFollowChange).map((change) => ({
       playlistId: change.followed_playlist_id,
@@ -276,7 +273,7 @@ export class FavoriteRemoteLibraryApplier {
 
   private ensureCanonicalFavorite(
     scopeId: string,
-    target: FavoriteTarget,
+    target: StoredFavoriteTarget,
     canonicalFavoriteId: string,
     now: Date
   ) {
