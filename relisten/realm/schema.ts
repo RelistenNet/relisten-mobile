@@ -104,13 +104,6 @@ export const realmConfig: Realm.Configuration = {
     migratePlaylistLibraryUsers(oldRealm, newRealm);
     migratePlayHistoryOwners(oldRealm, newRealm);
     migrateArtistBrowseList(oldRealm, newRealm);
-    if (oldRealm.schemaVersion < 39) {
-      // Earlier builds advanced past unknown favorites. Pull one snapshot per account
-      // to recover them while preserving pending edits and restore detection.
-      for (const state of newRealm.objects<{ libraryCursor: string | null }>('FavoriteSyncState')) {
-        state.libraryCursor = null;
-      }
-    }
   },
   // As to not conflict with the prior versions default.realm that isn't readable with this version of the SDK
   path: './relisten.realm',
