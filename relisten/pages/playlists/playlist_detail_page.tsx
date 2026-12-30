@@ -59,11 +59,17 @@ export default function PlaylistDetailPage() {
   const layout = usePlaylistLayout(allGroups);
   const downloads = useRemovePlaylistDownloads(allGroups);
   // What the name and description held when editing began; null when not editing.
-  const [initialDraft, setInitialDraft] = useState<Draft | null>(() =>
-    edit === '1' && playlist?.access === 'owner' && !playlist.deletedAt
-      ? { name: playlist.name, description: playlist.description ?? '' }
-      : null
-  );
+  const [initialDraft, setInitialDraft] = useState<Draft | null>(null);
+  // Sync can deliver the owner copy after the link opens. Consume the edit
+  // request once so a later sync doesn't reopen the editor after Done.
+  const pendingEdit = useRef(edit === '1');
+  useEffect(() => {
+    if (!pendingEdit.current || !playlist) return;
+    pendingEdit.current = false;
+    if (playlist.access === 'owner' && !playlist.deletedAt) {
+      setInitialDraft({ name: playlist.name, description: playlist.description ?? '' });
+    }
+  }, [playlist]);
   const editing = initialDraft !== null;
   // The fields the listener changed from `initialDraft`, saved on Done or on
   // leaving the screen. Only changed fields are saved, so an untouched field
