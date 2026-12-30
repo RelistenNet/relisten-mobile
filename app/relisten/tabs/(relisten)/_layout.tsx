@@ -4,6 +4,8 @@ import { Stack } from 'expo-router/stack';
 import { Image, View } from 'react-native';
 import RelistenWhite from '@/assets/relisten_white.png';
 
+export const unstable_settings = { anchor: 'index' };
+
 export default function ArtistsLayout() {
   return (
     <RelistenNavigationProvider groupSegment="(artists)">
