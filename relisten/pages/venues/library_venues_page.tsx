@@ -23,16 +23,25 @@ import {
   normalizedVenueAliases,
   normalizedVenueLocation,
 } from '@/relisten/components/venue_presenters';
-import { NormalizedVenue } from '@/relisten/realm/models/catalog';
+import type { RelistenApiClient } from '@/relisten/api/client';
+import { useNetworkOnlyResults } from '@/relisten/realm/network_backed_behavior_hooks';
 import { useFavoriteVenues } from '@/relisten/library/favorite_hooks';
 import { useGroupSegment } from '@/relisten/util/routes';
 import { Link, useNavigation } from 'expo-router';
-import { useEffect } from 'react';
+import { useEffect, useMemo } from 'react';
 import { View } from 'react-native';
 
-interface LibraryVenueItem {
+interface VenueListItem {
   uuid: string;
-  venue?: NormalizedVenue;
+  venue?: {
+    id: string;
+    name: string;
+    globalShowCount: number;
+    city?: string | null;
+    region?: string | null;
+    country?: string | null;
+    names: Iterable<{ name: string }>;
+  };
 }
 
 enum LibraryVenueFilterKey {
@@ -41,7 +50,7 @@ enum LibraryVenueFilterKey {
   Search = 'search',
 }
 
-const filters: Filter<LibraryVenueFilterKey, LibraryVenueItem>[] = [
+const filters: Filter<LibraryVenueFilterKey, VenueListItem>[] = [
   {
     persistenceKey: LibraryVenueFilterKey.Name,
     title: 'Name',
@@ -75,7 +84,7 @@ const filters: Filter<LibraryVenueFilterKey, LibraryVenueItem>[] = [
   },
 ];
 
-function LibraryVenueRow({ item }: { item: LibraryVenueItem }) {
+function VenueRow({ item }: { item: VenueListItem }) {
   const groupSegment = useGroupSegment();
   const location = normalizedVenueLocation(item.venue);
   const content = (
@@ -112,11 +121,12 @@ function LibraryVenueRow({ item }: { item: LibraryVenueItem }) {
   );
 }
 
-function LibraryVenueList({
+function VenueList({
   venues,
+  library,
   ...props
-}: { venues: LibraryVenueItem[] } & Omit<
-  FilterableListProps<LibraryVenueItem>,
+}: { venues: VenueListItem[]; library: boolean } & Omit<
+  FilterableListProps<VenueListItem>,
   'data' | 'renderItem'
 >) {
   return (
@@ -127,34 +137,62 @@ function LibraryVenueList({
         groups: nameAndShowChoices(LibraryVenueFilterKey.Name, LibraryVenueFilterKey.Shows),
       }}
       filters={filters}
-      options={{ persistence: { key: 'myLibrary/venues' } }}
+      options={{ persistence: { key: library ? 'myLibrary/venues' : 'explore/venues' } }}
     >
       <FilterableList
         {...props}
         data={[{ data: venues }]}
-        renderItem={({ item }) => <LibraryVenueRow item={item} />}
+        renderItem={({ item }) => <VenueRow item={item} />}
         ListHeaderComponent={
           <View className="w-full py-2">
             <RelistenText className="w-full text-center text-4xl font-bold text-white">
               Venues
             </RelistenText>
             <RelistenText className="text-l w-full text-center italic text-gray-400">
-              <Plur word="venue" count={venues.length} /> in My Library
+              <Plur word="venue" count={venues.length} />
+              {library ? ' in My Library' : ''}
             </RelistenText>
           </View>
         }
         nonIdealState={{
-          noData: {
-            title: 'No Venues in My Library',
-            description: 'Tap the heart on a venue to add it here.',
-          },
+          noData: library
+            ? {
+                title: 'No Venues in My Library',
+                description: 'Tap the heart on a venue to add it here.',
+              }
+            : { title: 'No venues available', description: 'Try again when connected.' },
         }}
       />
     </FilteringProvider>
   );
 }
 
-export default function LibraryVenuesPage() {
+export default function VenuesPage() {
+  return useGroupSegment() === '(explore)' ? <AllVenuesPage /> : <LibraryVenuesPage />;
+}
+
+function fetchAllVenues(api: RelistenApiClient, force: boolean) {
+  return api.allVenues({ force });
+}
+
+function AllVenuesPage() {
+  const results = useNetworkOnlyResults('allVenues', fetchAllVenues);
+  const venues = useMemo(
+    () =>
+      results.data?.map((venue) => ({
+        uuid: venue.id,
+        venue: { ...venue, globalShowCount: venue.global_show_count },
+      })) ?? [],
+    [results.data]
+  );
+  return (
+    <RefreshContextProvider networkBackedResults={results}>
+      <DisappearingHeaderScreen ScrollableComponent={VenueList} library={false} venues={venues} />
+    </RefreshContextProvider>
+  );
+}
+
+function LibraryVenuesPage() {
   const navigation = useNavigation();
   const results = useFavoriteVenues();
 
@@ -164,7 +202,7 @@ export default function LibraryVenuesPage() {
 
   return (
     <RefreshContextProvider networkBackedResults={results}>
-      <DisappearingHeaderScreen ScrollableComponent={LibraryVenueList} venues={results.data} />
+      <DisappearingHeaderScreen ScrollableComponent={VenueList} library venues={results.data} />
     </RefreshContextProvider>
   );
 }

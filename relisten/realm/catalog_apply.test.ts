@@ -1683,6 +1683,43 @@ describe('catalog Realm apply', () => {
     });
   }
 
+  it('opens the selected performance on a shared collection date and rejects an unrelated show', async () => {
+    const collection = encodeUuidCatalogId('270f8a33-9e45-4afb-b35e-99ac89852a5a', 'collection');
+    const api = catalogApi(async (input, options) => {
+      const path = new URL(String(input)).pathname;
+      if (path === '/api/v4/catalog/resolve') {
+        const reply = await artistResolveResponse(options).json();
+        const ref = reply.references[0];
+        if (ref.scheme === 'legacy_slug') {
+          ref.availability = 'unavailable';
+          ref.target = null;
+          reply.entities.artists = [];
+        }
+        return Response.json(reply);
+      }
+      if (path === '/api/v4/collections/by-slug/tapes') return Response.json({ id: collection });
+      if (path === `/api/v4/collections/${collection}/years/2026`) {
+        return Response.json([showSummaryResource({ uuid: otherShowUuid }), showSummaryResource()]);
+      }
+      if (path === `/api/v4/shows/${showId}`) return Response.json(linkShow(renamed));
+      throw new Error(`Unexpected endpoint ${path}`);
+    });
+    const link = {
+      artistSlug: 'tapes',
+      date: linkDate,
+      show: showId.slice(5),
+      source: sourceAId.slice(7),
+    };
+    expect(await openTrackLink(realm, api, link)).toMatchObject({
+      artist: expect.objectContaining({ uuid: artistUuid }),
+      showUuid,
+      sourceUuid: sourceAUuid,
+    });
+    expect(
+      await openTrackLink(realm, api, { ...link, show: '0g4qvn2mw87jm6a9ppftbdc2j6' })
+    ).toBeUndefined();
+  });
+
   it('keeps the tape count for a date link when only the show summary is cached', async () => {
     realm.write(() => {
       seedArtistAndYear(realm);

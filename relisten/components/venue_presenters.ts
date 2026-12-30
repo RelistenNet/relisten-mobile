@@ -12,7 +12,7 @@ export function normalizedVenueLocation(
   return [venue?.city, venue?.region, venue?.country].filter(Boolean).join(', ');
 }
 
-export function normalizedVenueAliases(venue?: NormalizedVenue | null) {
+export function normalizedVenueAliases(venue?: { names: Iterable<{ name: string }> } | null) {
   return venue ? [...venue.names].map((name) => name.name).join(' ') : '';
 }
 

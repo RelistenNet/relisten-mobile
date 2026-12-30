@@ -24,6 +24,7 @@ import type {
   TourResource,
   TourWithShowsResource,
   TrackResource,
+  VenueResource,
   VenueWithShowsResource,
   YearResource,
   YearWithShowsResource,
@@ -130,6 +131,10 @@ export class RelistenApiClient {
     );
   }
 
+  allVenues(options?: RelistenApiRequestOptions) {
+    return this.get<VenueResource[]>('/venues', options);
+  }
+
   venues(artistUuid: string, options?: RelistenApiRequestOptions) {
     return this.get<ArtistVenueEntryResource[]>(`${this.artistPath(artistUuid)}/venues`, options);
   }
@@ -173,6 +178,13 @@ export class RelistenApiClient {
 
   collections(options?: RelistenApiRequestOptions) {
     return this.get<CollectionResource[]>('/collections', options);
+  }
+
+  collectionBySlug(slug: string, options?: RelistenApiRequestOptions) {
+    return this.get<CollectionResource>(
+      `/collections/by-slug/${encodeURIComponent(slug)}`,
+      options
+    );
   }
 
   private collectionPath(uuid: string) {
@@ -242,6 +254,13 @@ export class RelistenApiClient {
   recentPerformedShows(artistUuid: string, options?: RelistenApiRequestOptions) {
     return this.get<ShowSummaryResource[]>(
       `${this.artistPath(artistUuid)}/shows/recently-performed`,
+      options
+    );
+  }
+
+  recentlyAddedShows(artistUuid: string, options?: RelistenApiRequestOptions) {
+    return this.get<ShowSummaryResource[]>(
+      `${this.artistPath(artistUuid)}/shows/recently-added?limit=200&sort_by=created_at`,
       options
     );
   }

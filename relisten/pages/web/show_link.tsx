@@ -1,3 +1,4 @@
+import type { WebRoute } from './web_route';
 import { useRelistenApi } from '@/relisten/api/context';
 import { WebRewriteLoader } from '@/relisten/components/web_rewrite_loader';
 import { useRootLibraryIndex } from '@/relisten/realm/root_services';
@@ -7,25 +8,26 @@ import { AutoplayDeepLinkToTrackSetting } from '@/relisten/realm/models/user_set
 import { useUserSettings } from '@/relisten/realm/models/user_settings_repo';
 import { log } from '@/relisten/util/logging';
 import { useShouldMakeNetworkRequests } from '@/relisten/util/netinfo';
-import { usePushShowRespectingUserSettings } from '@/relisten/util/push_show';
+import { showHref } from '@/relisten/util/push_show';
 import { playbackOptions } from '@/relisten/util/track_link';
 import { useLocalSearchParams, useRouter, useIsFocused } from 'expo-router';
-import { useEffect, useEffectEvent, useState } from 'react';
+import { useEffect, useState } from 'react';
 
 const logger = log.extend('deep-links');
 
-export default function Page() {
+export default function ShowLink({
+  slug: artistSlug,
+  date,
+  trackSlug,
+}: Extract<WebRoute, { kind: 'show' }>) {
   const params = useLocalSearchParams();
-  const artistSlug = String(params.artistSlug);
-  const date = `${params.year}-${params.month}-${params.day}`;
-  const trackSlug = params.trackSlug?.toString();
+  const show = params.show?.toString();
   const source = params.source?.toString();
   const tid = params.tid?.toString();
   const t = params.t?.toString();
   const router = useRouter();
   const { apiClient } = useRelistenApi();
   const settings = useUserSettings();
-  const { pushShow } = usePushShowRespectingUserSettings();
   const realm = useRealm();
   const libraryIndex = useRootLibraryIndex();
   const api = useShouldMakeNetworkRequests() ? apiClient : null;
@@ -33,14 +35,12 @@ export default function Page() {
   const [attempt, setAttempt] = useState(0);
   const [failed, setFailed] = useState(false);
 
-  const navigate = useEffectEvent(pushShow);
-
   useEffect(() => {
     if (!focused) return;
     const controller = new AbortController();
     const { signal } = controller;
     setFailed(false);
-    const link = { artistSlug, date, trackSlug, source, tid };
+    const link = { artistSlug, date, trackSlug, show, source, tid };
     void openTrackLink(realm, api, link, { libraryIndex, signal })
       .then((target) => {
         if (signal.aborted) return;
@@ -49,12 +49,10 @@ export default function Page() {
         const autoplay =
           settings.autoplayDeepLinkToTrackWithDefault() ===
           AutoplayDeepLinkToTrackSetting.PlayTrack;
-        router.replace('/relisten/tabs');
-        navigate({
-          ...show,
-          overrideGroupSegment: '(artists)',
-          ...playbackOptions(trackUuid, autoplay, t),
-        });
+        router.replace(
+          showHref(settings, '(artists)', { ...show, ...playbackOptions(trackUuid, autoplay, t) }),
+          { withAnchor: true }
+        );
       })
       .catch((error) => {
         if (signal.aborted) return;
@@ -69,6 +67,7 @@ export default function Page() {
     artistSlug,
     date,
     trackSlug,
+    show,
     source,
     tid,
     t,
@@ -78,5 +77,10 @@ export default function Page() {
     settings,
   ]);
 
-  return <WebRewriteLoader retry={failed ? () => setAttempt((value) => value + 1) : undefined} />;
+  return (
+    <WebRewriteLoader
+      unavailable={failed ? 'Show unavailable' : undefined}
+      retry={() => setAttempt((value) => value + 1)}
+    />
+  );
 }

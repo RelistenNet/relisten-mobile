@@ -15,8 +15,10 @@ import { tw } from '@/relisten/util/tw';
 
 export default function Page() {
   const navigation = useNavigation();
-  const { artistUuid } = useLocalSearchParams<{ artistUuid: string }>();
-  const [activeTab, setActiveTab] = useState(RecentShowTabs.Performed);
+  const { artistUuid, tab } = useLocalSearchParams<{ artistUuid: string; tab?: string }>();
+  const [activeTab, setActiveTab] = useState(
+    tab === RecentShowTabs.Added ? RecentShowTabs.Added : RecentShowTabs.Performed
+  );
   const results = useRankedShows(artistUuid, activeTab);
 
   useEffect(() => {
@@ -29,9 +31,10 @@ export default function Page() {
     return (
       <ShowListItem show={show}>
         {activeTab === RecentShowTabs.Updated && (
-          <>
-            <SubtitleText>Updated {dayjs(show.updatedAt).format('LLL')}</SubtitleText>
-          </>
+          <SubtitleText>Updated {dayjs(show.updatedAt).format('LLL')}</SubtitleText>
+        )}
+        {activeTab === RecentShowTabs.Added && (
+          <SubtitleText>Added {dayjs(show.createdAt).format('LLL')}</SubtitleText>
         )}
       </ShowListItem>
     );
@@ -66,22 +69,19 @@ const RecentHeader = ({ activeTab, setActiveTab }: RecentHeaderProps) => {
         Recent Shows
       </RelistenText>
       <Flex cn="m-2 rounded-sm">
-        <RelistenButton
-          cn={tw('flex-1 rounded-none rounded-l-md', {
-            'bg-relisten-blue-600': activeTab === RecentShowTabs.Performed,
-          })}
-          onPress={() => setActiveTab(RecentShowTabs.Performed)}
-        >
-          Performed
-        </RelistenButton>
-        <RelistenButton
-          cn={tw('flex-1 rounded-none rounded-r-md', {
-            'bg-relisten-blue-600': activeTab === RecentShowTabs.Updated,
-          })}
-          onPress={() => setActiveTab(RecentShowTabs.Updated)}
-        >
-          Updated
-        </RelistenButton>
+        {Object.entries(RecentShowTabs).map(([label, value]) => (
+          <RelistenButton
+            key={value}
+            cn={tw('flex-1 rounded-none px-1', {
+              'rounded-l-md': value === RecentShowTabs.Performed,
+              'rounded-r-md': value === RecentShowTabs.Added,
+              'bg-relisten-blue-600': activeTab === value,
+            })}
+            onPress={() => setActiveTab(value)}
+          >
+            {label}
+          </RelistenButton>
+        ))}
       </Flex>
     </>
   );

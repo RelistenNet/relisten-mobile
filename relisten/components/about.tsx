@@ -2,6 +2,7 @@ import Flex from '@/relisten/components/flex';
 import { SectionHeader } from '@/relisten/components/section_header';
 import { RowWithAction } from '@/relisten/components/row_with_action';
 import { RelistenButton } from '@/relisten/components/relisten_button';
+import { Link } from 'expo-router';
 import * as Linking from 'expo-linking';
 import * as Sentry from '@sentry/react-native';
 import * as StoreReview from 'expo-store-review';
@@ -87,6 +88,11 @@ export function RelistenAbout() {
 
       <Flex column className="gap-4 p-4 pr-8">
         <SocialButtons className="pb-2" />
+        <RowWithAction title="Relisten Blog" subtitle="News and updates from the team">
+          <Link href="/relisten/tabs/(relisten)/blog" asChild>
+            <RelistenButton>View posts</RelistenButton>
+          </Link>
+        </RowWithAction>
         <RowWithAction
           title="Built by the team at relisten.net"
           subtitle="This app was written by Alec Gorge, with help from Daniel Saewitz and Thenlie"

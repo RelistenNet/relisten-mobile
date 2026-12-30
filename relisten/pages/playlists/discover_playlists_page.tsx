@@ -1,3 +1,4 @@
+import { encodeUuidCatalogId } from '@/relisten/api/catalog/identity';
 import { useLocalPlaylistIds } from '@/relisten/playlists/playlist_hooks';
 import { ListLoadingIndicator } from '@/relisten/components/list_loading_indicator';
 import { Stack, useLocalSearchParams } from 'expo-router';
@@ -36,7 +37,11 @@ function isPublicPlaylistSort(value: unknown): value is PublicPlaylistSort {
 export default function DiscoverPlaylistsPage() {
   const api = useAccountsApiClient();
   const online = useShouldMakeNetworkRequests();
-  const { sort: initialSort } = useLocalSearchParams<{ sort?: string }>();
+  const {
+    sort: initialSort,
+    artistUuid,
+    artistName,
+  } = useLocalSearchParams<{ sort?: string; artistUuid?: string; artistName?: string }>();
   const [request, setRequest] = useState<{ sort: PublicPlaylistSort; cursor?: string }>({
     sort: isPublicPlaylistSort(initialSort) ? initialSort : 'recent',
   });
@@ -56,7 +61,10 @@ export default function DiscoverPlaylistsPage() {
     setLoading(true);
     void api
       .requestAnonymously<PublicPlaylistPage>(
-        publicPlaylistsPath(request.sort, { cursor: request.cursor }),
+        publicPlaylistsPath(request.sort, {
+          cursor: request.cursor,
+          artist: artistUuid ? encodeUuidCatalogId(artistUuid, 'artist') : undefined,
+        }),
         {
           signal: controller.signal,
         }
@@ -88,7 +96,7 @@ export default function DiscoverPlaylistsPage() {
     return () => {
       controller.abort();
     };
-  }, [api, online, request]);
+  }, [api, artistUuid, online, request]);
 
   const current = page?.sort === request.sort ? page : undefined;
   const localIds = useLocalPlaylistIds();
@@ -109,7 +117,9 @@ export default function DiscoverPlaylistsPage() {
 
   return (
     <View className="flex-1 bg-relisten-blue-900">
-      <Stack.Screen options={{ title: 'Discover Playlists' }} />
+      <Stack.Screen
+        options={{ title: artistName ? `${artistName} Playlists` : 'Discover Playlists' }}
+      />
       <FlatList
         data={online ? (current?.rows ?? []) : []}
         keyExtractor={(card) => card.playlist_id}

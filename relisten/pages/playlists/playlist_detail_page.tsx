@@ -50,7 +50,7 @@ import { useRemovePlaylistDownloads } from '@/relisten/playlists/ui/playlist_dow
 import { useGroupSegment } from '@/relisten/util/routes';
 
 export default function PlaylistDetailPage() {
-  const { playlistId } = useLocalSearchParams<{ playlistId: string }>();
+  const { playlistId, edit } = useLocalSearchParams<{ playlistId: string; edit?: string }>();
   const realm = useRealm();
   const router = useRouter();
   const online = useShouldMakeNetworkRequests();
@@ -60,6 +60,16 @@ export default function PlaylistDetailPage() {
   const downloads = useRemovePlaylistDownloads(allGroups);
   // What the name and description held when editing began; null when not editing.
   const [initialDraft, setInitialDraft] = useState<Draft | null>(null);
+  // Sync can deliver the owner copy after the link opens. Consume the edit
+  // request once so a later sync doesn't reopen the editor after Done.
+  const pendingEdit = useRef(edit === '1');
+  useEffect(() => {
+    if (!pendingEdit.current || !playlist) return;
+    pendingEdit.current = false;
+    if (playlist.access === 'owner' && !playlist.deletedAt) {
+      setInitialDraft({ name: playlist.name, description: playlist.description ?? '' });
+    }
+  }, [playlist]);
   const editing = initialDraft !== null;
   // The fields the listener changed from `initialDraft`, saved on Done or on
   // leaving the screen. Only changed fields are saved, so an untouched field
@@ -115,7 +125,9 @@ export default function PlaylistDetailPage() {
       <View className="flex-1 items-center bg-relisten-blue-900 px-8 pt-16">
         <Stack.Screen options={{ title: '' }} />
         <RelistenText className="text-center text-gray-400">
-          This playlist was deleted.
+          {playlist
+            ? 'This playlist was deleted.'
+            : 'This playlist is unavailable in your library.'}
         </RelistenText>
       </View>
     );

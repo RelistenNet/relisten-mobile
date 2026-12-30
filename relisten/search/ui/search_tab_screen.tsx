@@ -1,6 +1,6 @@
 import { useCacheCollectionSummaries } from '@/relisten/realm/models/collection_repo';
 import { encodeUuidCatalogId } from '@/relisten/api/catalog/identity';
-import { Stack, useNavigation, useRouter } from 'expo-router';
+import { Stack, useLocalSearchParams, useNavigation, useRouter } from 'expo-router';
 import type { BottomTabNavigationProp } from 'expo-router/js-tabs';
 import { useEffect, useMemo, useState } from 'react';
 import { Keyboard, View } from 'react-native';
@@ -38,6 +38,10 @@ export function SearchTabScreen({
   const tab = useGroupSegment();
   const online = useShouldMakeNetworkRequests();
   const { session, state } = useSearchSession('explore');
+  const { q } = useLocalSearchParams<{ q?: string }>();
+  useEffect(() => {
+    if (typeof q === 'string' && q) session.setQuery(q);
+  }, [q, session]);
   const artistUuid = initialArtist?.uuid;
   const artistName = initialArtist?.name;
   useEffect(() => {

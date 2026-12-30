@@ -4,6 +4,8 @@ import { Stack } from 'expo-router/stack';
 import { Image, View } from 'react-native';
 import RelistenWhite from '@/assets/relisten_white.png';
 
+export const unstable_settings = { anchor: 'index' };
+
 export default function ArtistsLayout() {
   return (
     <RelistenNavigationProvider groupSegment="(artists)">
@@ -30,6 +32,7 @@ export default function ArtistsLayout() {
             }}
           />
 
+          <Stack.Screen name="blog" options={{ title: 'Relisten Blog' }} />
           <Stack.Screen name="account/index" options={{ title: 'Account' }} />
           <Stack.Screen name="account/username" options={{ title: 'Username' }} />
         </Stack>
