@@ -32,6 +32,7 @@ export default function ArtistsLayout() {
             }}
           />
 
+          <Stack.Screen name="blog" options={{ title: 'Relisten Blog' }} />
           <Stack.Screen name="account/index" options={{ title: 'Account' }} />
           <Stack.Screen name="account/username" options={{ title: 'Username' }} />
         </Stack>

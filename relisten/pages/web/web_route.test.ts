@@ -56,7 +56,12 @@ describe('Relisten web links', () => {
     });
   });
 
-  it.each(['playlists/abc/edit', 'blog/post', 'unknown/path/with/many/segments'])(
+  it('opens the blog index in Relisten and leaves articles to the browser', () => {
+    expect(webRoute(['blog'])).toEqual({ kind: 'tab', href: '/relisten/tabs/(relisten)/blog' });
+    expect(webRoute(['blog', 'introducing-relisten-v7'])).toEqual({ kind: 'web' });
+  });
+
+  it.each(['playlists/abc/edit', 'unknown/path/with/many/segments'])(
     'offers the browser for /%s instead of attempting a catalog lookup',
     (path) => {
       expect(webRoute(path.split('/'))).toEqual({ kind: 'web' });

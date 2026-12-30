@@ -1,5 +1,6 @@
 const tabs = new Map([
   ['about', '/relisten/tabs/(relisten)/about'],
+  ['blog', '/relisten/tabs/(relisten)/blog'],
   ['chat', '/relisten/tabs/(relisten)/about'],
   ['account', '/relisten/tabs/(myLibrary)/account'],
   ['live', '/relisten/tabs/(explore)/live'],
@@ -16,7 +17,6 @@ const webOnly = new Set([
   'api',
   'app',
   'auth',
-  'blog',
   'embed',
   'embed-test',
   'embed-track',
