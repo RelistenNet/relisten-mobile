@@ -343,7 +343,7 @@ function OtherDevicesSection() {
               prioritizesVideoDevices={false}
               tintColor="transparent"
               activeTintColor="transparent"
-              className="absolute inset-0"
+              style={StyleSheet.absoluteFill}
             />
           }
         />
