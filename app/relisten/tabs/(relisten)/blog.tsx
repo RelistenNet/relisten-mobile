@@ -1,6 +1,6 @@
 import { MaterialIcons } from '@expo/vector-icons';
 import dayjs from 'dayjs';
-import { openBrowserAsync } from 'expo-web-browser';
+import { openRelistenWeb } from '@/relisten/util/open_relisten_web';
 import { useEffect, useState } from 'react';
 import { FlatList, View } from 'react-native';
 import { ItemSeparator } from '@/relisten/components/item_separator';
@@ -8,7 +8,6 @@ import { ListLoadingIndicator } from '@/relisten/components/list_loading_indicat
 import { NonIdealState } from '@/relisten/components/non_ideal_state';
 import { RelistenText } from '@/relisten/components/relisten_text';
 import { SectionedListItem } from '@/relisten/components/sectioned_list_item';
-import { showToast } from '@/relisten/components/toast';
 import { usePlayerBottomScrollViewProps } from '@/relisten/player/ui/player_bar_layout';
 import { useShouldMakeNetworkRequests } from '@/relisten/util/netinfo';
 
@@ -25,8 +24,21 @@ async function loadPosts(signal: AbortSignal): Promise<BlogPost[]> {
   const response = await fetch('https://relisten.net/api/blog/posts', { signal });
   if (!response.ok) throw new Error(`Blog request failed (${response.status})`);
   const { posts } = await response.json();
-  if (!Array.isArray(posts)) throw new Error('Missing blog posts');
+  if (!Array.isArray(posts) || !posts.every(isBlogPost)) throw new Error('Invalid blog feed');
   return posts;
+}
+
+function isBlogPost(post: Partial<BlogPost> | null): post is BlogPost {
+  return (
+    typeof post?.title === 'string' &&
+    typeof post.date === 'string' &&
+    typeof post.url === 'string' &&
+    post.url.startsWith('https://relisten.net/blog/') &&
+    (post.description == null || typeof post.description === 'string') &&
+    (post.subtitle == null || typeof post.subtitle === 'string') &&
+    Array.isArray(post.authors) &&
+    post.authors.every((author) => typeof author?.name === 'string')
+  );
 }
 
 function PostRow({ post }: { post: BlogPost }) {
@@ -34,7 +46,7 @@ function PostRow({ post }: { post: BlogPost }) {
     <SectionedListItem
       accessibilityRole="link"
       cn="flex-row items-center gap-4 py-4"
-      onPress={() => openBrowserAsync(post.url).catch(() => showToast('Could not open this post.'))}
+      onPress={() => openRelistenWeb(post.url)}
     >
       <View className="flex-1 gap-1">
         <RelistenText className="text-sm text-relisten-blue-300">
