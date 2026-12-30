@@ -1,5 +1,4 @@
 import { showVenueName, showVenueLocation } from '@/relisten/components/venue_presenters';
-import { useReducedMotion } from 'react-native-reanimated';
 import { RelistenText } from '@/relisten/components/relisten_text';
 import { Show } from '@/relisten/realm/models/show';
 import { tw } from '@/relisten/util/tw';
@@ -12,7 +11,8 @@ import {
   ViewInstance,
   ViewProps,
 } from 'react-native';
-import ContentLoader, { Rect } from 'react-content-loader/native';
+import { Rect } from 'react-native-svg';
+import { LoadingSkeleton } from './loading_skeleton';
 import Plur from './plur';
 import { ShowLink } from '@/relisten/util/push_show';
 import { PopularityIndicator } from '@/relisten/components/popularity_indicator';
@@ -335,7 +335,6 @@ function ShowCardLoaderLines({
   height: number;
   rows: number;
 }) {
-  const reducedMotion = useReducedMotion();
   const textWidth = width - LOADER_INSET * 2;
   const pitch = (height - LOADER_INSET * 2) / rows;
 
@@ -359,16 +358,14 @@ function ShowCardLoaderLines({
   });
 
   return (
-    <ContentLoader
-      animate={!reducedMotion}
+    <LoadingSkeleton
       width={width}
       height={height}
       viewBox={`0 0 ${width} ${height}`}
-      foregroundColor="rgb(160, 160, 160)"
-      backgroundColor="rgb(130, 130, 130)"
+      fill="rgb(160, 160, 160)"
       opacity={0.5}
     >
       {bars}
-    </ContentLoader>
+    </LoadingSkeleton>
   );
 }

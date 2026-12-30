@@ -1,16 +1,13 @@
 import ExpoModulesCore
 
-struct RelistenAudioAdjustmentConfiguration: Record {
-    @Field
+@Record
+struct RelistenAudioAdjustmentConfiguration {
     var specVersion: Int = AudioAdjustmentConfiguration.specVersion
 
-    @Field
     var enabled: Bool = false
 
-    @Field
     var bandGainsDb: [Double] = []
 
-    @Field
     var extraVolumeReductionDb: Double = 0
 
     func validatedConfiguration() throws -> AudioAdjustmentConfiguration {

@@ -99,7 +99,7 @@ android {
         applicationId 'net.relisten.android'
         minSdkVersion rootProject.ext.minSdkVersion
         targetSdkVersion rootProject.ext.targetSdkVersion
-        versionCode 7004
+        versionCode 7005
         versionName "7.0.0"
 
         buildConfigField "String", "REACT_NATIVE_RELEASE_LEVEL", "\"${findProperty('reactNativeReleaseLevel') ?: 'stable'}\""
@@ -182,6 +182,11 @@ dependencies {
             // Animated webp support
             implementation("com.facebook.fresco:animated-webp:${expoLibs.versions.fresco.get()}")
         }
+    }
+
+    if (findProperty('expo.useOkHttp5') == 'true') {
+        implementation("com.squareup.okhttp3:okhttp:5.5.1")
+        implementation("com.squareup.okhttp3:okhttp-urlconnection:5.5.1")
     }
 
     if (hermesEnabled.toBoolean()) {

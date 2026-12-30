@@ -5,11 +5,11 @@ import {
   RelistenDownloadProgressChangedEvent,
   RelistenErrorEvent,
   RelistenRemoteControlEvent,
-  RelistenTrackStreamingCacheCompleteEvent,
 } from '@/modules/relisten-audio-player';
 import { isRemotePlayback, isRemoteSource, sharedStates } from '@/relisten/player/shared_state';
 import { SharedState } from '@/relisten/util/shared_state';
 import { useEffect, useState } from 'react';
+import { Platform } from 'react-native';
 
 let listenersRegisters = false;
 
@@ -58,19 +58,21 @@ export function addPlayerListeners() {
     }
   });
 
-  const trackStreamingCacheCompleteListener = nativePlayer.addTrackStreamingCacheCompleteListener(
-    (event: RelistenTrackStreamingCacheCompleteEvent) => {
-      if (shouldUseNativeUpdates()) {
-        sharedStates.trackStreamingCacheComplete.setState(event);
-      }
-    }
-  );
+  // Only the iOS player caches streams. Modules 2.0 rejects unknown events.
+  const cacheComplete =
+    Platform.OS === 'ios'
+      ? nativePlayer.addTrackStreamingCacheCompleteListener((event) => {
+          if (shouldUseNativeUpdates()) {
+            sharedStates.trackStreamingCacheComplete.setState(event);
+          }
+        })
+      : undefined;
 
   return () => {
     download.remove();
     latestErrorListener.remove();
     remoteControlListener.remove();
-    trackStreamingCacheCompleteListener.remove();
+    cacheComplete?.remove();
   };
 }
 

@@ -1,35 +1,32 @@
 package net.relisten.android.audio_player.gapless
 
-import android.content.Context
+import com.facebook.react.bridge.ReactApplicationContext
 import android.os.Handler
 import android.os.Looper
-import android.util.Log
-import androidx.media3.common.MediaItem
 import androidx.media3.common.Player
 import androidx.annotation.OptIn
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.common.util.Util
-import expo.modules.kotlin.AppContext
-import kotlinx.coroutines.MainScope
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.launch
 import net.relisten.android.audio_player.gapless.internal.ExoPlayerLifecycle
 import net.relisten.android.audio_player.gapless.internal.PlaybackUpdates
 import net.relisten.android.audio_player.gapless.internal.StreamManagement
 import java.util.UUID
-import java.util.concurrent.CompletableFuture
 import java.util.concurrent.FutureTask
 
-class RelistenGaplessAudioPlayer(internal val appContext: AppContext) {
+class RelistenGaplessAudioPlayer(internal val reactContext: ReactApplicationContext) {
     var delegate: RelistenGaplessAudioPlayerDelegate? = null
-    internal val reactContext: Context
 
     internal var exoPlayer: Player? = null
-    internal var exoPlayerFuture: CompletableFuture<Player> = CompletableFuture()
 
     internal var activeStream: RelistenGaplessAudioStream? = null
     internal var nextStream: RelistenGaplessAudioStream? = null
 
-    internal val scope = MainScope()
+    internal val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
 
     internal val exoplayerLifecycle = ExoPlayerLifecycle(this)
     internal val streamManagement = StreamManagement(this)
@@ -38,12 +35,7 @@ class RelistenGaplessAudioPlayer(internal val appContext: AppContext) {
     private val snapshotSessionId = UUID.randomUUID().toString()
 
     init {
-        if (appContext.reactContext == null) {
-            throw Exception("appContext.reactContext is null! (this shouldn't happen?)")
-        }
-
-        reactContext = appContext.reactContext!!
-        exoplayerLifecycle.setupExoPlayer()
+        scope.launch { exoplayerLifecycle.setupExoPlayer() }
     }
 
     private var snapshotSequence = 0L
@@ -87,14 +79,7 @@ class RelistenGaplessAudioPlayer(internal val appContext: AppContext) {
     private fun isOnControllerThread(): Boolean = Looper.myLooper() == controllerHandler.looper
 
     private fun runOnControllerThread(block: (Player) -> Unit) {
-        if (isOnControllerThread()) {
-            exoPlayer?.let(block)
-            return
-        }
-
-        controllerHandler.post {
-            exoPlayer?.let(block)
-        }
+        scope.launch { exoplayerLifecycle.whenConnected(block) }
     }
 
     private fun <T> callOnControllerThread(block: (Player) -> T): T? {
@@ -182,90 +167,52 @@ class RelistenGaplessAudioPlayer(internal val appContext: AppContext) {
         }
 
     fun play(streamable: RelistenGaplessStreamable, startingAtMs: Long? = null) {
-        val activeStream = activeStream
-        val nextStream = nextStream
-
-        if (activeStream != null && nextStream != null && nextStream.streamable.identifier == streamable.identifier) {
-            next()
-        }
-        else if (activeStream != null && startingAtMs != null && activeStream.streamable.identifier == streamable.identifier) {
-            seekToTime(startingAtMs)
-        }
-
-        playStreamableImmediately(streamable, startingAtMs)
-    }
-
-    private fun maybeTearDownNextStream() {
-        if (nextStream != null) {
-            exoPlayer?.removeMediaItem(1)
-            nextStream = null
-        }
-    }
-
-    private fun maybeTearDownActiveStream() {
-        if (activeStream != null) {
-            exoPlayer?.removeMediaItem(0)
-            activeStream = null
+        runOnControllerThread { controller ->
+            val stream = streamManagement.buildStream(streamable)
+            activeStream = stream
+            // Keep the prepared successor when restarting a track, but never
+            // reinsert it after the user explicitly picks that successor.
+            if (nextStream?.streamable?.identifier == streamable.identifier) nextStream = null
+            val items = listOfNotNull(stream.mediaItem, nextStream?.mediaItem)
+            controller.setMediaItems(items, 0, startingAtMs ?: 0L)
+            controller.prepare()
+            controller.play()
+            playbackUpdates.startUpdates()
         }
     }
 
     fun setNextStream(streamable: RelistenGaplessStreamable?) {
-        scope.launch {
-            val exoplayer = exoplayerLifecycle.maybeSetupExoPlayer()
-
-            if (streamable == null) {
-                maybeTearDownNextStream()
-
-                return@launch
+        runOnControllerThread { exoplayer ->
+            if (nextStream?.streamable?.identifier == streamable?.identifier) return@runOnControllerThread
+            val successor = streamable?.let(streamManagement::buildStream)
+            nextStream = successor
+            val first = exoplayer.currentMediaItemIndex + 1
+            if (first <= exoplayer.mediaItemCount) {
+                exoplayer.replaceMediaItems(first, exoplayer.mediaItemCount, listOfNotNull(successor?.mediaItem))
             }
-
-            if (nextStream?.streamable?.identifier == streamable.identifier) {
-                return@launch
-            }
-
-            val newNextStream = streamManagement.buildStream(streamable)
-            nextStream = newNextStream
-
-            logExoPlayerState("setNextStream(); pre-change", exoplayer)
-
-            exoplayer.addMediaItem(exoplayer.currentMediaItemIndex + 1, newNextStream.mediaItem)
-
-            if (exoplayer.currentMediaItemIndex + 2 < exoplayer.mediaItemCount) {
-                exoplayer.removeMediaItems(exoplayer.currentMediaItemIndex + 2, exoplayer.mediaItemCount)
-            }
-
-            logExoPlayerState("setNextStream(); post-change", exoplayer)
         }
     }
 
     @OptIn(UnstableApi::class)
     fun resume() {
-        if (exoPlayer != null) {
-            scope.launch {
-                // Like a play button: re-prepares after an error and restarts after the end.
-                exoPlayer?.let(Util::handlePlayButtonAction)
-            }
-        }
+        // Re-prepare after an error and restart after the end, like a play button.
+        runOnControllerThread(Util::handlePlayButtonAction)
     }
 
     fun pause() {
-        if (exoPlayer != null) {
-            scope.launch {
-                exoPlayer?.pause()
-                emitPlaybackSnapshot(checkpoint = true)
-            }
+        runOnControllerThread {
+            it.pause()
+            emitPlaybackSnapshot(checkpoint = true)
         }
     }
 
     fun stop() {
-        if (exoPlayer != null) {
-            scope.launch {
-                emitPlaybackSnapshot(checkpoint = true)
-                exoPlayer?.stop()
-                // Next stream must always be called first
-                maybeTearDownNextStream()
-                maybeTearDownActiveStream()
-            }
+        runOnControllerThread {
+            emitPlaybackSnapshot(checkpoint = true)
+            it.stop()
+            it.clearMediaItems()
+            nextStream = null
+            activeStream = null
         }
     }
 
@@ -273,22 +220,13 @@ class RelistenGaplessAudioPlayer(internal val appContext: AppContext) {
         scope.launch {
             emitPlaybackSnapshot(checkpoint = true)
             exoplayerLifecycle.maybeTearDownExoPlayer()
+            scope.cancel()
         }
     }
 
     fun next() {
-        if (nextStream != null && activeStream != null) {
-            scope.launch {
-                val exoplayer = exoPlayer
-
-                if (exoplayer != null) {
-                    logExoPlayerState("next(); pre-change", exoplayer)
-                    exoplayer.seekToNextMediaItem()
-                    logExoPlayerState("next(); post-change", exoplayer)
-                }
-            }
-        } else {
-            Log.d("relisten-audio", "activeStream=${activeStream?.streamable?.identifier} nextStream=${nextStream?.streamable?.identifier}")
+        runOnControllerThread {
+            if (nextStream != null && it.hasNextMediaItem()) it.seekToNextMediaItem()
         }
     }
 
@@ -299,12 +237,11 @@ class RelistenGaplessAudioPlayer(internal val appContext: AppContext) {
     fun seekToTime(timeMs: Long) = seek { timeMs }
 
     private fun seek(positionMs: (Long) -> Long?) {
-        scope.launch {
-            val player = exoPlayer ?: return@launch
-            if (activeStream == null) return@launch
+        runOnControllerThread { player ->
+            if (activeStream == null) return@runOnControllerThread
 
             val duration = player.duration
-            val target = positionMs(duration) ?: return@launch
+            val target = positionMs(duration) ?: return@runOnControllerThread
             // Media3 reports a negative duration until metadata is available.
             if (duration > 0 && target >= duration && nextStream != null && player.hasNextMediaItem()) {
                 player.seekToNextMediaItem()
@@ -316,57 +253,5 @@ class RelistenGaplessAudioPlayer(internal val appContext: AppContext) {
 
     fun prepareAudioSession() {
         // What does this mean on Android? MediaSession APIs?
-    }
-
-    fun play(streamable: RelistenGaplessStreamable) {
-        play(streamable, startingAtMs = null)
-    }
-
-    internal fun logExoPlayerState(prefix: String, exoplayer: Player) {
-        var queueStr = ""
-
-        for (i in 0..<exoplayer.mediaItemCount) {
-            val mediaItem = exoplayer.getMediaItemAt(i)
-            queueStr += "\n$i${if (i == exoplayer.currentMediaItemIndex) "*" else ""}: ${mediaItem.mediaId} ${mediaItem.mediaMetadata.title}"
-        }
-
-        Log.d("relisten-audio", "$prefix; mediaItemCount=${exoplayer.mediaItemCount}, playbackState=${exoplayer.playbackState}, queue:$queueStr")
-    }
-
-    internal fun playStreamableImmediately(streamable: RelistenGaplessStreamable, startingAtMs: Long? = null) {
-
-        val activeStream = streamManagement.buildStream(streamable)
-        this.activeStream = activeStream
-
-        scope.launch {
-            val exoplayer = exoplayerLifecycle.maybeSetupExoPlayer()
-
-            var previousNext: MediaItem? = null
-
-            logExoPlayerState("playStreamableImmediately(); pre-change", exoplayer)
-
-            if (exoplayer.currentMediaItemIndex + 1 < exoplayer.mediaItemCount) {
-                previousNext = exoplayer.getMediaItemAt(exoplayer.currentMediaItemIndex + 1)
-            }
-
-            if (startingAtMs != null) {
-                exoplayer.setMediaItem(activeStream.mediaItem, startingAtMs)
-            }
-            else {
-                exoplayer.setMediaItem(activeStream.mediaItem)
-            }
-
-            exoplayer.prepare()
-            exoplayer.play()
-
-            if (previousNext != null) {
-                Log.d("relisten-audio", "playStreamableImmediately(); reinserting previousNext MediaItem mediaId=${previousNext.mediaId}")
-                exoplayer.addMediaItem(previousNext)
-            }
-
-            logExoPlayerState("playStreamableImmediately(); post-change", exoplayer)
-
-            playbackUpdates.startUpdates()
-        }
     }
 }

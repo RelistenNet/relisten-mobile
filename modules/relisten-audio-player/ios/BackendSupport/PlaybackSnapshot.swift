@@ -15,7 +15,8 @@ struct PlaybackSnapshot: Sendable {
     var payload: [String: Any] {
         var result: [String: Any] = [
             "sessionId": sessionId,
-            "sequence": sequence,
+            // Expo Modules 2 sends UInt64 as BigInt. JS validates a safe integer number.
+            "sequence": Double(sequence),
             "playbackState": playbackState,
             "checkpoint": checkpoint
         ]

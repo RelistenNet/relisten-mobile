@@ -11,8 +11,6 @@ import androidx.media3.common.Timeline
 import androidx.media3.session.MediaController
 import androidx.media3.session.SessionToken
 import com.google.common.util.concurrent.ListenableFuture
-import com.google.common.util.concurrent.MoreExecutors
-import java.util.concurrent.CompletableFuture
 import net.relisten.android.audio_player.RelistenPlaybackService
 import net.relisten.android.audio_player.gapless.RelistenGaplessAudioPlayer
 import net.relisten.android.audio_player.gapless.RelistenPlaybackState
@@ -33,13 +31,18 @@ import net.relisten.android.audio_player.gapless.relistenPlaybackStateFromPlayer
  */
 class ExoPlayerLifecycle internal constructor(private val player: RelistenGaplessAudioPlayer) :
     Player.Listener {
-    internal fun maybeSetupExoPlayer(): Player {
-        val exoPlayer = player.exoPlayer
-        if (exoPlayer != null) {
-            return exoPlayer
-        }
+    // The connection callback needs the main looper too. Keep commands in order
+    // without blocking it, including a pause or stop issued during the first play.
+    private val pending = ArrayDeque<(Player) -> Unit>()
 
-        return player.exoPlayerFuture.get()
+    internal fun whenConnected(command: (Player) -> Unit) {
+        val local = player.exoPlayer
+        if (local != null) {
+            command(local)
+        } else {
+            pending.addLast(command)
+            if (controller == null) setupExoPlayer()
+        }
     }
 
     /** The controller holding the service binding; null once JavaScript tears the player down. */
@@ -57,10 +60,18 @@ class ExoPlayerLifecycle internal constructor(private val player: RelistenGaples
                 }
             })
             .buildAsync()
+        controller = controllerFuture
         controllerFuture.addListener(
             {
-                // Throws if the service refused the connection.
-                controllerFuture.get()
+                if (controller !== controllerFuture) return@addListener
+                try {
+                    controllerFuture.get()
+                } catch (error: Exception) {
+                    Log.e("relisten-audio-player", "Could not connect playback service", error)
+                    controller = null
+                    pending.clear()
+                    return@addListener
+                }
 
                 // Connecting ran the service's onCreate, on this same main thread.
                 val localPlayer = checkNotNull(RelistenPlaybackService.localPlayer) {
@@ -69,12 +80,10 @@ class ExoPlayerLifecycle internal constructor(private val player: RelistenGaples
                 localPlayer.addListener(this@ExoPlayerLifecycle)
 
                 player.exoPlayer = localPlayer
-                player.exoPlayerFuture.complete(localPlayer)
+                while (pending.isNotEmpty()) pending.removeFirst()(localPlayer)
             },
-            MoreExecutors.directExecutor()
+            appContext.mainExecutor
         )
-
-        controller = controllerFuture
     }
 
     internal fun maybeTearDownExoPlayer() {
@@ -90,6 +99,7 @@ class ExoPlayerLifecycle internal constructor(private val player: RelistenGaples
 
         val controllerFuture = controller
         controller = null
+        pending.clear()
         controllerFuture?.let(MediaController::releaseFuture)
     }
 
@@ -102,7 +112,6 @@ class ExoPlayerLifecycle internal constructor(private val player: RelistenGaples
         Log.w("relisten-audio-player", "playback service disconnected; reconnecting")
         player.exoPlayer?.removeListener(this)
         player.exoPlayer = null
-        player.exoPlayerFuture = CompletableFuture()
         player.activeStream = null
         player.nextStream = null
         player.currentState = RelistenPlaybackState.Stopped
@@ -145,7 +154,7 @@ class ExoPlayerLifecycle internal constructor(private val player: RelistenGaples
             relistenPlaybackErrorFromPlaybackException(
                 PlaybackException(message, error.cause, error.errorCode)
             ),
-            forStreamable = player.activeStream!!.streamable
+            forStreamable = player.activeStream?.streamable ?: return
         )
     }
 

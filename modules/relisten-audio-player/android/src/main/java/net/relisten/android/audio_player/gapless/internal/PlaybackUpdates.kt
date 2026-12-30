@@ -1,6 +1,5 @@
 package net.relisten.android.audio_player.gapless.internal
 
-import android.util.Log
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import net.relisten.android.audio_player.gapless.RelistenGaplessAudioPlayer
@@ -71,21 +70,18 @@ class PlaybackUpdates internal constructor(private val player: RelistenGaplessAu
             }
 
             if (sendPlaybackChanged) {
-                Log.i("relisten-audio-player", "[playback updates] sendPlaybackChanged")
                 player.delegate?.playbackProgressChanged(
                     player, elapsed=thisElapsed, duration=thisDuration
                 )
             }
 
             if (sendDownloadChanged) {
-                Log.i("relisten-audio-player", "[playback updates] sendDownloadChanged")
                 player.delegate?.downloadProgressChanged(
                     player,
                     forActiveTrack=true, downloadedBytes=bufferedPercentage, totalBytes=player.activeTrackTotalBytes ?: 100L)
             }
 
             if (sendStateChanged) {
-                Log.i("relisten-audio-player", "[playback updates] sendStateChanged")
                 player.delegate?.playbackStateChanged(player, newPlaybackState=thisState)
             }
 

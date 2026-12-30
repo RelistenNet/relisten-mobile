@@ -172,7 +172,7 @@ export class PlaybackHistoryReporter {
     this.retryTimer = undefined;
 
     // Only the last pass decides: a clean pass after a failed one means nothing is waiting.
-    let lastPassLeftWork = false;
+    let lastPassLeftWork: boolean;
     try {
       do {
         this.reportAgain = false;

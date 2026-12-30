@@ -13,7 +13,7 @@ import { useShouldMakeNetworkRequests } from '@/relisten/util/netinfo';
 import { parseUuidTypedId } from '@/relisten/util/typed_uuid_id';
 import { useIsFocused } from 'expo-router';
 import { useEffect, useMemo, useState } from 'react';
-import { AppState } from 'react-native';
+import { useAppState } from 'react-native';
 
 /** The server window closes each minute and Cloudflare caches until then. */
 const REFRESH_MS = 60_000;
@@ -69,7 +69,7 @@ export function useLiveListeners(detail: LiveSummaryDetail): LiveListenersState 
   // Tab roots stay mounted under pushed screens and other tabs, so polling
   // follows focus rather than mount.
   const focused = useIsFocused();
-  const appActive = useAppIsActive();
+  const appActive = useAppState() === 'active';
   const online = useShouldMakeNetworkRequests();
   const polling = focused && appActive && online;
 
@@ -165,19 +165,4 @@ function summaryArtistUuids(summary: LiveSummaryResource) {
       ids.map((id) => parseUuidTypedId(id, 'artist')).filter((uuid): uuid is string => !!uuid)
     ),
   ];
-}
-
-/** Whether the app is in the foreground; background audio keeps JS running. */
-function useAppIsActive() {
-  const [active, setActive] = useState(AppState.currentState === 'active');
-
-  useEffect(() => {
-    const subscription = AppState.addEventListener('change', (state) => {
-      setActive(state === 'active');
-    });
-
-    return () => subscription.remove();
-  }, []);
-
-  return active;
 }

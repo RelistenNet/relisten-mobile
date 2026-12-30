@@ -8,7 +8,6 @@
     "name": "Relisten",
     "slug": "relisten",
     "version": "7.0.0",
-    "orientation": "portrait",
     "icon": "./assets/icon.png",
     "userInterfaceStyle": "automatic",
     "scheme": [
@@ -28,12 +27,17 @@
       "usesAppleSignIn": true,
       "bundleIdentifier": "com.alecgorge.ios.Listen-to-the-Dead",
       "infoPlist": {
+        "UIViewControllerBasedStatusBarAppearance": true,
+        "UISupportedInterfaceOrientations": [
+          "UIInterfaceOrientationPortrait",
+          "UIInterfaceOrientationPortraitUpsideDown"
+        ],
         "ITSAppUsesNonExemptEncryption": false,
         "UIBackgroundModes": [
           "audio"
         ]
       },
-      "buildNumber": "7004"
+      "buildNumber": "7005"
     },
     "android": {
       "playStoreUrl": "https://play.google.com/store/apps/details?id=net.relisten.android",
@@ -61,7 +65,7 @@
       },
       "icon": "./assets/ic_playstore.png",
       "package": "net.relisten.android",
-      "versionCode": 7004
+      "versionCode": 7005
     },
     "web": {
       "favicon": "./assets/favicon.png"
@@ -76,6 +80,8 @@
         "expo-build-properties",
         {
           "android": {
+            "enableMinifyInReleaseBuilds": true,
+            "useOkHttp5": true,
             "compileSdkVersion": 37,
             "minSdkVersion": 30,
             "targetSdkVersion": 36,

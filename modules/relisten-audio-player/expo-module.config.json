@@ -1,9 +1,3 @@
 {
-  "platforms": ["ios", "android", "web"],
-  "ios": {
-    "modules": ["RelistenAudioPlayerModule"]
-  },
-  "android": {
-    "modules": ["net.relisten.android.audio_player.RelistenAudioPlayerModule"]
-  }
+  "platforms": ["apple", "android", "web"]
 }

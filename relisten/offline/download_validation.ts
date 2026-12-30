@@ -1,13 +1,6 @@
 import { log } from '@/relisten/util/logging';
-import ReactNativeBlobUtil, {
-  FetchBlobResponse,
-  ReactNativeBlobUtilResponseInfo,
-} from 'react-native-blob-util';
-import {
-  isPassingMp3PrefixProbe,
-  mp3PrefixProbe,
-  normalizeByteArray,
-} from '@/relisten/offline/mp3_prefix_probe';
+import ReactNativeBlobUtil, { ReactNativeBlobUtilResponseInfo } from 'react-native-blob-util';
+import { isPassingMp3PrefixProbe, mp3PrefixProbe } from '@/relisten/offline/mp3_prefix_probe';
 
 const logger = log.extend('offline');
 
@@ -56,7 +49,9 @@ export function stringifyDownloadError(error: unknown) {
   return JSON.stringify(error);
 }
 
-function responseHeader(responseInfo: ReactNativeBlobUtilResponseInfo, headerName: string) {
+type ResponseInfo = Pick<ReactNativeBlobUtilResponseInfo, 'status' | 'headers'>;
+
+function responseHeader(responseInfo: ResponseInfo, headerName: string) {
   const headers = responseInfo.headers ?? {};
   const normalizedHeaderName = headerName.toLowerCase();
 
@@ -69,7 +64,7 @@ function responseHeader(responseInfo: ReactNativeBlobUtilResponseInfo, headerNam
   }
 }
 
-function responseContentLength(responseInfo: ReactNativeBlobUtilResponseInfo) {
+function responseContentLength(responseInfo: ResponseInfo) {
   const rawContentLength = responseHeader(responseInfo, 'content-length');
   const contentLength = rawContentLength !== undefined ? Number(rawContentLength) : undefined;
 
@@ -78,70 +73,52 @@ function responseContentLength(responseInfo: ReactNativeBlobUtilResponseInfo) {
     : undefined;
 }
 
-function responseContentRangeIsComplete(responseInfo: ReactNativeBlobUtilResponseInfo) {
-  const rawContentRange = responseHeader(responseInfo, 'content-range');
-  const match = rawContentRange?.match(/^bytes\s+(\d+)-(\d+)\/(\d+)$/i);
+// Blob Util checks that a resumed response starts at the saved offset. Its
+// Content-Length covers only the tail. Verify the assembled file against the total.
+function expectedFileSize(info: ResponseInfo) {
+  const contentLength = responseContentLength(info);
+  if (info.status === 200) return contentLength;
 
-  if (!match) {
-    return false;
-  }
-
-  const start = Number(match[1]);
-  const endInclusive = Number(match[2]);
-  const total = Number(match[3]);
-
-  return start === 0 && endInclusive + 1 === total;
-}
-
-async function sniffMp3Prefix(path: string, downloadedBytes: number) {
-  const prefixPath = `${path}.prefix`;
-  const prefixBytes = Math.min(downloadedBytes, MP3_PREFIX_SNIFF_BYTES);
-
-  try {
-    if (await ReactNativeBlobUtil.fs.exists(prefixPath)) {
-      await ReactNativeBlobUtil.fs.unlink(prefixPath);
-    }
-
-    await ReactNativeBlobUtil.fs.slice(path, prefixPath, 0, prefixBytes);
-    const rawPrefix = await ReactNativeBlobUtil.fs.readFile(prefixPath, 'ascii');
-    return mp3PrefixProbe(normalizeByteArray(rawPrefix), {
-      prefixIsTruncated: prefixBytes < downloadedBytes,
-    });
-  } finally {
-    try {
-      if (await ReactNativeBlobUtil.fs.exists(prefixPath)) {
-        await ReactNativeBlobUtil.fs.unlink(prefixPath);
+  const range = responseHeader(info, 'content-range')?.trim();
+  if (info.status === 206) {
+    const match = range?.match(/^bytes\s+(\d+)-(\d+)\/(\d+)$/i);
+    if (match) {
+      const [, start, end, total] = match.map(Number);
+      if (
+        Number.isSafeInteger(total) &&
+        start <= end &&
+        end + 1 === total &&
+        (contentLength === undefined || contentLength === total - start)
+      ) {
+        return total;
       }
-    } catch {
-      /* empty */
     }
+  } else if (info.status === 416) {
+    // The process can exit after the last byte but before the part file is moved.
+    const total = Number(range?.match(/^bytes\s+\*\/(\d+)$/i)?.[1]);
+    if (Number.isSafeInteger(total)) return total;
+  } else {
+    throw new OfflineDownloadValidationError(
+      'httpStatus',
+      `Downloaded audio request failed with HTTP ${info.status}`,
+      { httpStatus: info.status, contentType: responseHeader(info, 'content-type'), contentLength }
+    );
   }
+
+  throw new OfflineDownloadValidationError(
+    'partialContent',
+    'Downloaded audio response did not account for the complete file',
+    { httpStatus: info.status, contentLength, range }
+  );
 }
 
 export async function validateCompletedDownloadResponse(
-  response: FetchBlobResponse,
+  responseInfo: ResponseInfo,
   path: string
 ): Promise<DownloadValidationResult> {
-  const responseInfo = response.info();
   const httpStatus = responseInfo.status;
-  const contentLength = responseContentLength(responseInfo);
+  const contentLength = expectedFileSize(responseInfo);
   const contentType = responseHeader(responseInfo, 'content-type');
-
-  if (!Number.isFinite(httpStatus) || (httpStatus !== 200 && httpStatus !== 206)) {
-    throw new OfflineDownloadValidationError(
-      'httpStatus',
-      `Downloaded audio request failed with HTTP ${httpStatus}`,
-      { httpStatus, contentType, contentLength }
-    );
-  }
-
-  if (httpStatus === 206 && !responseContentRangeIsComplete(responseInfo)) {
-    throw new OfflineDownloadValidationError(
-      'partialContent',
-      'Downloaded audio response only contained a partial byte range',
-      { httpStatus, contentType, contentLength }
-    );
-  }
 
   const stat = await ReactNativeBlobUtil.fs.stat(path);
   const downloadedBytes = Math.floor(stat.size);
@@ -158,7 +135,7 @@ export async function validateCompletedDownloadResponse(
   if (contentLength !== undefined && downloadedBytes !== contentLength) {
     throw new OfflineDownloadValidationError(
       'contentLengthMismatch',
-      `Downloaded audio byte count ${downloadedBytes} did not match Content-Length ${contentLength}`,
+      `Downloaded audio byte count ${downloadedBytes} did not match expected size ${contentLength}`,
       { httpStatus, contentType, contentLength, downloadedBytes }
     );
   }
@@ -171,7 +148,13 @@ export async function validateCompletedDownloadResponse(
     );
   }
 
-  const prefixProbe = await sniffMp3Prefix(path, downloadedBytes);
+  const prefix = await ReactNativeBlobUtil.fs.read(path, {
+    length: Math.min(downloadedBytes, MP3_PREFIX_SNIFF_BYTES),
+    encoding: 'bytes',
+  });
+  const prefixProbe = mp3PrefixProbe(prefix, {
+    prefixIsTruncated: prefix.length < downloadedBytes,
+  });
 
   if (!isPassingMp3PrefixProbe(prefixProbe)) {
     throw new OfflineDownloadValidationError(

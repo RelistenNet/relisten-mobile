@@ -1,36 +1,19 @@
 import { Asset } from 'expo-asset';
 import { useEffect, useState } from 'react';
-import { Image } from 'react-native';
+import { Platform } from 'react-native';
 import ToolbarRelisten from '@/assets/toolbar_relisten.png';
 
-function cacheImages(images: Array<string | number>) {
-  return images.map((image) => {
-    if (typeof image === 'string') {
-      return Image.prefetch(image);
-    } else {
-      return Asset.fromModule(image).downloadAsync();
-    }
-  });
-}
-
 export default function useCacheAssets() {
-  const [isAppReady, setIsAppReady] = useState(false);
+  // Android renders the bundled drawable directly. No file copy is needed before first paint.
+  const [isAppReady, setIsAppReady] = useState(Platform.OS === 'android');
 
-  // Load any resources or data that you need prior to rendering the app
   useEffect(() => {
-    async function loadResourcesAndDataAsync() {
-      const imageAssets = cacheImages([ToolbarRelisten]);
-      const preloadedAssets = await Promise.allSettled(imageAssets);
-      for (const result of preloadedAssets) {
-        if (result.status === 'rejected') {
-          console.warn(result.reason);
-        }
-      }
+    if (Platform.OS === 'android') return;
 
-      setIsAppReady(true);
-    }
-
-    loadResourcesAndDataAsync();
+    void Asset.fromModule(ToolbarRelisten)
+      .downloadAsync()
+      .catch((error) => console.warn(error))
+      .finally(() => setIsAppReady(true));
   }, []);
 
   return isAppReady;

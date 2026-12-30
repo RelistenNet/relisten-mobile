@@ -27,3 +27,11 @@ allprojects {
 
 apply plugin: "expo-root-project"
 apply plugin: "com.facebook.react.rootproject"
+
+// Realm 20.2 builds its own JNI target. React Native 0.89 ships Folly headers
+// without folly-config.h, so opt that target into Folly's mobile defaults.
+project(':realm').plugins.withId('com.android.library') {
+  project(':realm').androidComponents.finalizeDsl { android ->
+    android.defaultConfig.externalNativeBuild.cmake.cppFlags '-DFOLLY_NO_CONFIG=1'
+  }
+}

@@ -5,69 +5,62 @@ import UIKit
 
 private let moduleLifecycleLog = RelistenPlaybackLogger(layer: .backend, category: .lifecycle)
 
-struct RelistenStreamable: Record {
-    @Field
+@Record
+struct RelistenStreamable {
     var url: URL?
 
-    @Field
     var identifier: String?
 
-    @Field
     var cacheKey: String?
 
-    @Field
     var title: String?
 
-    @Field
     var albumTitle: String?
 
-    @Field
     var albumArt: String?
 
-    @Field
     var artist: String?
 
-    @Field
     var downloadDestination: URL?
 
     /// The part of the file to play, in ms into the file; absent ends are the file's own.
-    @Field
     var startMs: Double?
 
-    @Field
     var endMs: Double?
 
-    @Field
     var crossfadeMs: Double?
+
+    var stream: RelistenGaplessStreamable? {
+        guard let url, let identifier, let cacheKey, let title, let artist, let albumTitle, let albumArt else {
+            return nil
+        }
+        return RelistenGaplessStreamable(
+            url: url, identifier: identifier, cacheKey: cacheKey, title: title,
+            artist: artist, albumTitle: albumTitle, albumArt: albumArt,
+            downloadDestination: downloadDestination, startMs: startMs, endMs: endMs, crossfadeMs: crossfadeMs
+        )
+    }
 }
 
 /// `RelistenRemoteOutputState` in index.ts.
-struct RelistenRemoteOutputStateRecord: Record {
-    @Field
+@Record
+struct RelistenRemoteOutputStateRecord {
     var generation: Int = 0
 
-    @Field
     var playing: Bool = false
 
-    @Field
     var title: String = ""
 
-    @Field
     var artist: String = ""
 
-    @Field
     var albumTitle: String = ""
 
-    @Field
     var albumArt: String?
 
-    @Field
     var durationSeconds: Double?
 
-    @Field
     var elapsedSeconds: Double?
 
-    @Field
     var observedAtMs: Double = 0
 
     var remoteOutputState: RemoteOutputState {
@@ -87,97 +80,78 @@ struct RelistenRemoteOutputStateRecord: Record {
 
 var DEBUG_state = ""
 
-public class RelistenAudioPlayerModule: Module {
+@ExpoModule("RelistenAudioPlayer")
+public final class RelistenAudioPlayerModule: Module {
     var player: PlaybackBackend?
     private let preview = ClipPreview()
     private let moduleInstanceID = UUID().uuidString
     private var outputRouteObserver: NSObjectProtocol?
 
-    // Each module class must implement the definition function. The definition consists of components
-    // that describes the module's functionality and behavior.
-    // See https://docs.expo.dev/modules/module-api for more details about available components.
-    public func definition() -> ModuleDefinition {
-        // Sets the name of the module that JavaScript code will use to refer to the module. Takes a string as an argument.
-        // Can be inferred from module's class name, but it's recommended to set it explicitly for clarity.
-        // The module will be accessible from `requireNativeModule('RelistenAudioPlayer')` in JavaScript.
-        Name("RelistenAudioPlayer")
+    @Event("onError")
+    private var onError: (sending [String: Any?]) -> Void
+    @Event("onPlaybackStateChanged")
+    private var onPlaybackStateChanged: (sending [String: Any?]) -> Void
+    @Event("onPlaybackProgressChanged")
+    private var onPlaybackProgressChanged: (sending [String: Any?]) -> Void
+    @Event("onPlaybackSnapshot")
+    private var onPlaybackSnapshot: (sending [String: Any?]) -> Void
+    @Event("onDownloadProgressChanged")
+    private var onDownloadProgressChanged: (sending [String: Any?]) -> Void
+    @Event("onTrackChanged")
+    private var onTrackChanged: (sending [String: Any?]) -> Void
+    @Event("onRemoteControl")
+    private var onRemoteControl: (sending [String: Any?]) -> Void
+    @Event("onTrackStreamingCacheComplete")
+    private var onTrackStreamingCacheComplete: (sending [String: Any?]) -> Void
+    @Event("onAudioOutputRouteChanged")
+    private var onAudioOutputRouteChanged: (sending [String: Any?]) -> Void
 
-        OnCreate {
-            moduleLifecycleLog.info(
-                "created",
-                "module instance",
-                playbackLogField("id", moduleInstanceID)
-            )
-            player = makePlaybackBackend()
-            player?.delegate = self
-
-            // Route presentation also runs before the first Play and while paused.
-            // The backend's observers have a separate lifecycle and control transport.
-            outputRouteObserver = NotificationCenter.default.addObserver(
-                forName: AVAudioSession.routeChangeNotification,
-                object: AVAudioSession.sharedInstance(),
-                queue: .main
-            ) { [weak self] notification in
-                guard let self else { return }
-                if AVAudioSession.RouteChangeReason(rawValue: notification.userInfo?[AVAudioSessionRouteChangeReasonKey] as? UInt ?? 0) == .oldDeviceUnavailable {
-                    self.preview.stop()
-                }
-                self.sendEvent("onAudioOutputRouteChanged", self.audioOutputRoute())
-            }
-        }
-
-        OnDestroy {
-            if let outputRouteObserver {
-                NotificationCenter.default.removeObserver(outputRouteObserver)
-                self.outputRouteObserver = nil
-            }
-            moduleLifecycleLog.info(
-                "destroyed",
-                "module instance",
-                playbackLogField("id", moduleInstanceID)
-            )
-            DispatchQueue.main.async { [preview] in preview.stop() }
-            player?.teardown()
-            player = nil
-        }
-
-        Events(
-            "onError",
-            "onPlaybackStateChanged",
-            "onPlaybackProgressChanged",
-            "onPlaybackSnapshot",
-            "onDownloadProgressChanged",
-            "onTrackChanged",
-            "onRemoteControl",
-            "onTrackStreamingCacheComplete",
-            "onAudioOutputRouteChanged"
+    public override func didCreate() {
+        moduleLifecycleLog.info(
+            "created",
+            "module instance",
+            playbackLogField("id", moduleInstanceID)
         )
+        player = makePlaybackBackend()
+        player?.delegate = self
 
-        OnAppEntersBackground {
-            DispatchQueue.main.async { [preview] in preview.stop() }
-            player?.enqueuePlaybackSnapshot()
+        // Route presentation also runs before the first Play and while paused.
+        // The backend's observers have a separate lifecycle and control transport.
+        outputRouteObserver = NotificationCenter.default.addObserver(
+            forName: AVAudioSession.routeChangeNotification,
+            object: AVAudioSession.sharedInstance(),
+            queue: .main
+        ) { [weak self] notification in
+            guard let self else { return }
+            if AVAudioSession.RouteChangeReason(rawValue: notification.userInfo?[AVAudioSessionRouteChangeReasonKey] as? UInt ?? 0) == .oldDeviceUnavailable {
+                self.preview.stop()
+            }
+            self.onAudioOutputRouteChanged(Self.audioOutputRoute())
         }
+    }
 
-        AsyncFunction("previewClip") { (url: URL, startMs: Double, endMs: Double, promise: Promise) in
-            self.preview.start(url: url, start: startMs / 1000, end: endMs / 1000, promise: promise)
-        }.runOnQueue(.main)
-
-        AsyncFunction("clipPreviewPosition") {
-            self.preview.position
-        }.runOnQueue(.main)
-
-        AsyncFunction("setClipPreviewPaused") { (paused: Bool) in
-            self.preview.setPaused(paused)
-        }.runOnQueue(.main)
-
-        AsyncFunction("stopClipPreview") {
-            self.preview.stop()
-        }.runOnQueue(.main)
-
-        Function("getAudioOutputRoute") {
-            self.audioOutputRoute()
+    public override func willDestroy() {
+        if let outputRouteObserver {
+            NotificationCenter.default.removeObserver(outputRouteObserver)
+            self.outputRouteObserver = nil
         }
+        moduleLifecycleLog.info(
+            "destroyed",
+            "module instance",
+            playbackLogField("id", moduleInstanceID)
+        )
+        DispatchQueue.main.async { [preview] in preview.stop() }
+        player?.teardown()
+        player = nil
+    }
 
+    public override func appDidEnterBackground() {
+        preview.stop()
+        player?.enqueuePlaybackSnapshot()
+    }
+
+    // Keep the existing native view names and prop converters for requireNativeViewManager.
+    public func definition() -> ModuleDefinition {
         View(RelistenAudioSpectrumView.self) {
             Prop("active") { (view: RelistenAudioSpectrumView, active: Bool) in
                 view.isActive = active
@@ -192,183 +166,155 @@ public class RelistenAudioPlayerModule: Module {
                 view.tint = tint
             }
         }
+    }
 
-        Function("currentDuration") {
-            return player?.currentDurationSnapshot
-        }
-
-        Function("currentState") {
-            return player?.currentStateSnapshot ?? .Stopped
-        }
-
-        Function("currentStateStr") {
-            return player?.currentStateString ?? String(describing: PlaybackState.Stopped)
-        }
-
-        Function("elapsed") {
-            return player?.elapsedSnapshot
-        }
-
-        Function("volume") {
-            return player?.volume ?? 0.0
-        }
-
-        Function("setVolume") { (newVolume: Float) in
-            return player?.volume = newVolume
-        }
-
-        Function("audioAdjustmentCapabilities") {
-            AudioAdjustmentConfiguration.capabilitiesDictionary
-        }
-
-        Function("setAudioAdjustmentConfiguration") {
-            (record: RelistenAudioAdjustmentConfiguration) throws in
-            let configuration = try record.validatedConfiguration()
-            player?.enqueueSetAudioAdjustmentConfiguration(configuration)
-        }
-
-        Function("prepareAudioSession") {
-            player?.enqueuePrepareAudioSession()
-        }
-
-        AsyncFunction("playbackProgress") { (promise: Promise) in
-            guard let player = self.player else {
-                promise.resolve(["playbackProgress": nil] as [String: Any?])
-                return
-            }
-
-            player.requestPlaybackProgress { snapshot in
-                promise.resolve([
-                    "playbackProgress": [
-                        "elapsed": snapshot.elapsed,
-                        "duration": snapshot.duration
-                    ] as [String: TimeInterval?],
-                    "activeTrackDownloadProgress": [
-                        "forActiveTrack": true,
-                        "downloadedBytes": snapshot.activeTrackDownloadedBytes as Any,
-                        "totalBytes": snapshot.activeTrackTotalBytes as Any
-                    ] as [String: Any]
-                ] as [String: Any])
-            }
-        }
-
-        AsyncFunction("play") { (streamable: RelistenStreamable, startingAtMs: Int64?, promise: Promise) in
-            guard let url = streamable.url,
-                  let identifier = streamable.identifier,
-                  let cacheKey = streamable.cacheKey,
-                  let title = streamable.title,
-                  let albumArt = streamable.albumArt,
-                  let albumTitle = streamable.albumTitle,
-                  let artist = streamable.artist else {
-                promise.resolve()
-                return
-            }
-
-            player?.enqueuePlay(
-                RelistenGaplessStreamable(
-                    url: url,
-                    identifier: identifier,
-                    cacheKey: cacheKey,
-                    title: title,
-                    artist: artist,
-                    albumTitle: albumTitle,
-                    albumArt: albumArt,
-                    downloadDestination: streamable.downloadDestination,
-                    startMs: streamable.startMs,
-                    endMs: streamable.endMs,
-                    crossfadeMs: streamable.crossfadeMs
-                ),
-                startingAtMs: startingAtMs
-            ) {
-                promise.resolve()
-            }
-        }
-
-        Function("setNextStream") { (streamable: RelistenStreamable?) in
-            if streamable == nil {
-                player?.enqueueSetNextStream(nil)
-                return
-            }
-
-            guard let streamable = streamable,
-                  let url = streamable.url,
-                  let identifier = streamable.identifier,
-                  let cacheKey = streamable.cacheKey,
-                  let title = streamable.title,
-                  let albumTitle = streamable.albumTitle,
-                  let albumArt = streamable.albumArt,
-                  let artist = streamable.artist else {
-                return
-            }
-
-            player?.enqueueSetNextStream(
-                RelistenGaplessStreamable(
-                    url: url,
-                    identifier: identifier,
-                    cacheKey: cacheKey,
-                    title: title,
-                    artist: artist,
-                    albumTitle: albumTitle,
-                    albumArt: albumArt,
-                    downloadDestination: streamable.downloadDestination,
-                    startMs: streamable.startMs,
-                    endMs: streamable.endMs,
-                    crossfadeMs: streamable.crossfadeMs
-                )
-            )
-        }
-
-        Function("setRepeatMode") { (repeatMode: Int) in
-            player?.enqueueSetRepeatMode(repeatMode)
-        }
-
-        Function("setShuffleMode") { (shuffleMode: Int) in
-            player?.enqueueSetShuffleMode(shuffleMode)
-        }
-
-        AsyncFunction("resume") { (promise: Promise) in
-            player?.enqueueResume {
-                promise.resolve()
-            }
-        }
-
-        AsyncFunction("pause") { (promise: Promise) in
-            player?.enqueuePause {
-                promise.resolve()
-            }
-        }
-
-        AsyncFunction("stop") { (promise: Promise) in
-            player?.enqueueStop {
-                promise.resolve()
-            }
-        }
-
-        AsyncFunction("next") { (promise: Promise) in
-            player?.enqueueNext {
-                promise.resolve()
-            }
-        }
-
-        AsyncFunction("seekTo") { (pct: Double, promise: Promise) in
-            player?.enqueueSeekTo(percent: pct) {
-                promise.resolve()
-            }
-        }
-
-        AsyncFunction("seekToTime") { (timeMs: Int64, promise: Promise) in
-            player?.enqueueSeekToTime(timeMs) {
-                promise.resolve()
-            }
-        }
-
-        Function("setRemoteOutput") { (state: RelistenRemoteOutputStateRecord?) in
-            player?.enqueueSetRemoteOutput(state?.remoteOutputState)
+    @JS @MainActor
+    func previewClip(url: URL, startMs: Double, endMs: Double) async throws -> Bool {
+        try await withCheckedThrowingContinuation { completion in
+            preview.start(url: url, start: startMs / 1000, end: endMs / 1000, completion: completion)
         }
     }
 
+    @JS @MainActor
+    func clipPreviewPosition() async -> Double? { preview.position }
+
+    @JS @MainActor
+    func setClipPreviewPaused(paused: Bool) async { preview.setPaused(paused) }
+
+    @JS @MainActor
+    func stopClipPreview() async { preview.stop() }
+
+    @JS
+    func currentDuration() -> Double? { player?.currentDurationSnapshot }
+
+    @JS
+    func currentState() -> PlaybackState { player?.currentStateSnapshot ?? .Stopped }
+
+    @JS
+    func currentStateStr() -> String { player?.currentStateString ?? PlaybackState.Stopped.rawValue }
+
+    @JS
+    func elapsed() -> Double? { player?.elapsedSnapshot }
+
+    @JS
+    func volume() -> Float { player?.volume ?? 0 }
+
+    @JS
+    func setVolume(newVolume: Float) { player?.volume = newVolume }
+
+    @JS
+    func audioAdjustmentCapabilities() -> [String: Any] {
+        AudioAdjustmentConfiguration.capabilitiesDictionary
+    }
+
+    @JS
+    func setAudioAdjustmentConfiguration(record: RelistenAudioAdjustmentConfiguration) throws {
+        let configuration = try record.validatedConfiguration()
+        player?.enqueueSetAudioAdjustmentConfiguration(configuration)
+    }
+
+    @JS
+    func prepareAudioSession() { player?.enqueuePrepareAudioSession() }
+
+    @JS
+    func playbackProgress() async -> [String: Any?] {
+        guard let player else { return ["playbackProgress": nil] }
+        let snapshot = await withCheckedContinuation { completion in
+            player.requestPlaybackProgress { completion.resume(returning: $0) }
+        }
+        return [
+            "playbackProgress": [
+                "elapsed": snapshot.elapsed,
+                "duration": snapshot.duration
+            ],
+            "activeTrackDownloadProgress": [
+                "forActiveTrack": true,
+                "downloadedBytes": snapshot.activeTrackDownloadedBytes.map(Double.init),
+                "totalBytes": snapshot.activeTrackTotalBytes.map(Double.init)
+            ] as [String: Any?]
+        ]
+    }
+
+    @JS
+    func play(streamable: RelistenStreamable, startingAtMs: Int64?) async {
+        guard let player, let stream = streamable.stream else { return }
+        await withCheckedContinuation { completion in
+            player.enqueuePlay(stream, startingAtMs: startingAtMs) { completion.resume() }
+        }
+    }
+
+    @JS
+    func setNextStream(streamable: RelistenStreamable?) {
+        let stream = streamable?.stream
+        if streamable == nil || stream != nil {
+            player?.enqueueSetNextStream(stream)
+        }
+    }
+
+    @JS
+    func setRepeatMode(repeatMode: Int) { player?.enqueueSetRepeatMode(repeatMode) }
+
+    @JS
+    func setShuffleMode(shuffleMode: Int) { player?.enqueueSetShuffleMode(shuffleMode) }
+
+    @JS
+    func resume() async {
+        guard let player else { return }
+        await withCheckedContinuation { completion in
+            player.enqueueResume { completion.resume() }
+        }
+    }
+
+    @JS
+    func pause() async {
+        guard let player else { return }
+        await withCheckedContinuation { completion in
+            player.enqueuePause { completion.resume() }
+        }
+    }
+
+    @JS
+    func stop() async {
+        guard let player else { return }
+        await withCheckedContinuation { completion in
+            player.enqueueStop { completion.resume() }
+        }
+    }
+
+    @JS
+    func next() async {
+        guard let player else { return }
+        await withCheckedContinuation { completion in
+            player.enqueueNext { completion.resume() }
+        }
+    }
+
+    @JS
+    func seekTo(pct: Double) async {
+        guard let player else { return }
+        await withCheckedContinuation { completion in
+            player.enqueueSeekTo(percent: pct) { completion.resume() }
+        }
+    }
+
+    @JS
+    func seekToTime(timeMs: Int64) async {
+        guard let player else { return }
+        await withCheckedContinuation { completion in
+            player.enqueueSeekToTime(timeMs) { completion.resume() }
+        }
+    }
+
+    @JS
+    func setRemoteOutput(state: RelistenRemoteOutputStateRecord?) {
+        player?.enqueueSetRemoteOutput(state?.remoteOutputState)
+    }
+
+    @JS
+    func getAudioOutputRoute() -> [String: Any] { Self.audioOutputRoute() }
+
     /// Read the selected system route without activating or changing the audio session.
-    private func audioOutputRoute() -> [String: Any] {
+    private static func audioOutputRoute() -> [String: Any] {
         let outputs = AVAudioSession.sharedInstance().currentRoute.outputs
         let externalOutputs = outputs.filter {
             $0.portType != .builtInSpeaker && $0.portType != .builtInReceiver
@@ -399,55 +345,50 @@ public class RelistenAudioPlayerModule: Module {
 }
 
 extension RelistenAudioPlayerModule: PlaybackBackendDelegate {
-    public func sendAndLogEvent(_ eventName: String, _ body: [String: Any?] = [:]) {
-        NSLog("[relisten-audio-player] sendEvent: eventName=\(eventName) body=\(body)")
-        self.sendEvent(eventName, body)
-    }
-
     public func streamingCacheCompleted(forStreamable streamable: RelistenGaplessStreamable, bytesWritten: Int) {
-        self.sendAndLogEvent("onTrackStreamingCacheComplete", [
+        onTrackStreamingCacheComplete([
             "identifier": streamable.identifier,
             "totalBytes": bytesWritten
         ])
     }
 
     public func errorStartingStream(error: PlaybackStreamError, forStreamable: RelistenGaplessStreamable) {
-        self.sendAndLogEvent("onError", [
+        onError([
             "error": error.eventPayload,
             "identifier": forStreamable.identifier
         ])
     }
 
     func playbackSnapshot(_ snapshot: PlaybackSnapshot) {
-        sendEvent("onPlaybackSnapshot", snapshot.payload)
+        onPlaybackSnapshot(snapshot.payload)
     }
 
     public func playbackStateChanged(newPlaybackState playbackState: PlaybackState) {
         if playbackState == .Playing {
             DispatchQueue.main.async { [preview] in preview.stop() }
         }
-        self.sendAndLogEvent("onPlaybackStateChanged", [
+        onPlaybackStateChanged([
             "newPlaybackState": String(describing: playbackState)
         ])
     }
 
     public func playbackProgressChanged(elapsed: TimeInterval?, duration: TimeInterval?) {
-        self.sendEvent("onPlaybackProgressChanged", [
+        onPlaybackProgressChanged([
             "elapsed": elapsed,
             "duration": duration
         ])
     }
 
     public func downloadProgressChanged(forActiveTrack: Bool, downloadedBytes: UInt64, totalBytes: UInt64) {
-        self.sendEvent("onDownloadProgressChanged", [
+        onDownloadProgressChanged([
             "forActiveTrack": forActiveTrack,
-            "downloadedBytes": downloadedBytes,
-            "totalBytes": totalBytes
+            "downloadedBytes": Double(downloadedBytes),
+            "totalBytes": Double(totalBytes)
         ])
     }
 
     public func trackChanged(previousStreamable: RelistenGaplessStreamable?, currentStreamable: RelistenGaplessStreamable?) {
-        self.sendAndLogEvent("onTrackChanged", [
+        onTrackChanged([
             "previousIdentifier": previousStreamable?.identifier,
             "currentIdentifier": currentStreamable?.identifier
         ])
@@ -461,7 +402,7 @@ extension RelistenAudioPlayerModule: PlaybackBackendDelegate {
         if let positionSeconds {
             body["positionSeconds"] = positionSeconds
         }
-        self.sendAndLogEvent("onRemoteControl", body)
+        onRemoteControl(body)
     }
 
     public func audioSessionWasSetup() {
@@ -474,7 +415,7 @@ extension RelistenAudioPlayerModule: PlaybackBackendDelegate {
 /// the main queue. Stopping during preparation must never start stale audio.
 private final class ClipPreview {
     private var active: GaplessMP3Player?
-    private var completion: Promise?
+    private var completion: CheckedContinuation<Bool, Error>?
     private var preparation: Task<Void, Never>?
     private var startTime: TimeInterval = 0
     private var cacheDirectory: URL?
@@ -494,10 +435,10 @@ private final class ClipPreview {
         }
     }
 
-    func start(url: URL, start: TimeInterval, end: TimeInterval, promise: Promise) {
+    func start(url: URL, start: TimeInterval, end: TimeInterval, completion: CheckedContinuation<Bool, Error>) {
         stop()
         guard start.isFinite, end.isFinite, start >= 0, end > start else {
-            promise.reject("invalid_range", "Invalid preview range")
+            completion.resume(throwing: Exception(name: "ClipPreview", description: "Invalid preview range", code: "invalid_range"))
             return
         }
         // Reuse only compressed bytes. Each preview owns its playback state
@@ -513,7 +454,7 @@ private final class ClipPreview {
         cacheDirectory = directory
         active = audio
         startTime = start
-        completion = promise
+        self.completion = completion
         audio.callbackQueue = .main
         audio.runtimeEventHandler = { [weak self, weak audio] event in
             guard let self, let audio, self.active === audio else { return }
@@ -549,9 +490,9 @@ private final class ClipPreview {
             if let cacheDirectory { try? FileManager.default.removeItem(at: cacheDirectory) }
         }
         if failed {
-            completion?.reject("clip_preview_failed", "Could not play this clip")
+            completion?.resume(throwing: Exception(name: "ClipPreview", description: "Could not play this clip", code: "clip_preview_failed"))
         } else {
-            completion?.resolve(finished)
+            completion?.resume(returning: finished)
         }
         completion = nil
     }
