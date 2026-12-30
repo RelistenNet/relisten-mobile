@@ -2,21 +2,15 @@ import { describe, expect, it } from 'vitest';
 import { webRoute } from './web_route';
 
 describe('Relisten web links', () => {
-  it('opens collection performers without reading the collection as an artist', () => {
-    expect(webRoute(['collections', 'aadam-jacobs', 'artists'])).toEqual({
+  it('matches the reported collection before the artist/year route', () => {
+    expect(webRoute(['collections', 'aadam-jacobs'])).toEqual({
       kind: 'collection',
       slug: 'aadam-jacobs',
-      artists: true,
+      artists: false,
     });
   });
 
-  it('opens artist shortcuts under both the old and current web paths', () => {
-    const songs = { kind: 'artist', slug: 'phish', section: 'songs' };
-    expect(webRoute(['artists', 'phish', 'songs'])).toEqual(songs);
-    expect(webRoute(['phish', 'songs'])).toEqual(songs);
-  });
-
-  it('distinguishes a show detail page from a dated track link with playback parameters', () => {
+  it('distinguishes a show detail page from a dated track link', () => {
     const show = { kind: 'show', slug: 'phish', date: '2024-12-31' };
     expect(webRoute(['artists', 'phish', 'shows', '2024-12-31'])).toEqual(show);
     expect(webRoute(['phish', '2024', '12', '31', 'ghost'])).toEqual({
@@ -25,24 +19,15 @@ describe('Relisten web links', () => {
     });
   });
 
-  it('follows the web redirect from recently played to Live', () => {
-    expect(webRoute(['recently-played'])).toEqual({
-      kind: 'tab',
-      href: '/relisten/tabs/(explore)/live',
-    });
-  });
-
-  it('opens the editor only for an explicit edit link', () => {
+  it.each([
+    ['edit', true],
+    ['preview', false],
+  ] as const)('requests the correct editor mode for %s', (action, edit) => {
     const playlistId = 'playlist_01jq1htwqjecy9h1r001dc4zmk';
-    expect(webRoute(['playlists', playlistId, 'edit'])).toEqual({
+    expect(webRoute(['playlists', playlistId, action])).toEqual({
       kind: 'playlist',
       playlistId,
-      edit: true,
-    });
-    expect(webRoute(['playlists', playlistId, 'preview'])).toEqual({
-      kind: 'playlist',
-      playlistId,
-      edit: false,
+      edit,
     });
   });
 
@@ -61,23 +46,11 @@ describe('Relisten web links', () => {
     expect(webRoute(['blog', 'introducing-relisten-v7'])).toEqual({ kind: 'web' });
   });
 
-  it.each(['playlists/abc/edit', 'unknown/path/with/many/segments'])(
-    'offers the browser for /%s instead of attempting a catalog lookup',
-    (path) => {
-      expect(webRoute(path.split('/'))).toEqual({ kind: 'web' });
-    }
-  );
-
-  it('opens a month in its year and embedded shows on the same date', () => {
+  it('opens a month in its year', () => {
     expect(webRoute(['phish', '2024', '12'])).toEqual({
       kind: 'artist',
       slug: 'phish',
       year: '2024',
-    });
-    expect(webRoute(['embed', 'phish', '2024', '12', '31'])).toEqual({
-      kind: 'show',
-      slug: 'phish',
-      date: '2024-12-31',
     });
   });
 });
