@@ -20,6 +20,7 @@ import {
   usePlaylistLayout,
 } from '@/relisten/playlists/playlist_hooks';
 import { usePlaylistHydration } from '@/relisten/playlists/playlist_hydration';
+import { useLinkedPlaylistMoment } from '@/relisten/playlists/linked_playlist_moment';
 import {
   duplicatePlaylist,
   PLAYLIST_LIMITS,
@@ -102,6 +103,12 @@ export default function PlaylistDetailPage() {
     playlist?.access === 'owner' && hasPublicPlaylistAudience(playlist) ? playlist.publicCode : null
   );
 
+  // A link to a moment in the playlist plays it, unless its rows are hidden or being edited.
+  const linkedAnchor = useLinkedPlaylistMoment(
+    playlistId,
+    allGroups,
+    !!playlist && !playlist.deletedAt && !playlist.unavailable && !editing
+  );
   // A followed playlist its owner made private keeps its last rows, hidden; don't fetch them.
   usePlaylistHydration(playlistId, playlist?.unavailable ? [] : allGroups, online);
   // Opening the playlist (or coming back to it) checks for other devices' changes.
@@ -134,7 +141,9 @@ export default function PlaylistDetailPage() {
   }
 
   if (playlist.access === 'follower') {
-    return <FollowedPlaylistView playlist={playlist} groups={allGroups} />;
+    return (
+      <FollowedPlaylistView playlist={playlist} groups={allGroups} initialAnchor={linkedAnchor} />
+    );
   }
 
   // The toolbar's actions read only these primitives (and IDs), so its menu
@@ -324,7 +333,7 @@ export default function PlaylistDetailPage() {
           editable
           downloadedOnly={downloadedOnly}
           search={search}
-          initialAnchor={openAt}
+          initialAnchor={openAt ?? linkedAnchor}
           onTopRowChange={reportTopRow}
           emptyText={
             isLoading(playlist)

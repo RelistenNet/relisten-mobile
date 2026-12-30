@@ -141,6 +141,14 @@ export const nativeMenuIcons = {
     ios: 'square.and.arrow.up',
     android: import('@expo/material-symbols/share.xml'),
   }),
+  shareLink: Icon.select({
+    ios: 'link',
+    android: import('@expo/material-symbols/link.xml'),
+  }),
+  shareImage: Icon.select({
+    ios: 'photo',
+    android: import('@expo/material-symbols/image.xml'),
+  }),
   lock: Icon.select({
     ios: 'lock',
     android: import('@expo/material-symbols/lock.xml'),

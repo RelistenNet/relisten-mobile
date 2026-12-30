@@ -9,6 +9,11 @@ import { useQuery, useRealm } from '@/relisten/realm/schema';
 import { useSnapshotRowGroups } from '@/relisten/playlists/playlist_hooks';
 import { usePlaylistHydration } from '@/relisten/playlists/playlist_hydration';
 import {
+  useLinkedPlaylistMoment,
+  useLinkedPlaylistMomentParams,
+} from '@/relisten/playlists/linked_playlist_moment';
+import { rememberOpenedPublicPlaylist } from '@/relisten/playlists/sharing/shareable_playlist';
+import {
   isPublicCode,
   publicTrackCount,
   type PublicPlaylistSnapshot,
@@ -80,6 +85,11 @@ export default function PublicPlaylistPage() {
     [publicCode, snapshot?.playlist_id]
   ).find((playlist) => canAccessPlaylist(realm, playlist) && !playlist.deletedAt);
 
+  // A link to a moment plays it here, or on the listener's own copy once
+  // this redirects there.
+  const moment = useLinkedPlaylistMomentParams();
+  const linkedAnchor = useLinkedPlaylistMoment(snapshot?.playlist_id ?? '', groups, !stored);
+
   // Fetches while loading: on opening, the first time the device is online
   // after that, and after Try Again. A response for a screen that has moved
   // on is dropped.
@@ -97,6 +107,9 @@ export default function PublicPlaylistPage() {
     sharing.publicSnapshot(publicCode).then(
       (result) => {
         if (active) {
+          if (result) {
+            rememberOpenedPublicPlaylist(result);
+          }
           setLoad(result ? { state: 'ready', snapshot: result } : { state: 'unavailable' });
         }
       },
@@ -116,7 +129,7 @@ export default function PublicPlaylistPage() {
       <Redirect
         href={{
           pathname: `/relisten/tabs/${groupSegment}/playlists/[playlistId]`,
-          params: { playlistId: stored.playlistId },
+          params: { playlistId: stored.playlistId, ...moment },
         }}
       />
     );
@@ -169,6 +182,7 @@ export default function PublicPlaylistPage() {
         editable={false}
         downloadedOnly={downloadedOnly}
         search={search}
+        initialAnchor={linkedAnchor}
         emptyText="This playlist is empty."
         header={
           <PlaylistViewHeader

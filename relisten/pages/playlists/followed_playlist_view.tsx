@@ -8,6 +8,7 @@ import { RelistenText } from '@/relisten/components/relisten_text';
 import type { Playlist } from '@/relisten/realm/models/playlists/playlist';
 import { playlistDisplayName } from '@/relisten/playlists/playlist_format';
 import type { PlaylistRowGroup } from '@/relisten/playlists/playlist_hooks';
+import type { PlaylistScrollAnchor } from '@/relisten/playlists/ui/playlist_rows';
 import {
   notLoadedText,
   PlaylistReadingList,
@@ -30,9 +31,12 @@ import { useShouldMakeNetworkRequests } from '@/relisten/util/netinfo';
 export function FollowedPlaylistView({
   playlist,
   groups,
+  initialAnchor,
 }: {
   playlist: Playlist;
   groups: PlaylistRowGroup[];
+  /** A row to open at, such as the one a link to a moment names. */
+  initialAnchor?: PlaylistScrollAnchor | null;
 }) {
   const online = useShouldMakeNetworkRequests();
   const reader = usePlaylistReaderActions();
@@ -83,6 +87,7 @@ export function FollowedPlaylistView({
         editable={false}
         downloadedOnly={downloadedOnly}
         search={search}
+        initialAnchor={initialAnchor}
         emptyText={
           playlist.appliedRevision != null ? 'This playlist is empty.' : notLoadedText(online)
         }

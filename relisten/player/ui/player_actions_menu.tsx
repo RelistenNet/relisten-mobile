@@ -9,12 +9,17 @@ import {
 } from '@/relisten/player/ui/current_track_navigation_menu';
 import { useRelistenPlayer } from '@/relisten/player/relisten_player_hooks';
 import { useRelistenPlayerCurrentTrack } from '@/relisten/player/relisten_player_queue_hooks';
+import { shareNowPlayingImage } from '@/relisten/player/share_image/now_playing_share_image';
 import { trackIdForSourceTrack } from '@/relisten/playlists/playlist_hooks';
 import { openAddToPlaylist } from '@/relisten/playlists/ui/playlist_navigation';
 import { router } from 'expo-router';
 import { useCallback, useMemo, type ReactNode } from 'react';
 
 const AUDIO_ADJUSTMENTS_ACTION_ID = 'audio-adjustments';
+export const SHARE_IMAGE_ACTION_IDS = {
+  withTimestamp: 'share-image-timestamp',
+  track: 'share-image',
+} as const;
 const PLAYLIST_ACTION_IDS = {
   addTrack: 'add-track-to-playlist',
   addClip: 'add-clip-to-playlist',
@@ -25,6 +30,7 @@ const SUPPORTS_AUDIO_ADJUSTMENTS = audioAdjustmentNative.capabilities().supporte
 export type PlayerActionId =
   | CurrentTrackNavigationActionId
   | typeof AUDIO_ADJUSTMENTS_ACTION_ID
+  | (typeof SHARE_IMAGE_ACTION_IDS)[keyof typeof SHARE_IMAGE_ACTION_IDS]
   | (typeof PLAYLIST_ACTION_IDS)[keyof typeof PLAYLIST_ACTION_IDS];
 
 export function usePlayerActions() {
@@ -36,6 +42,23 @@ export function usePlayerActions() {
     () => [
       ...(hasCurrentTrack
         ? [
+            {
+              id: 'share',
+              title: 'Share',
+              displayInline: true,
+              subactions: [
+                {
+                  id: SHARE_IMAGE_ACTION_IDS.withTimestamp,
+                  image: nativeMenuIcons.shareImage,
+                  title: 'Share as Image with Timestamp',
+                },
+                {
+                  id: SHARE_IMAGE_ACTION_IDS.track,
+                  image: nativeMenuIcons.shareImage,
+                  title: 'Share as Image',
+                },
+              ],
+            },
             {
               id: 'playlists',
               title: 'Playlists',
@@ -92,6 +115,13 @@ export function usePlayerActions() {
 
   const handleAction = useCallback(
     (actionId: PlayerActionId) => {
+      if (
+        actionId === SHARE_IMAGE_ACTION_IDS.withTimestamp ||
+        actionId === SHARE_IMAGE_ACTION_IDS.track
+      ) {
+        shareNowPlayingImage({ timestamp: actionId === SHARE_IMAGE_ACTION_IDS.withTimestamp });
+        return;
+      }
       if (actionId === AUDIO_ADJUSTMENTS_ACTION_ID) {
         router.push('/relisten/audio-adjustments');
         return;

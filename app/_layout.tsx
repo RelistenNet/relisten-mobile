@@ -31,6 +31,7 @@ import { PlayerPresentationOverlay } from '@/relisten/player/ui/player_presentat
 import { AudioAdjustmentCoordinator } from '@/relisten/player/audio_adjustments/audio_adjustment_coordinator';
 import { RelistenCastProvider } from '@/relisten/casting/cast_provider';
 import { ToastHost } from '@/relisten/components/toast_host';
+import { NowPlayingShareImageHost } from '@/relisten/player/share_image/now_playing_share_image';
 import { PlaybackHistoryReporterComponent } from '@/relisten/components/playback_history_reporter';
 import { LastFmReporterComponent } from '@/relisten/lastfm/lastfm_reporter_component';
 import { LastFmAuthListener } from '@/relisten/lastfm/lastfm_auth_listener';
@@ -263,6 +264,8 @@ function TabLayout() {
                           <SafeAreaProvider>
                             {/* */}
                             <StatusBar style="light" />
+                            {/* Before the screens, which cover its frame while it's captured. */}
+                            <NowPlayingShareImageHost />
                             <Slot />
                             <PlayerPresentationOverlay />
                             <ToastHost />
