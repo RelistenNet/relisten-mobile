@@ -1,5 +1,11 @@
 import { expect, it, vi } from 'vitest';
-import { resolveTrackLink, playbackOptions, exactTrackPath } from './track_link';
+import {
+  resolveTrackLink,
+  playbackOptions,
+  exactTrackPath,
+  formatTimeParam,
+  parseTimeParam,
+} from './track_link';
 import { parseUuidTypedId } from './typed_uuid_id';
 
 vi.mock('expo-crypto', () => ({}));
@@ -82,4 +88,17 @@ it('only passes a supported timestamp with an autoplay target', () => {
 it('shares the legacy tape and slug with a leading-zero track ID', () => {
   expect(exactTrackPath(second, source)).toBe(`tweezer?source=${source}&tid=000002`);
   expect(exactTrackPath({ ...second, shortId: '12hyj' }, source)).toBeUndefined();
+});
+
+it('writes link times that read back to the same second', () => {
+  expect(formatTimeParam(0)).toBeUndefined();
+  expect(formatTimeParam(0.9)).toBeUndefined();
+  expect(formatTimeParam(Number.NaN)).toBeUndefined();
+  expect(formatTimeParam(45.7)).toBe('45s');
+  expect(formatTimeParam(754)).toBe('12m34s');
+  expect(formatTimeParam(3600)).toBe('1h');
+  expect(formatTimeParam(3723)).toBe('1h2m3s');
+  for (const seconds of [1, 59, 60, 61, 3599, 3601, 7322]) {
+    expect(parseTimeParam(formatTimeParam(seconds))).toBe(seconds);
+  }
 });

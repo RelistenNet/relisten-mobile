@@ -21,7 +21,8 @@ export function exactTrackPath(track: Pick<Track, 'slug' | 'shortId'>, source: s
     : undefined;
 }
 
-function timestamp(value = '') {
+/** Seconds from a link's `t`: "1h2m3s", "12m34s", or plain seconds. */
+export function parseTimeParam(value = '') {
   const parts = /^(?:(\d+)h)?(?:(\d+)m)?(?:(\d+)s)?$/.exec(value);
   if (!parts && !/^\d+(?:\.\d+)?$/.test(value)) return;
   const seconds = parts
@@ -30,10 +31,23 @@ function timestamp(value = '') {
   return Number.isFinite(seconds) && seconds > 0 ? seconds : undefined;
 }
 
+/**
+ * A link's `t` for a position, in the form relisten.net writes ("12m34s").
+ * Undefined under a second, where a link should just start the track.
+ */
+export function formatTimeParam(seconds: number): string | undefined {
+  const total = Math.floor(seconds);
+  if (!Number.isFinite(total) || total <= 0) return;
+  const h = Math.floor(total / 3600);
+  const m = Math.floor((total % 3600) / 60);
+  const s = total % 60;
+  return `${h ? `${h}h` : ''}${m ? `${m}m` : ''}${s ? `${s}s` : ''}`;
+}
+
 export function playbackOptions(trackUuid: string | undefined, autoplay: boolean, t?: string) {
   if (!trackUuid) return {};
   return autoplay
-    ? { playTrackUuid: trackUuid, startSeconds: timestamp(t) }
+    ? { playTrackUuid: trackUuid, startSeconds: parseTimeParam(t) }
     : { focusTrackUuid: trackUuid };
 }
 

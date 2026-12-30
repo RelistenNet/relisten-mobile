@@ -34,6 +34,9 @@ import {
   useShowingTab,
 } from '@/relisten/player/ui/current_track_navigation_menu';
 import { PlayerActionsMenu } from '@/relisten/player/ui/player_actions_menu';
+import { nativeMenuIcons } from '@/relisten/components/menus/native_menu_icons';
+import { NativeMenuView } from '@/relisten/components/menus/native_menu_view';
+import { shareNowPlayingImage } from '@/relisten/player/share_image/now_playing_share_image';
 import {
   playerDisplayDate,
   playerPosterDate,
@@ -241,14 +244,43 @@ function CurrentTrackInfo({ headingRef }: { headingRef?: Ref<ViewInstance> }) {
   const alignWithTitle = hasInlineNotes && 'pt-4';
 
   const shareButton = (
-    <TouchableOpacity
-      accessibilityLabel={`Share ${playerTrackAccessibilityLabel(track)}`}
-      accessibilityRole="button"
-      className={tw('h-11 w-11 items-center justify-center', alignWithTitle)}
-      onPress={() => void shareTrack(track)}
-    >
-      <MaterialIcons color="white" name={Platform.OS === 'ios' ? 'ios-share' : 'share'} size={21} />
-    </TouchableOpacity>
+    <View className="h-11 w-11">
+      <NativeMenuView
+        actions={[
+          { id: 'share-link', image: nativeMenuIcons.shareLink, title: 'Share Link' },
+          {
+            id: 'share-image-timestamp',
+            image: nativeMenuIcons.shareImage,
+            title: 'Share as Image with Timestamp',
+          },
+          { id: 'share-image', image: nativeMenuIcons.shareImage, title: 'Share as Image' },
+        ]}
+        onPressAction={({ nativeEvent }) => {
+          if (nativeEvent.event === 'share-image-timestamp') {
+            shareNowPlayingImage({ timestamp: true });
+          } else if (nativeEvent.event === 'share-image') {
+            shareNowPlayingImage({ timestamp: false });
+          } else {
+            void shareTrack(track);
+          }
+        }}
+      >
+        {/* The iOS menu host offsets its child 8pt left. */}
+        <View
+          accessible
+          accessibilityLabel={`Share ${playerTrackAccessibilityLabel(track)}`}
+          accessibilityRole="button"
+          className={tw('h-11 w-11 translate-x-2 items-center justify-center', alignWithTitle)}
+          collapsable={false}
+        >
+          <MaterialIcons
+            color="white"
+            name={Platform.OS === 'ios' ? 'ios-share' : 'share'}
+            size={21}
+          />
+        </View>
+      </NativeMenuView>
+    </View>
   );
 
   const actionButtons = (

@@ -15,8 +15,15 @@ export interface ShareDetails {
   message: string;
 }
 
+/** A share frame's size in points, and the pixels it's captured at. */
+export interface ShareFrameSize {
+  pixelWidth: number;
+  pixelHeight: number;
+}
+
 /**
- * Captures a card's share frame as a 1080 × 1920 PNG and opens the share
+ * Captures a card's share frame as a PNG (1080 × 1920 unless `size` says
+ * otherwise) and opens the share
  * sheet. On iOS the message goes with the image, so Messages and Mail get the
  * text and link too (Instagram Stories takes only the image). Android's
  * share intent from Expo carries the file alone. Failures are logged; a
@@ -24,7 +31,8 @@ export interface ShareDetails {
  */
 export async function shareCard(
   frame: RefObject<ComponentRef<typeof View> | null>,
-  details: ShareDetails
+  details: ShareDetails,
+  size: ShareFrameSize = SHARE_FRAME
 ) {
   if (!frame.current) {
     return;
@@ -35,8 +43,8 @@ export async function shareCard(
     const uri = await captureRef(frame, {
       format: 'png',
       result: 'tmpfile',
-      width: SHARE_FRAME.pixelWidth / scale,
-      height: SHARE_FRAME.pixelHeight / scale,
+      width: size.pixelWidth / scale,
+      height: size.pixelHeight / scale,
       fileName: details.fileName,
     });
     if (Platform.OS === 'ios') {
