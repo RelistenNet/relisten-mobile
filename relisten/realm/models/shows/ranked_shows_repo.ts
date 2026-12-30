@@ -31,10 +31,12 @@ export function useRankedShows(artistUuid: string, ranking: keyof typeof sortKey
         const response = await fetchShows[ranking]();
         const { data } = response;
         if (!data || response.superseded) return withResponseData(response, undefined);
-        return withResponseData(
-          response,
-          realm.write(() => applyShowSummaries(realm, data))
-        );
+        const shows = realm.write(() => applyShowSummaries(realm, data));
+        // The API selects by newest recording. Like web, order the selection
+        // by the show's creation date shown in the Added tab.
+        if (ranking === 'added')
+          shows.sort((a, b) => b.createdAt.getTime() - a.createdAt.getTime());
+        return withResponseData(response, shows);
       },
       [realm, artistUuid, ranking]
     )
